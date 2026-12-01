@@ -155,15 +155,13 @@ class DatabaseReadiness:
         try:
             async with asyncio.timeout_at(deadline):
                 connection = await psycopg.AsyncConnection.connect(**self._connect_options, autocommit=True)
+            try:
+                return await self._answers_before(connection, deadline)
+            finally:
+                # Not `async with`: its exit rolls back first, which a stalled connection never answers.
+                await connection.close()
         except psycopg.Error, OSError, TimeoutError:
             return False
-        try:
-            return await self._answers_before(connection, deadline)
-        except psycopg.Error, OSError:
-            return False
-        finally:
-            # Not `async with`: its exit rolls back first, which a stalled connection never answers.
-            await connection.close()
 
     @staticmethod
     async def _answers_before(connection: psycopg.AsyncConnection, deadline: float) -> bool:
