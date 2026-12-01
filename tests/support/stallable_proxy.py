@@ -1,0 +1,75 @@
+"""A TCP proxy in front of a server that can stall: after `stall`, bytes stop flowing and new connections are accepted
+but never answered, as with a paused container."""
+
+import socket
+import threading
+from contextlib import contextmanager, suppress
+from typing import TYPE_CHECKING
+
+from tests.support.loopback import LOOPBACK_HOST
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+
+CHUNK_BYTES = 65536
+
+
+class StallableProxy:
+    def __init__(self, upstream: tuple[str, int]) -> None:
+        self._upstream = upstream
+        self._stalled = threading.Event()
+        self._closed = threading.Event()
+        self._sockets: list[socket.socket] = []
+        self._listener = socket.create_server((LOOPBACK_HOST, 0))
+        self.port = int(self._listener.getsockname()[1])
+        self._run(self._accept)
+
+    def stall(self) -> None:
+        self._stalled.set()
+
+    def close(self) -> None:
+        self._closed.set()
+        for held in [self._listener, *self._sockets]:
+            with suppress(OSError):
+                held.close()
+
+    def _run(self, target: Callable[[], None]) -> None:
+        threading.Thread(target=target, daemon=True).start()
+
+    def _accept(self) -> None:
+        while not self._closed.is_set():
+            try:
+                client, _ = self._listener.accept()
+            except OSError:
+                return
+            self._sockets.append(client)
+            self._run(lambda client=client: self._connect(client))
+
+    def _connect(self, client: socket.socket) -> None:
+        if self._stalled.is_set():
+            return
+        server = socket.create_connection(self._upstream)
+        self._sockets.append(server)
+        self._run(lambda: self._pump(client, server))
+        self._pump(server, client)
+
+    def _pump(self, source: socket.socket, target: socket.socket) -> None:
+        while not self._closed.is_set():
+            try:
+                data = source.recv(CHUNK_BYTES)
+                if not data:
+                    return
+                while self._stalled.is_set() and not self._closed.is_set():
+                    self._closed.wait(timeout=0.05)
+                target.sendall(data)
+            except OSError:
+                return
+
+
+@contextmanager
+def stallable_proxy(upstream: tuple[str, int]) -> Generator[StallableProxy]:
+    proxy = StallableProxy(upstream)
+    try:
+        yield proxy
+    finally:
+        proxy.close()

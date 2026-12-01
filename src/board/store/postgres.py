@@ -20,6 +20,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import NullPool
 
 from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import setting_name
@@ -43,6 +44,7 @@ DATABASE_POOL_OVERFLOW = 5
 DATABASE_POOL_TIMEOUT_SECONDS = 10
 # Bounds a connection attempt to a database that is down or silent; libpq takes whole seconds.
 DATABASE_CONNECT_TIMEOUT_SECONDS = 5
+CONNECT_ARGUMENTS = {"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS}
 
 
 @contextmanager
@@ -58,7 +60,7 @@ def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
         pool_timeout=DATABASE_POOL_TIMEOUT_SECONDS,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
+        connect_args=CONNECT_ARGUMENTS,
     )
     try:
         yield engine
@@ -114,10 +116,15 @@ def require_head(engine: Engine) -> None:
 
 
 def database_answers(engine: Engine) -> bool:
-    """Whether the database answers a query now."""
+    """Whether the database answers a query now. It asks on a connection of its own: a database that stalls instead of
+    refusing would hold a pooled connection's ping for good, and the check with it, while a new connection is bounded
+    by the connect timeout."""
+    check_engine = create_engine(engine.url, poolclass=NullPool, hide_parameters=True, connect_args=CONNECT_ARGUMENTS)
     try:
-        with engine.connect() as connection:
+        with check_engine.connect() as connection:
             connection.execute(text("SELECT 1"))
     except SQLAlchemyError:
         return False
+    finally:
+        check_engine.dispose()
     return True
