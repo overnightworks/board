@@ -1,0 +1,8 @@
+claim_id = "52d9e7ad31a04941a2bd278380a30fa0"
+agent = "Claude 44f53b02-ebef-4ce2-85d8-de3faf2deb3e"
+role = "builder"
+base = "c0ad292bd92974753a600b34c6a76b454ce2b654"
+branch = "claude/issue-15-a-liveness-path"
+scope = ["README.md", "docs/ARCHITECTURE.md", "src/board/web/health.py", "tests/host/test_app.py", "tests/web/test_health.py"]
+opened_commit = "3911ca5a8c52ea9eb48ba85058bc519ca058ba4b"
+whole_reason = "The path, its test and the two documents that name it for platform's probes are one change."
