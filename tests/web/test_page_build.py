@@ -14,7 +14,9 @@ def test_the_shell_names_the_language_the_server_answers_in(build_directory: Pat
 
     shell = page_build.shell_in("de")
 
-    assert shell == b'<!doctype html><html lang="de"><body>shell</body></html>'
+    built_shell = (build_directory / SHELL_FILE).read_bytes()
+    assert shell.count(b'<html lang="de">') == 1
+    assert shell.replace(b'<html lang="de">', b"") == built_shell.replace(BUILT_LANG, b"")
 
 
 def test_a_missing_shell_refuses_the_start(build_directory: Path) -> None:

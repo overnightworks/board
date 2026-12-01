@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from board.host.app import create_app
-from board.web.page_build import APP_DIRECTORY, SHELL_FILE, PageBuild
+from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE, PageBuild
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,12 +23,17 @@ def client(build_directory: Path) -> TestClient:
         pytest.param(None, "de", id="none"),
     ],
 )
-def test_the_page_speaks_the_browsers_language(client: TestClient, accept_language: str | None, language: str) -> None:
+def test_the_page_speaks_the_browsers_language(
+    client: TestClient, build_directory: Path, accept_language: str | None, language: str
+) -> None:
     headers = {} if accept_language is None else {"Accept-Language": accept_language}
 
     response = client.get("/", headers=headers)
 
-    assert response.content == b'<!doctype html><html lang="' + language.encode() + b'"><body>shell</body></html>'
+    built_shell = (build_directory / SHELL_FILE).read_bytes()
+    lang_tag = b'<html lang="' + language.encode() + b'">'
+    assert response.content.count(lang_tag) == 1
+    assert response.content.replace(lang_tag, b"") == built_shell.replace(BUILT_LANG, b"")
     assert response.headers["content-language"] == language
     assert response.headers["vary"] == "Accept-Language"
     assert response.headers["content-type"].startswith("text/html")

@@ -4,7 +4,7 @@ This is a draft until the operator blesses it.
 
 ## What it does
 
-Board is the hosted centre where an operator of many agents decides. It shows what the agents ask, lets one answer reach the asking session at once. It shows which roles exist, what each is doing and which questions wait for whom, and it offers a link that opens a role's working session on the operator's own machine.
+Board is the hosted centre where an operator of many agents decides. It shows what the agents ask and lets one answer reach the asking session at once. It shows which roles exist, what each is doing and which questions wait for whom, and it offers a link that opens a role's working session on the operator's own machine.
 
 The operator sees the same facts three ways: the questions waiting for an answer, the company of roles with each role's state and work, and the projects with their work in the order they matter. The page speaks the language of the operator's account.
 
