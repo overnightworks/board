@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from board.web.health import HEALTH_PATH, serve_health
+from board.web.health import HEALTH_PATH, LIVE_PATH, serve_health
 from tests.support.readiness import the_database_answers, the_database_does_not_answer
 
 if TYPE_CHECKING:
@@ -30,6 +30,31 @@ def test_the_health_path_answers_for_the_database(
     response = health_client(database_answers).get(HEALTH_PATH)
 
     assert response.status_code == status_code
+
+
+def test_the_live_path_never_asks_the_readiness_check() -> None:
+    async def check_that_must_not_run() -> bool:
+        raise AssertionError
+
+    response = health_client(check_that_must_not_run).get(LIVE_PATH)
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        pytest.param("GET", LIVE_PATH, id="get-answers"),
+        pytest.param("HEAD", LIVE_PATH, id="head-answers-without-a-405"),
+        pytest.param("HEAD", LIVE_PATH + "/", id="head-with-a-slash-answers-without-a-redirect"),
+        pytest.param("GET", LIVE_PATH + "/", id="get-with-a-slash-answers-without-a-redirect"),
+    ],
+)
+def test_the_live_path_answers_every_probe_form(method: str, path: str) -> None:
+    response = health_client(the_database_does_not_answer).request(method, path)
+
+    assert response.status_code == 200
 
 
 @pytest.mark.parametrize(

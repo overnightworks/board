@@ -9,17 +9,24 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
 HEALTH_PATH = "/health"
+LIVE_PATH = "/health/live"
 
 
 def serve_health(app: FastAPI, database_answers: Callable[[], Awaitable[bool]]) -> None:
-    """Adds the readiness path: public, and 503 while the database cannot serve. The handler awaits the check on the
-    event loop, so a database that stalls holds no thread of the pool that answers the page."""
+    """Adds the readiness and the liveness path, both public. Readiness is 503 while the database cannot serve; its
+    handler awaits the check on the event loop, so a database that stalls holds no thread of the pool that answers the
+    page. Liveness is 200 whenever the process answers and checks nothing else, so a database outage never restarts
+    the pod."""
 
     async def health() -> JSONResponse:
         if not await database_answers():
             return JSONResponse({"status": "unavailable"}, status_code=HTTPStatus.SERVICE_UNAVAILABLE)
         return JSONResponse({"status": "ok"})
 
+    async def live() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
     # A client that adds a slash or probes with HEAD gets the answer too, not a redirect or a 405.
-    for path in (HEALTH_PATH, HEALTH_PATH + "/"):
-        app.add_api_route(path, health, methods=["GET", "HEAD"], include_in_schema=False)
+    for base_path, handler in ((HEALTH_PATH, health), (LIVE_PATH, live)):
+        for path in (base_path, base_path + "/"):
+            app.add_api_route(path, handler, methods=["GET", "HEAD"], include_in_schema=False)
