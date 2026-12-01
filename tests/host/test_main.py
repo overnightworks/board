@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING, Any
 
+import logline.testing
 import pytest
 from fastapi import FastAPI
 
@@ -34,7 +35,8 @@ def test_the_command_serves_the_page_where_it_is_asked_to(
 ) -> None:
     server = ServerRecord()
 
-    main(arguments, run_server=server, build_directory=build_directory)
+    with logline.testing.configured("board"):
+        main(arguments, run_server=server, build_directory=build_directory)
 
     assert server.options == expected
     assert isinstance(server.app, FastAPI)
@@ -43,5 +45,5 @@ def test_the_command_serves_the_page_where_it_is_asked_to(
 def test_the_command_refuses_to_start_without_a_page_build(tmp_path: Path) -> None:
     server = ServerRecord()
 
-    with pytest.raises(PageBuildMissingError):
+    with pytest.raises(PageBuildMissingError), logline.testing.configured("board"):
         main([], run_server=server, build_directory=tmp_path)
