@@ -103,12 +103,16 @@ def _refuse_a_schema_this_image_does_not_know(connection: Connection) -> None:
 
 @contextmanager
 def _connection_to_an_answering_database(engine: Engine) -> Generator[Connection]:
-    """The engine's connection; a database that does not answer is refused in a line that names the setting, since the
-    driver's own text quotes the host, the port and the database user."""
+    """The engine's connection; a database that does not answer or refuses the login is refused in a line that names
+    the two settings that decide it, since the driver's own text quotes the host, the port and the database user and
+    tells nothing apart that the line may rely on."""
     try:
         connection = engine.connect()
     except SQLAlchemyError:
-        raise StartRefusedError(f"{setting_name('database_url')} names a database that does not answer") from None
+        raise StartRefusedError(
+            f"the database does not answer or refuses the login; check {setting_name('database_url')}"
+            f" and {setting_name('database_password_file')}"
+        ) from None
     with connection:
         yield connection
 

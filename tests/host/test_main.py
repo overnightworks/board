@@ -51,7 +51,9 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
 ) -> None:
     lines = refusal_of(command, build_directory, capsys)
 
-    assert lines == ["BOARD_DATABASE_URL names a database that does not answer"]
+    assert lines == [
+        "the database does not answer or refuses the login; check BOARD_DATABASE_URL and BOARD_DATABASE_PASSWORD_FILE"
+    ]
 
 
 def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:

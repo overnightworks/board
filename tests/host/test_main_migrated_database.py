@@ -79,7 +79,9 @@ def test_a_wrong_password_ends_the_start_without_naming_it(
 
     assert refusal.value.code == 1
     output = capsys.readouterr()
-    assert output.err.splitlines() == ["BOARD_DATABASE_URL names a database that does not answer"]
+    assert output.err.splitlines() == [
+        "the database does not answer or refuses the login; check BOARD_DATABASE_URL and BOARD_DATABASE_PASSWORD_FILE"
+    ]
     assert empty_database.password not in output.out + output.err
 
 
