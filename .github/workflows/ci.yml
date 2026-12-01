@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A mandatory job of the quality gate: it lints, finds dead code and runs the unit tests with coverage.
+  ci:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.14"
+
+      # This is the only step that installs, and it installs only what the
+      # lockfile resolved: --locked refuses a stale lock instead of resolving
+      # fresh versions. Only one build is allowed, the git-pinned
+      # overnightworks library named in pyproject.toml (tool.uv), run with
+      # exact build tools; --no-build refuses every other source distribution,
+      # whose build script would run third-party code on the runner, so third-party
+      # packages are wheel-only. Board itself stays out of the environment: pytest
+      # puts src/ on the import path (pyproject.toml, tool.pytest.ini_options.pythonpath).
+      - name: Install dependencies
+        run: |
+          uv sync --locked --no-install-project --no-build
+          echo "${PWD}/.venv/bin" >> "${GITHUB_PATH}"
+
+      # The Makefile owns what lint means. UV_NO_SYNC keeps its `uv run` calls
+      # on the environment installed above instead of installing the project.
+      - name: Lint
+        env:
+          UV_NO_SYNC: "1"
+        run: make lint
+
+      - name: Find dead code
+        env:
+          UV_NO_SYNC: "1"
+        run: make dead
+
+      # Which files are measured is pyproject.toml's to say (the source key
+      # under [tool.coverage.run]). 100 % is judged by the Coverage job over
+      # the unit and the end-to-end data together, not here.
+      - name: Test with coverage
+        env:
+          COVERAGE_FILE: .coverage.unit
+        run: pytest -n auto -m "not e2e"
+
+      - name: Upload the unit coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-unit
+          path: .coverage.unit
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version comes from packageManager in frontend/package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Install Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: frontend/package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        run: pnpm check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test with coverage
+        run: pnpm test:coverage
+
+      - name: Build
+        run: pnpm build
+
+      - name: Upload the page build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-build
+          path: src/board/web/build
+          if-no-files-found: error
+          retention-days: 1
+
+  # The mandatory job that stands for the render pass: the page in each language its catalogs hold.
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-24.04
+    needs: frontend
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the page build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-build
+          path: src/board/web/build
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked --no-install-project --no-build
+          echo "${PWD}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Install Chromium
+        timeout-minutes: 6
+        run: playwright install chromium
+
+      - name: Run the end-to-end tests
+        timeout-minutes: 10
+        env:
+          COVERAGE_FILE: .coverage.e2e
+        run: pytest -m e2e -n 2 --tracing retain-on-failure --screenshot only-on-failure --output test-results
+
+      - name: Upload the end-to-end coverage data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-e2e
+          path: .coverage.e2e
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 1
+
+  coverage:
+    name: Coverage
+    needs: [ci, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked --no-install-project --no-build
+          echo "${PWD}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Fetch the coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+
+      # The branch contract: 100 % over the unit and end-to-end runs together.
+      # The xml is the report the quality gate reads.
+      - name: Judge the combined coverage
+        run: |
+          coverage combine .coverage.unit .coverage.e2e
+          coverage report --fail-under=100
+          coverage xml -o coverage.xml
+
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  quality:
+    name: quality
+    needs: [ci, frontend, e2e, coverage]
+    if: always()
+    permissions:
+      contents: read
+      actions: read
+    uses: overnightworks/quality/.github/workflows/gate.yml@555261ece7000210f17e5353a2c6a04b7de51617 # v0.29.0
+    with:
+      coverage-artifact: coverage
