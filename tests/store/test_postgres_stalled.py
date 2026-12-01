@@ -50,7 +50,7 @@ def test_a_database_that_stalls_after_it_answered_does_not_answer_within_a_bound
     assert answers is False
 
 
-def test_probes_at_once_on_a_stalled_database_open_one_connection(
+def test_probes_at_once_on_a_stalled_database_open_no_further_connection(
     readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
 ) -> None:
     readiness, proxy = readiness_behind_proxy
@@ -63,4 +63,4 @@ def test_probes_at_once_on_a_stalled_database_open_one_connection(
         results = [answer.result(timeout=ANSWER_WITHIN_SECONDS) for answer in answers]
 
     assert results == [False] * CONCURRENT_PROBES
-    assert proxy.connections_accepted - connections_before <= 1
+    assert proxy.connections_accepted == connections_before
