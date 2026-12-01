@@ -1,8 +1,0 @@
-claim_id = "63b5ea63f0cb47bdaab21d54fddf5b9d"
-agent = "Claude 44f53b02-ebef-4ce2-85d8-de3faf2deb3e"
-role = "builder"
-base = "92f24a678c6d130ade0b43b45be3b8b22f6b5d74"
-branch = "claude/issue-3-b0a-documents-gate-and-page-shell"
-scope = [".aco/board.toml", ".github", ".gitignore", ".python-version", "AGENTS.md", "CLAUDE.md", "LICENSE", "Makefile", "README.md", "docs", "frontend", "pyproject.toml", "quality", "src", "tests", "uv.lock"]
-opened_commit = "33f7ba02d9c7dbda965ff856a344a55ebd899478"
-whole_reason = "The first slice of an empty repository is its skeleton: documents, package, page shell, CI and gate land together, or a gate judges nothing or code lands unjudged."
