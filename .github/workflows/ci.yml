@@ -223,9 +223,28 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image without pushing it
+        run: docker build --tag board-image .
+
+      # The wheel is gone from the image; its record of installed files remains.
+      - name: Check that the wheel carries the page build
+        run: >
+          docker run --rm --entrypoint python board-image -c
+          "from importlib.metadata import files; assert any(str(f) == 'board/web/build/index.html' for f in files('overnightworks-board'))"
+
   quality:
     name: quality
-    needs: [ci, frontend, e2e, coverage]
+    needs: [ci, frontend, e2e, coverage, image]
     if: always()
     permissions:
       contents: read

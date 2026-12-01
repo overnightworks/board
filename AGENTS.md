@@ -20,6 +20,7 @@
 - Never edit `frontend/src/lib/words/` or `src/board/web/words.py` by hand; `de.po` is the source catalog, so change it and regenerate. Every text a page shows is a catalog key; no literal text and no language switch.
 - A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive.
 - Fleet libraries (webauth, logline, design) are pinned by release tag, the kit's npm package by release tarball; Dependabot ignores `overnightworks-*`.
+- A release is `gh workflow run release.yml -R overnightworks/board -f version=YYYY.MM.DD.N`, dispatched only once `main`'s review and CI are green; `gh attestation verify` checks the image it publishes.
 - `quality/config.toml` holds the gate's settings, and `quality/baseline.toml` is written only by `quality check --fix`.
 
 ## Owners
@@ -31,6 +32,6 @@
 
 ## Documents
 
-- `README.md`: read to install Board and serve the page.
+- `README.md`: read to install Board, serve the page and release it.
 - `docs/VISION.md`: read when judging whether a change fits what Board is for; a draft until blessed.
 - `docs/ARCHITECTURE.md`: read when a change moves a part, a boundary or a dependency direction.
