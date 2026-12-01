@@ -7,7 +7,7 @@ import pytest
 from board.host.main import main
 from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE
 from tests.support.loopback import LOOPBACK_HOST, free_port
-from tests.support.scratch_database import ScratchDatabase, scratch_database
+from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -53,6 +53,6 @@ def unreachable_database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     url = f"postgresql://board@{LOOPBACK_HOST}:{free_port()}/board"
     password_file = tmp_path / "unreachable-database-password"
     password_file.write_text(f"{uuid4().hex}\n")
-    monkeypatch.setenv("BOARD_DATABASE_URL", url)
-    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(password_file))
+    for name, value in database_environment(url, password_file).items():
+        monkeypatch.setenv(name, value)
     return url

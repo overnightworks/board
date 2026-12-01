@@ -10,6 +10,8 @@ README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
 # What the refusal tests put where a password or a secret value would stand; no line may repeat it.
 SENTINEL = "sentinel-value"
+URL_SETTING = setting_name("database_url")
+PASSWORD_FILE_SETTING = setting_name("database_password_file")
 
 
 @pytest.fixture
@@ -34,34 +36,39 @@ def test_the_settings_name_the_database_and_the_file_that_holds_its_password(pas
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("setting", "value"),
     [
-        pytest.param(f"postgresql://board:{SENTINEL}@database.example/board", id="with-a-password"),
-        pytest.param("postgresql://board:@database.example/board", id="with-an-empty-password"),
-        pytest.param("postgresql://board@database.example/board?host=elsewhere.example", id="with-a-query-parameter"),
-        pytest.param("postgresql://board@database.example/board?", id="with-an-empty-query"),
+        pytest.param(URL_SETTING, f"postgresql://board:{SENTINEL}@database.example/board", id="with-a-password"),
+        pytest.param(URL_SETTING, "postgresql://board:@database.example/board", id="with-an-empty-password"),
         pytest.param(
-            "postgresql://board@database.example/board#?host=elsewhere.example", id="with-a-query-in-a-fragment"
+            URL_SETTING, "postgresql://board@database.example/board?host=elsewhere.example", id="with-a-query-parameter"
         ),
-        pytest.param("postgresql+psycopg://board@database.example/board", id="with-a-driver"),
-        pytest.param("mysql://board@database.example/board", id="of-another-database"),
-        pytest.param("postgresql://database.example/board", id="without-a-user"),
-        pytest.param("postgresql://board@/board", id="without-a-host"),
-        pytest.param("postgresql://board@database.example", id="without-a-database"),
-        pytest.param("postgresql://board@database.example:port/board", id="with-a-port-that-is-no-number"),
-        pytest.param("postgresql://board@database.example:/board", id="with-an-empty-port"),
-        pytest.param(SENTINEL, id="no-url"),
+        pytest.param(URL_SETTING, "postgresql://board@database.example/board?", id="with-an-empty-query"),
+        pytest.param(
+            URL_SETTING,
+            "postgresql://board@database.example/board#?host=elsewhere.example",
+            id="with-a-query-in-a-fragment",
+        ),
+        pytest.param(URL_SETTING, "postgresql+psycopg://board@database.example/board", id="with-a-driver"),
+        pytest.param(URL_SETTING, "mysql://board@database.example/board", id="of-another-database"),
+        pytest.param(URL_SETTING, "postgresql://database.example/board", id="without-a-user"),
+        pytest.param(URL_SETTING, "postgresql://board@/board", id="without-a-host"),
+        pytest.param(URL_SETTING, "postgresql://board@database.example", id="without-a-database"),
+        pytest.param(URL_SETTING, "postgresql://board@database.example:port/board", id="with-a-port-that-is-no-number"),
+        pytest.param(URL_SETTING, "postgresql://board@database.example:/board", id="with-an-empty-port"),
+        pytest.param(URL_SETTING, SENTINEL, id="no-url"),
+        pytest.param(PASSWORD_FILE_SETTING, f"{SENTINEL}/password", id="a-relative-password-file"),
     ],
 )
-def test_a_database_url_that_is_not_a_plain_passwordless_one_refuses_the_start_naming_the_setting(
-    monkeypatch: pytest.MonkeyPatch, database_environment: None, url: str
+def test_a_malformed_setting_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, database_environment: None, setting: str, value: str
 ) -> None:
-    monkeypatch.setenv("BOARD_DATABASE_URL", url)
+    monkeypatch.setenv(setting, value)
 
     with pytest.raises(StartRefusedError) as refusal:
         read_database_settings()
 
-    assert str(refusal.value) == "BOARD_DATABASE_URL is malformed"
+    assert str(refusal.value) == f"{setting} is malformed"
 
 
 @pytest.mark.parametrize("setting", ["BOARD_DATABASE_URL", "BOARD_DATABASE_PASSWORD_FILE"])
@@ -74,17 +81,6 @@ def test_a_missing_setting_refuses_the_start_naming_it(
         read_database_settings()
 
     assert str(refusal.value) == f"{setting} is missing"
-
-
-def test_a_relative_password_file_refuses_the_start_naming_the_setting(
-    monkeypatch: pytest.MonkeyPatch, database_environment: None
-) -> None:
-    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", f"{SENTINEL}/password")
-
-    with pytest.raises(StartRefusedError) as refusal:
-        read_database_settings()
-
-    assert str(refusal.value) == "BOARD_DATABASE_PASSWORD_FILE is malformed"
 
 
 def test_every_refused_setting_has_a_line_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:

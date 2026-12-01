@@ -11,6 +11,8 @@ import psycopg
 import pytest
 from psycopg import sql
 
+from board.config.settings import setting_name
+
 if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
@@ -29,6 +31,11 @@ WAITING_FOR_ADVISORY_LOCK: Final = """
 """
 
 
+def database_environment(url: str, password_file: Path) -> dict[str, str]:
+    """The environment `board` reads that names the database and the file holding its password."""
+    return {setting_name("database_url"): url, setting_name("database_password_file"): str(password_file)}
+
+
 @dataclass(frozen=True)
 class ScratchDatabase:
     """Board's two database settings for the database, and the password for the test's own connections."""
@@ -39,7 +46,7 @@ class ScratchDatabase:
 
     @property
     def environment(self) -> dict[str, str]:
-        return {"BOARD_DATABASE_URL": self.url, "BOARD_DATABASE_PASSWORD_FILE": str(self.password_file)}
+        return database_environment(self.url, self.password_file)
 
     def connect(self) -> psycopg.Connection[TupleRow]:
         return psycopg.connect(self.url, password=self.password, autocommit=True)
