@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.usefixtures("logging_restored")
 
 COMMANDS = [pytest.param("serve", id="serve"), pytest.param("migrate", id="migrate")]
-SERVE = "serve"
 
 
 def refusal_of(command: str, build_directory: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
@@ -27,7 +26,7 @@ def test_unset_database_settings_end_the_start_with_a_line_for_each(
     monkeypatch.delenv("BOARD_DATABASE_URL", raising=False)
     monkeypatch.delenv("BOARD_DATABASE_PASSWORD_FILE", raising=False)
 
-    lines = refusal_of(SERVE, build_directory, capsys)
+    lines = refusal_of("serve", build_directory, capsys)
 
     assert lines == ["BOARD_DATABASE_URL is missing", "BOARD_DATABASE_PASSWORD_FILE is missing"]
 
@@ -41,7 +40,7 @@ def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
 ) -> None:
     monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(tmp_path / "no-password"))
 
-    lines = refusal_of(SERVE, build_directory, capsys)
+    lines = refusal_of("serve", build_directory, capsys)
 
     assert lines == ["BOARD_DATABASE_PASSWORD_FILE names a file that cannot be read"]
 

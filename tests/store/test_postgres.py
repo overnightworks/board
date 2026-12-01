@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.integration
 
-LIST_VERSIONS: Final = "SELECT version_num FROM alembic_version"
 INSERT_ROBOT_ACCOUNT: Final = (
     "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 )
@@ -57,7 +56,7 @@ def test_two_migrations_at_once_run_one_after_the_other(empty_database: ScratchD
 
     assert tables_while_waiting == []
     assert results == [None, None]
-    assert len(empty_database.rows(LIST_VERSIONS)) == 1
+    assert len(empty_database.versions()) == 1
     assert len(empty_database.tables()) == 3
 
 
@@ -90,9 +89,11 @@ def test_a_failed_statement_shows_no_parameter(
 ) -> None:
     caplog.set_level(logging.DEBUG)
 
-    with database_engine(read_database_settings()) as engine:
-        with pytest.raises(DBAPIError) as failure, engine.begin() as connection:
-            connection.exec_driver_sql(INSERT_INTO_A_MISSING_TABLE, (SECRET_PARAMETER,))
-        migrate(engine)
+    with (
+        database_engine(read_database_settings()) as engine,
+        pytest.raises(DBAPIError) as failure,
+        engine.begin() as connection,
+    ):
+        connection.exec_driver_sql(INSERT_INTO_A_MISSING_TABLE, (SECRET_PARAMETER,))
 
     assert SECRET_PARAMETER not in caplog.text + str(failure.value)

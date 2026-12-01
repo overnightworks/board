@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 POSTGRES_URL_VARIABLE = "BOARD_TEST_POSTGRES_URL"
 
+LIST_VERSIONS: Final = "SELECT version_num FROM alembic_version"
 LIST_TABLES: Final = """
     SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
 """
@@ -57,6 +58,9 @@ class ScratchDatabase:
 
     def tables(self) -> list[str]:
         return [table for (table,) in self.rows(LIST_TABLES)]
+
+    def versions(self) -> list[str]:
+        return [version for (version,) in self.rows(LIST_VERSIONS)]
 
     def waiting_for_advisory_lock(self) -> int:
         """How many connections to this database wait for an advisory lock; a lock wait on another database of the

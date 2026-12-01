@@ -85,12 +85,14 @@ def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_secon
     empty_database: ScratchDatabase,
 ) -> None:
     main(["migrate"])
-    after_the_first = empty_database.tables()
+    tables_after_the_first = empty_database.tables()
+    versions_after_the_first = empty_database.versions()
 
     main(["migrate"])
 
-    assert after_the_first == ["accounts", "alembic_version", "sessions"]
-    assert empty_database.tables() == after_the_first
+    assert tables_after_the_first == ["accounts", "alembic_version", "sessions"]
+    assert empty_database.tables() == tables_after_the_first
+    assert empty_database.versions() == versions_after_the_first
 
 
 def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
