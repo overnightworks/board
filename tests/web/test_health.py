@@ -22,3 +22,11 @@ def test_the_health_path_answers_for_the_database(*, database_answers: bool, sta
     response = health_client(database_answers=database_answers).get(HEALTH_PATH)
 
     assert response.status_code == status_code
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize("path", [HEALTH_PATH, HEALTH_PATH + "/"])
+def test_the_health_path_answers_without_a_redirect_to_a_probe_by_any_method_or_slash(method: str, path: str) -> None:
+    response = health_client(database_answers=True).request(method, path)
+
+    assert response.status_code == 200
