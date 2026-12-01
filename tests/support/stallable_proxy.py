@@ -1,5 +1,6 @@
 """A TCP proxy in front of a server that can stall: after `stall`, bytes stop flowing and new connections are accepted
-but never answered, as with a paused container."""
+but never answered, as with a paused container; after `silence_open_connections`, only the connections open by then go
+silent while new ones are served."""
 
 import socket
 import threading
@@ -21,12 +22,17 @@ class StallableProxy:
         self._closed = threading.Event()
         self.connections_accepted = 0
         self._sockets: list[socket.socket] = []
+        self._connection_silences: list[threading.Event] = []
         self._listener = socket.create_server((LOOPBACK_HOST, 0))
         self.port = int(self._listener.getsockname()[1])
         self._run(self._accept)
 
     def stall(self) -> None:
         self._stalled.set()
+
+    def silence_open_connections(self) -> None:
+        for silenced in self._connection_silences:
+            silenced.set()
 
     def close(self) -> None:
         self._closed.set()
@@ -52,16 +58,18 @@ class StallableProxy:
             return
         server = socket.create_connection(self._upstream)
         self._sockets.append(server)
-        self._run(lambda: self._pump(client, server))
-        self._pump(server, client)
+        silenced = threading.Event()
+        self._connection_silences.append(silenced)
+        self._run(lambda: self._pump(client, server, silenced))
+        self._pump(server, client, silenced)
 
-    def _pump(self, source: socket.socket, target: socket.socket) -> None:
+    def _pump(self, source: socket.socket, target: socket.socket, silenced: threading.Event) -> None:
         while not self._closed.is_set():
             try:
                 data = source.recv(CHUNK_BYTES)
                 if not data:
                     return
-                while self._stalled.is_set() and not self._closed.is_set():
+                while (self._stalled.is_set() or silenced.is_set()) and not self._closed.is_set():
                     self._closed.wait(timeout=0.05)
                 target.sendall(data)
             except OSError:

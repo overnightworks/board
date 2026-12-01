@@ -1,5 +1,4 @@
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+import asyncio
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -33,34 +32,46 @@ def readiness_behind_proxy(
             setting_name("database_url"),
             server._replace(netloc=f"{server.username}@{LOOPBACK_HOST}:{proxy.port}").geturl(),
         )
-        with database_engine(read_database_settings()) as engine, closing(DatabaseReadiness(engine)) as readiness:
-            yield readiness, proxy
+        with database_engine(read_database_settings()) as engine:
+            yield DatabaseReadiness(engine), proxy
 
 
 def test_a_database_that_stalls_after_it_answered_does_not_answer_within_a_bounded_wait(
     readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
 ) -> None:
     readiness, proxy = readiness_behind_proxy
-    assert readiness() is True
-    proxy.stall()
 
-    with ThreadPoolExecutor(max_workers=1) as probes:
-        answers = probes.submit(readiness).result(timeout=ANSWER_WITHIN_SECONDS)
+    async def probe_the_stalled_database() -> tuple[bool, bool]:
+        before = await readiness()
+        proxy.stall()
+        return before, await asyncio.wait_for(readiness(), ANSWER_WITHIN_SECONDS)
 
-    assert answers is False
+    assert asyncio.run(probe_the_stalled_database()) == (True, False)
 
 
-def test_probes_at_once_on_a_stalled_database_open_no_further_connection(
+def test_probes_at_once_on_a_stalled_database_open_one_connection_between_them(
     readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
 ) -> None:
     readiness, proxy = readiness_behind_proxy
-    assert readiness() is True
     proxy.stall()
-    connections_before = proxy.connections_accepted
 
-    with ThreadPoolExecutor(max_workers=CONCURRENT_PROBES) as probes:
-        answers = [probes.submit(readiness) for _ in range(CONCURRENT_PROBES)]
-        results = [answer.result(timeout=ANSWER_WITHIN_SECONDS) for answer in answers]
+    async def probe_at_once() -> list[bool]:
+        return await asyncio.wait_for(
+            asyncio.gather(*(readiness() for _ in range(CONCURRENT_PROBES))), ANSWER_WITHIN_SECONDS
+        )
 
-    assert results == [False] * CONCURRENT_PROBES
-    assert proxy.connections_accepted == connections_before
+    assert asyncio.run(probe_at_once()) == [False] * CONCURRENT_PROBES
+    assert proxy.connections_accepted == 1
+
+
+def test_a_connection_that_went_silent_does_not_keep_the_next_probe_from_a_fresh_one(
+    readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
+) -> None:
+    readiness, proxy = readiness_behind_proxy
+
+    async def probe_after_the_connection_went_silent() -> bool:
+        assert await readiness() is True
+        proxy.silence_open_connections()
+        return await asyncio.wait_for(readiness(), ANSWER_WITHIN_SECONDS)
+
+    assert asyncio.run(probe_after_the_connection_went_silent()) is True

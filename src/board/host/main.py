@@ -3,7 +3,6 @@
 reason ends in one stderr line per refused setting or cause and a nonzero exit."""
 
 import argparse
-from contextlib import closing
 from typing import TYPE_CHECKING
 
 import logline
@@ -56,8 +55,7 @@ def serve_on_migrated_database(
     """Refuses a database that is not at this image's head or does not answer; the engine ends with the server."""
     with database_engine(settings) as engine:
         require_head(engine)
-        with closing(DatabaseReadiness(engine)) as database_answers:
-            run_server(create_app(page_build, database_answers), host=host, port=port)
+        run_server(create_app(page_build, DatabaseReadiness(engine)), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:

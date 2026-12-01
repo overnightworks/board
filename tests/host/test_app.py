@@ -1,18 +1,25 @@
+import asyncio
 from typing import TYPE_CHECKING
 
+import anyio.to_thread
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 from board.host.app import create_app
 from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE, PageBuild
+from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
+PROBES_WAIT_SECONDS = 10
+
+
 @pytest.fixture
 def client(build_directory: Path) -> TestClient:
-    return TestClient(create_app(PageBuild.load(build_directory), lambda: True))
+    return TestClient(create_app(PageBuild.load(build_directory), the_database_answers))
 
 
 @pytest.mark.parametrize(
@@ -52,3 +59,32 @@ def test_no_other_address_answers(client: TestClient, path: str) -> None:
     response = client.get(path)
 
     assert response.status_code == 404
+
+
+def test_a_readiness_check_that_stalls_does_not_hold_up_the_page(build_directory: Path) -> None:
+    async def a_page_while_the_checks_stall() -> int:
+        release_the_checks = asyncio.Event()
+        every_probe_is_waiting = asyncio.Event()
+        probes_waiting = 0
+        probes = int(anyio.to_thread.current_default_thread_limiter().total_tokens) + 1
+
+        async def check_that_stalls() -> bool:
+            nonlocal probes_waiting
+            probes_waiting += 1
+            if probes_waiting == probes:
+                every_probe_is_waiting.set()
+            await release_the_checks.wait()
+            return False
+
+        app = create_app(PageBuild.load(build_directory), check_that_stalls)
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://board") as client:
+            health = [asyncio.create_task(client.get("/health")) for _ in range(probes)]
+            try:
+                async with asyncio.timeout(PROBES_WAIT_SECONDS):
+                    await every_probe_is_waiting.wait()
+                    return (await client.get("/")).status_code
+            finally:
+                release_the_checks.set()
+                await asyncio.gather(*health)
+
+    assert asyncio.run(a_page_while_the_checks_stall()) == 200

@@ -8,13 +8,13 @@ INFO lines print statements and its DEBUG lines rows), and a failure of the data
 by the driver's text, which quotes the host and the parameters.
 """
 
-import threading
-from concurrent.futures import Future
+import asyncio
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import psycopg
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from sqlalchemy import Connection
-    from sqlalchemy.engine import URL
 
     from board.config.settings import DatabaseSettings
 
@@ -52,30 +51,20 @@ DATABASE_CONNECT_TIMEOUT_SECONDS = 5
 DATABASE_CHECK_DEADLINE_SECONDS = 2
 
 
-def _create_engine(url: URL, *, pool_size: int, max_overflow: int, pool_timeout: int) -> Engine:
-    """The one place the engine's options are set, for the requests' engine and the readiness check's."""
-    return create_engine(
-        url,
-        pool_size=pool_size,
-        max_overflow=max_overflow,
-        pool_timeout=pool_timeout,
-        pool_pre_ping=True,
-        hide_parameters=True,
-        connect_args={"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
-    )
-
-
 @contextmanager
 def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
     """The engine on the settings' URL with the password from its file; it connects on first use and ends with the
     block."""
     password = read_secret_file(settings.database_password_file, setting_name("database_password_file"))
     url = make_url(settings.database_url).set(drivername=POSTGRES_DRIVER, password=password.get_secret_value())
-    engine = _create_engine(
+    engine = create_engine(
         url,
         pool_size=DATABASE_POOL_SIZE,
         max_overflow=DATABASE_POOL_OVERFLOW,
         pool_timeout=DATABASE_POOL_TIMEOUT_SECONDS,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
     )
     try:
         yield engine
@@ -142,32 +131,31 @@ def require_head(engine: Engine) -> None:
 
 
 class DatabaseReadiness:
-    """Whether the database answers a query now. The readiness path is public, so the check has a connection pool of
-    one, which holds a probe's cost to the database at one connection however many probes arrive, and a deadline on
-    connect and query together: a database that stalls instead of refusing ends in "no" at the deadline, and the check
-    that outlives it keeps the one connection until it ends, so later probes answer "no" too."""
+    """Whether the database answers a query now. The readiness path is public, so probes that arrive while a check runs
+    share its answer, which holds the cost to the database at one connection however many probes arrive. Each check
+    opens a connection of its own and has a deadline on connect and query together: a database that stalls instead of
+    refusing ends in "no" at the deadline, the check closes its connection, and the next probe opens a fresh one."""
 
     def __init__(self, engine: Engine) -> None:
-        self._engine = _create_engine(
-            engine.url, pool_size=1, max_overflow=0, pool_timeout=DATABASE_CHECK_DEADLINE_SECONDS
-        )
+        _, self._connect_options = engine.dialect.create_connect_args(engine.url)
+        # The adapters are the engine's own and mean nothing to the check's connection.
+        self._connect_options.pop("context", None)
+        self._check: asyncio.Task[bool] | None = None
 
-    def __call__(self) -> bool:
-        answer: Future[bool] = Future()
-        threading.Thread(target=self._ask, args=(answer,), daemon=True).start()
+    async def __call__(self) -> bool:
+        if self._check is None or self._check.done():
+            self._check = asyncio.create_task(self._ask())
+        return await asyncio.shield(self._check)
+
+    async def _ask(self) -> bool:
         try:
-            return answer.result(timeout=DATABASE_CHECK_DEADLINE_SECONDS)
-        except TimeoutError:
+            async with asyncio.timeout(DATABASE_CHECK_DEADLINE_SECONDS):
+                connection = await psycopg.AsyncConnection.connect(**self._connect_options, autocommit=True)
+                try:
+                    await connection.execute("SELECT 1")
+                finally:
+                    # Not `async with`: its exit rolls back first, which a stalled connection never answers.
+                    await connection.close()
+        except psycopg.Error, OSError, TimeoutError:
             return False
-
-    def close(self) -> None:
-        self._engine.dispose()
-
-    def _ask(self, answer: Future[bool]) -> None:
-        try:
-            with self._engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-        except SQLAlchemyError:
-            answer.set_result(False)
-        else:
-            answer.set_result(True)
+        return True
