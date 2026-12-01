@@ -1,49 +1,61 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-import logline.testing
 import pytest
-from fastapi import FastAPI
 
-from board.host.main import DEFAULT_PORT, LOCAL_HOST, main
+from board.host.main import main
 from board.web.page_build import PageBuildMissingError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.usefixtures("logging_restored")
 
-class ServerRecord:
-    """A server that does not run: it keeps what the command handed it."""
-
-    def __init__(self) -> None:
-        self.app: FastAPI | None = None
-        self.options: dict[str, Any] = {}
-
-    def __call__(self, app: FastAPI, **options: Any) -> None:
-        self.app = app
-        self.options = options
+COMMANDS = [pytest.param("serve", id="serve"), pytest.param("migrate", id="migrate")]
 
 
-@pytest.mark.parametrize(
-    ("arguments", "expected"),
-    [
-        pytest.param([], {"host": LOCAL_HOST, "port": DEFAULT_PORT}, id="local-by-default"),
-        pytest.param(["--host", "192.0.2.1", "--port", "9000"], {"host": "192.0.2.1", "port": 9000}, id="as-asked"),
-    ],
-)
-def test_the_command_serves_the_page_where_it_is_asked_to(
-    build_directory: Path, arguments: list[str], expected: dict[str, Any]
+def refusal_of(command: str, build_directory: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
+    with pytest.raises(SystemExit) as refusal:
+        main([command], build_directory=build_directory)
+    assert refusal.value.code == 1
+    return capsys.readouterr().err.splitlines()
+
+
+def test_unset_database_settings_end_the_start_with_a_line_for_each(
+    build_directory: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    server = ServerRecord()
+    monkeypatch.delenv("BOARD_DATABASE_URL", raising=False)
+    monkeypatch.delenv("BOARD_DATABASE_PASSWORD_FILE", raising=False)
 
-    with logline.testing.configured("board"):
-        main(arguments, run_server=server, build_directory=build_directory)
+    lines = refusal_of("serve", build_directory, capsys)
 
-    assert server.options == expected
-    assert isinstance(server.app, FastAPI)
+    assert lines == ["BOARD_DATABASE_URL is missing", "BOARD_DATABASE_PASSWORD_FILE is missing"]
 
 
-def test_the_command_refuses_to_start_without_a_page_build(tmp_path: Path) -> None:
-    server = ServerRecord()
+def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
+    unreachable_database_url: str,
+    build_directory: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(tmp_path / "no-password"))
 
-    with pytest.raises(PageBuildMissingError), logline.testing.configured("board"):
-        main([], run_server=server, build_directory=tmp_path)
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == ["BOARD_DATABASE_PASSWORD_FILE names a file that cannot be read"]
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_never_the_address(
+    command: str, unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = refusal_of(command, build_directory, capsys)
+
+    assert lines == [
+        "the database does not answer or refuses the login; check BOARD_DATABASE_URL and BOARD_DATABASE_PASSWORD_FILE"
+    ]
+
+
+def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:
+    with pytest.raises(PageBuildMissingError):
+        main(["serve"], build_directory=tmp_path)

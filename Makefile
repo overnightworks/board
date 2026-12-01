@@ -1,4 +1,4 @@
-.PHONY: install lint words words-sync words-check format test dead e2e frontend frontend-check check run
+.PHONY: install lint words words-sync words-check format test test-stores dead e2e frontend frontend-check check run
 
 install:
 	uv sync --group dev
@@ -24,10 +24,13 @@ format:
 	uv run ruff format src tests
 
 test:
-	uv run pytest -n auto -m "not e2e"
+	uv run pytest -n auto -m "not e2e and not integration"
+
+test-stores:
+	scripts/test_stores.sh uv run pytest -n 4 -m integration --no-cov
 
 e2e: frontend
-	probe-run uv run pytest -m e2e -n 2 --no-cov
+	scripts/test_stores.sh probe-run uv run pytest -m e2e -n 2 --no-cov
 
 dead:
 	uv run vulture src/board
@@ -41,4 +44,5 @@ frontend-check:
 check: lint test dead frontend-check
 
 run: frontend
-	uv run board
+	uv run board migrate
+	uv run board serve --host 127.0.0.1 --port 8000

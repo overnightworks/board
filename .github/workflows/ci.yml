@@ -19,6 +19,20 @@ jobs:
     name: Lint and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # The throwaway server of the integration tests; keep the digest equal to the image scripts/test_stores.sh runs.
+      postgres:
+        image: postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+        env:
+          # The service keeps password authentication, so the tests prove that the engine sends the password it reads from the file.
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +75,7 @@ jobs:
       - name: Test with coverage
         env:
           COVERAGE_FILE: .coverage.unit
+          BOARD_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
         run: pytest -n auto -m "not e2e"
 
       - name: Upload the unit coverage data
@@ -129,6 +144,20 @@ jobs:
     runs-on: ubuntu-24.04
     needs: frontend
     timeout-minutes: 15
+    services:
+      # The throwaway server of the integration tests; keep the digest equal to the image scripts/test_stores.sh runs.
+      postgres:
+        image: postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+        env:
+          # The service keeps password authentication, so the tests prove that the engine sends the password it reads from the file.
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -159,6 +188,7 @@ jobs:
         timeout-minutes: 10
         env:
           COVERAGE_FILE: .coverage.e2e
+          BOARD_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
         run: pytest -m e2e -n 2 --tracing retain-on-failure --screenshot only-on-failure --output test-results
 
       - name: Upload the end-to-end coverage data
@@ -241,6 +271,42 @@ jobs:
         run: >
           docker run --rm --entrypoint python board-image -c
           "from importlib.metadata import files; assert any(str(f) == 'board/web/build/index.html' for f in files('overnightworks-board'))"
+
+      # The server a pod would find: the image's commands as the platform calls them, with the password in a file and
+      # the root filesystem read-only. The password is made here and masked; it is not a repository secret. Keep the
+      # digest equal to the image scripts/test_stores.sh runs.
+      - name: Start a Postgres for the image
+        run: |
+          password=$(cat /proc/sys/kernel/random/uuid)
+          echo "::add-mask::${password}"
+          printf '%s\n' "${password}" > "${RUNNER_TEMP}/database-password"
+          # The image's user 1001 reads it.
+          chmod 0444 "${RUNNER_TEMP}/database-password"
+          docker run --detach --name postgres --env POSTGRES_PASSWORD="${password}" --publish 127.0.0.1:5432:5432 \
+            postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+          until docker exec postgres pg_isready --host 127.0.0.1 --username postgres; do sleep 1; done
+
+      - name: Migrate from the image under a read-only root
+        run: >
+          docker run --rm --read-only --network host
+          --env BOARD_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres
+          --env BOARD_DATABASE_PASSWORD_FILE=/run/secrets/database-password
+          --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro"
+          board-image board migrate
+
+      - name: Serve from the image under a read-only root and call its health path
+        run: |
+          docker run --detach --name board --read-only --network host \
+            --env BOARD_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres \
+            --env BOARD_DATABASE_PASSWORD_FILE=/run/secrets/database-password \
+            --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro" \
+            board-image
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health
+          curl --fail --silent --show-error http://127.0.0.1:8080/ > /dev/null
+
+      - name: Show the image's log
+        if: ${{ failure() }}
+        run: docker logs board
 
   quality:
     name: quality

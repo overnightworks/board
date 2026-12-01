@@ -5,9 +5,14 @@ description = "The hosted centre for decisions, roles and sessions that aco serv
 license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
+    "alembic>=1.16",
     "fastapi>=0.123.7",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
-    "overnightworks-webauth @ git+https://github.com/overnightworks/webauth@v0.47.0",
+    "overnightworks-webauth[postgres] @ git+https://github.com/overnightworks/webauth@v0.47.0",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "sqlalchemy>=2.1.6",
     "uvicorn>=0.54.0",
 ]
 
@@ -113,6 +118,7 @@ addopts = [
     "--durations-min=1",
 ]
 markers = [
+    "integration: tests that need the Postgres of BOARD_TEST_POSTGRES_URL (scripts/test_stores.sh starts one)",
     "e2e: browser end-to-end tests",
 ]
 
@@ -162,9 +168,10 @@ name = "Board's packages depend downwards only"
 type = "layers"
 containers = ["board"]
 # The host composes the app and starts the server; the web adapter serves the page
-# and knows nothing above it. Nothing below the host imports it.
+# and the store keeps the Postgres, and neither knows the other or anything above it.
+# The settings and the secret files are the floor both read. Nothing below the host imports it.
 exhaustive = true
-layers = ["host", "web"]
+layers = ["host", "web | store", "config"]
 
 [dependency-groups]
 dev = [
