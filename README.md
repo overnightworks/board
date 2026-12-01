@@ -20,6 +20,16 @@ make run       # builds the page, then serves it at http://127.0.0.1:8000
 - [`AGENTS.md`](AGENTS.md): the commands and rules for an agent that changes Board.
 - `make -n <target>` prints a command; the targets are the `.PHONY` line of the `Makefile`.
 
+## Release
+
+A release is the `Release` workflow, dispatched on `main` once its review and CI are green:
+
+```sh
+gh workflow run release.yml -R overnightworks/board -f version=YYYY.MM.DD.N
+```
+
+It gates `main`, builds and attests the image `ghcr.io/overnightworks/board` and tags `vYYYY.MM.DD.N`. The image runs `board` as a non-root user on port 8080 and logs the release as `SERVICE_VERSION`. CI builds the same image without pushing it.
+
 ## Languages
 
 Words live in one catalog per language under `frontend/src/lib/catalogs/`; German is the source and English is whole beside it. A further language is a new catalog file.

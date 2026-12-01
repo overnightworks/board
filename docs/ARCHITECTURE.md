@@ -28,6 +28,10 @@ flowchart LR
 
 `host` sits above `web`; an exhaustive import contract holds the direction. Logging goes through logline: one JSON line per request.
 
+## Deployment View
+
+Board runs from the image the `Release` workflow pushes to `ghcr.io/overnightworks/board` and attests. The `Dockerfile` builds the page in a Node stage and installs the locked dependencies and the wheel in Python stages, so the final image carries neither Node nor git. It runs `board` as the numeric user 1001, listening on all interfaces at port 8080, with the release in `SERVICE_VERSION`. CI's `Image` job builds the same image without pushing it.
+
 ## Runtime View
 
 The server reads the build once at start and refuses to start without it. Each request for `/` is answered with the built shell whose `<html lang>` carries the resolved language, with `Content-Language` and `Vary: Accept-Language`; assets are served from the build's `_app` directory, and every other address answers 404. The page then loads the words of the language in `<html lang>` and draws its heading and sentence.
