@@ -95,6 +95,12 @@ def _head_revision() -> str | None:
     return ScriptDirectory.from_config(_alembic_config()).get_current_head()
 
 
+def _refuse_a_schema_this_image_does_not_know(connection: Connection) -> None:
+    known = {script.revision for script in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
+    if not set(MigrationContext.configure(connection).get_current_heads()) <= known:
+        raise StartRefusedError("the database is at a schema this image does not know; a newer image migrated it")
+
+
 @contextmanager
 def _connection_to_an_answering_database(engine: Engine) -> Generator[Connection]:
     """The engine's connection; a database that does not answer is refused in a line that names the setting, since the
@@ -111,6 +117,7 @@ def migrate(engine: Engine) -> None:
     """Bring the database to head; concurrent runs wait for one another on a Postgres advisory lock."""
     config = _alembic_config()
     with _connection_to_an_answering_database(engine) as connection:
+        _refuse_a_schema_this_image_does_not_know(connection)
         connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         connection.commit()
         try:

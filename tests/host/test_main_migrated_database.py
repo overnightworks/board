@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
+UNKNOWN_REVISION = "feedfacecafe"
+
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored")]
 
 
@@ -79,6 +81,27 @@ def test_a_wrong_password_ends_the_start_without_naming_it(
     output = capsys.readouterr()
     assert output.err.splitlines() == ["BOARD_DATABASE_URL names a database that does not answer"]
     assert empty_database.password not in output.out + output.err
+
+
+def test_migrate_refuses_a_schema_this_image_does_not_know_and_leaves_the_database_as_it_is(
+    migrated_database: ScratchDatabase, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with migrated_database.connect() as connection:
+        connection.execute("UPDATE alembic_version SET version_num = %s", [UNKNOWN_REVISION])
+    tables_before = migrated_database.tables()
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as refusal:
+        main(["migrate"])
+
+    assert refusal.value.code == 1
+    output = capsys.readouterr()
+    assert output.err.splitlines() == [
+        "the database is at a schema this image does not know; a newer image migrated it"
+    ]
+    assert migrated_database.password not in output.out + output.err
+    assert migrated_database.versions() == [UNKNOWN_REVISION]
+    assert migrated_database.tables() == tables_before
 
 
 def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_second_run(
