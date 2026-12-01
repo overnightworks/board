@@ -125,7 +125,8 @@ def migrate(engine: Engine) -> None:
 
 
 def require_head(engine: Engine) -> None:
-    """Refuses a start on a database that is not at this image's head, in a line that names the command."""
+    """Refuses a start on a database that is not at this image's head, in a line that names `board migrate` or the
+    newer image."""
     with _connection_to_an_answering_database(engine) as connection:
         _refuse_a_schema_this_image_does_not_know(connection)
         heads = MigrationContext.configure(connection).get_current_heads()

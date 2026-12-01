@@ -51,7 +51,7 @@ def test_a_database_that_stalls_after_it_answered_does_not_answer_within_a_bound
     assert asyncio.run(probe_the_stalled_database()) == (True, False)
 
 
-def test_a_database_that_stalls_between_login_and_query_does_not_answer_within_the_deadline(
+def test_a_database_that_stalls_between_login_and_query_is_answered_not_ready_at_the_deadline(
     readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
 ) -> None:
     readiness, proxy = readiness_behind_proxy
