@@ -1,0 +1,34 @@
+# board
+
+## Commands
+
+`make -n <target>` prints a target; the targets are the `.PHONY` line of the `Makefile`.
+
+- `make install`: the Python dependencies; run it once.
+- `make lint`: ruff, pyright, the import contract and the catalog check; the static check to run locally.
+- `uv run pytest -n 4 <test paths or -k selection>`: the named unit tests with `PYTHONPATH=src`; the full suite runs in CI.
+- `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.
+- `probe-run uv run pytest tests/e2e --no-cov`: the render pass in Chromium; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
+- `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
+- `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
+- `make run`: builds the page, then serves it.
+
+## Rules
+
+- Never edit `frontend/src/lib/words/` or `src/board/web/words.py` by hand; `de.po` is the source catalog, so change it and regenerate. Every text a page shows is a catalog key; no literal text and no language switch.
+- A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive.
+- Fleet libraries (webauth, logline, design) are pinned by release tag, the kit's npm package by release tarball; Dependabot ignores `overnightworks-*`.
+- `quality/config.toml` holds the gate's settings, and `quality/baseline.toml` is written only by `quality check --fix`.
+
+## Owners
+
+- overnightworks/quality owns the gate (`quality / verdict`) and the CodeQL caller.
+- overnightworks/design owns the kit and the catalog generator; overnightworks/webauth owns the language resolver.
+- overnightworks/platform owns the repository's settings.
+- aco's head decides for Board until a Board head starts.
+
+## Documents
+
+- `README.md`: read to install Board and serve the page.
+- `docs/VISION.md`: read when judging whether a change fits what Board is for; a draft until blessed.
+- `docs/ARCHITECTURE.md`: read when a change moves a part, a boundary or a dependency direction.

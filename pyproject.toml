@@ -1,0 +1,182 @@
+[project]
+name = "overnightworks-board"
+version = "0.1.0"
+description = "The hosted centre for decisions, roles and sessions that aco serves"
+license = "MIT"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.123.7",
+    "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
+    "overnightworks-webauth @ git+https://github.com/overnightworks/webauth@v0.47.0",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+board = "board.host.main:main"
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# The overnightworks libraries are built from their git tags; a named package
+# overrides a global --no-build, so every other package still installs as a wheel.
+no-binary-package = [
+    "overnightworks-design",
+    "overnightworks-logline",
+    "overnightworks-webauth",
+]
+# Their build backends run with these exact tools, as hatchling is pinned above.
+build-constraint-dependencies = ["setuptools==84.2.1", "wheel==0.48.0"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/board"]
+# .gitignore excludes build/, which hatch would otherwise skip.
+artifacts = ["src/board/web/build", "!*.map"]
+
+# --- Ruff ---
+
+[tool.ruff]
+src = [".", "src"]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "F",      # pyflakes
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "I",      # isort
+    "N",      # pep8-naming
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "A",      # flake8-builtins
+    "C4",     # flake8-comprehensions
+    "DTZ",    # flake8-datetimez
+    "SIM",    # flake8-simplify
+    "TC",     # flake8-type-checking
+    "ARG",    # flake8-unused-arguments
+    "PTH",    # flake8-use-pathlib
+    "RUF",    # ruff-specific rules
+    "ANN",    # flake8-annotations
+    "ASYNC",  # flake8-async
+    "RET",    # flake8-return
+    "SLF",    # flake8-self
+    "PT",     # flake8-pytest-style
+]
+# quality owns S and T20 and vulture owns V; their noqa lines would read as unused here
+external = ["S", "T20", "V"]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/board/web/words.py" = [
+    "E501", # design-catalogs lays the generated module out itself
+]
+"tests/**/*.py" = [
+    "ANN", # relax annotations in tests
+    "ARG", # allow unused arguments in fixtures
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# --- Catalogs ---
+
+[tool.design-catalogs]
+python = "src/board/web/words.py"
+
+# --- Pyright ---
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+
+# --- Pytest ---
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "src"]
+addopts = [
+    "--import-mode=importlib",
+    "--strict-markers",
+    "--strict-config",
+    "--cov",
+    "--cov-report=term-missing",
+    "--durations=0",
+    "--durations-min=1",
+]
+markers = [
+    "e2e: browser end-to-end tests",
+]
+
+# --- Coverage ---
+
+[tool.coverage.run]
+# The measured set has one owner, here: `--cov` in addopts turns measurement
+# on and takes its sources from this key, so every way of running the suite
+# measures the same files.
+source = ["src"]
+branch = true
+# The unit and end-to-end runs happen on different runners; relative paths
+# let their data combine. The end-to-end run starts the `board` command as a
+# process of its own, whose data its own file holds.
+relative_files = true
+parallel = true
+patch = ["subprocess"]
+sigterm = true
+# The generated words module is written by design-catalogs, whose `--check`
+# runs in `make lint` and in CI and fails on a stale module. Its sentence and
+# plural paths are proven by design-catalogs' own tests.
+omit = ["src/board/web/words.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.",
+]
+show_missing = true
+
+# --- Vulture ---
+
+[tool.vulture]
+paths = ["src/board"]
+min_confidence = 80
+
+# --- Import contracts ---
+
+[tool.importlinter]
+root_packages = ["board"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "Board's packages depend downwards only"
+type = "layers"
+containers = ["board"]
+# The host composes the app and starts the server; the web adapter serves the page
+# and knows nothing above it. Nothing below the host imports it.
+exhaustive = true
+layers = ["host", "web"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.13.1",
+    "import-linter>=2.3",
+    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
+    "pyright>=1.1.414",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-playwright>=0.10.0",
+    "pytest-randomly>=5.1.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.0",
+    "vulture>=2.15",
+]

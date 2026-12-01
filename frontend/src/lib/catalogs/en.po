@@ -1,0 +1,12 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "home.title"
+msgid "ACO Zentrale"
+msgstr "ACO Centre"
+
+msgctxt "home.lead"
+msgid "Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient."
+msgstr "Board will be the hosted centre for decisions, roles and sessions that aco serves."

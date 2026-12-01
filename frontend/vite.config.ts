@@ -1,0 +1,33 @@
+import adapter from "@sveltejs/adapter-static";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig(({ mode }) => ({
+    // Svelte's mount needs its browser build under Vitest; the page build resolves as before.
+    resolve: mode === "test" ? { conditions: ["browser"] } : undefined,
+    test: {
+        sequence: { shuffle: true },
+        environment: "node",
+        include: ["src/**/*.test.ts"],
+        coverage: {
+            provider: "v8",
+            include: ["src/lib/**/*.ts"],
+            // The words loader and the per-language word modules are generated.
+            exclude: ["src/lib/words/*.ts", "**/*.test.ts"],
+            reporter: ["text", ["lcov", { projectRoot: ".." }]],
+            thresholds: { branches: 100, lines: 100, functions: 100, statements: 100 },
+        },
+    },
+    plugins: [
+        sveltekit({
+            adapter: adapter({
+                pages: "../src/board/web/build",
+                assets: "../src/board/web/build",
+                fallback: "index.html",
+            }),
+            // Absolute asset paths: the shell is served at every address the server answers.
+            paths: { relative: false },
+            dynamicCompileOptions: ({ filename }) => (filename.includes("node_modules") ? undefined : { runes: true }),
+        }),
+    ],
+}));

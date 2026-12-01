@@ -1,0 +1,8 @@
+packages:
+    - .
+
+engineStrict: true
+
+# GHSA-g3hv-75wg-m249: eslint, @eslint/config-array and @typescript-eslint/typescript-estree still ask for the vulnerable minimatch ^10.
+overrides:
+    minimatch: "^11.0.1"

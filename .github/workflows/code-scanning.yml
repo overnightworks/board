@@ -1,0 +1,28 @@
+name: CodeQL
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    uses: overnightworks/quality/.github/workflows/codeql.yml@555261ece7000210f17e5353a2c6a04b7de51617 # v0.29.0
+    with:
+      languages: '["actions", "javascript-typescript", "python"]'
