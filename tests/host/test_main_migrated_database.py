@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from board.host.main import main
+from board.host.main import DEFAULT_HOST, DEFAULT_PORT, main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,7 +33,7 @@ class ServerRecord:
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
-        pytest.param([], {"host": "0.0.0.0", "port": 8080}, id="every-interface-on-8080-by-default"),  # noqa: S104 - the ruled default
+        pytest.param([], {"host": DEFAULT_HOST, "port": DEFAULT_PORT}, id="the-default-address"),
         pytest.param(["--host", "192.0.2.1", "--port", "9000"], {"host": "192.0.2.1", "port": 9000}, id="as-asked"),
     ],
 )
