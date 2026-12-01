@@ -84,10 +84,13 @@ def _head_revision() -> str | None:
     return ScriptDirectory.from_config(_alembic_config()).get_current_head()
 
 
-def _refuse_a_schema_this_image_does_not_know(connection: Connection) -> None:
+def _current_heads(connection: Connection) -> tuple[str, ...]:
+    """The database's schema revisions; a schema this image does not know is refused."""
+    heads = MigrationContext.configure(connection).get_current_heads()
     known = {script.revision for script in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
-    if not set(MigrationContext.configure(connection).get_current_heads()) <= known:
+    if not set(heads) <= known:
         raise StartRefusedError("the database is at a schema this image does not know; a newer image migrated it")
+    return heads
 
 
 @contextmanager
@@ -113,7 +116,7 @@ def migrate(engine: Engine) -> None:
         connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         connection.commit()
         try:
-            _refuse_a_schema_this_image_does_not_know(connection)
+            _current_heads(connection)
             # Ends the read's transaction, so that the migration's own commits are not folded into it.
             connection.rollback()
             config.attributes["connection"] = connection
@@ -128,8 +131,7 @@ def require_head(engine: Engine) -> None:
     """Refuses a start on a database that is not at this image's head, in a line that names `board migrate` or the
     newer image."""
     with _connection_to_an_answering_database(engine) as connection:
-        _refuse_a_schema_this_image_does_not_know(connection)
-        heads = MigrationContext.configure(connection).get_current_heads()
+        heads = _current_heads(connection)
     if heads != (_head_revision(),):
         raise StartRefusedError("the database is not at this image's schema; run board migrate")
 
