@@ -37,7 +37,7 @@ def readiness_behind_proxy(
             yield readiness, proxy
 
 
-def test_a_database_that_stalls_after_it_answered_does_not_answer_within_the_connect_timeout(
+def test_a_database_that_stalls_after_it_answered_does_not_answer_within_a_bounded_wait(
     readiness_behind_proxy: tuple[DatabaseReadiness, StallableProxy],
 ) -> None:
     readiness, proxy = readiness_behind_proxy

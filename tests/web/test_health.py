@@ -24,9 +24,15 @@ def test_the_health_path_answers_for_the_database(*, database_answers: bool, sta
     assert response.status_code == status_code
 
 
-@pytest.mark.parametrize("method", ["GET", "HEAD"])
-@pytest.mark.parametrize("path", [HEALTH_PATH, HEALTH_PATH + "/"])
-def test_the_health_path_answers_without_a_redirect_to_a_probe_by_any_method_or_slash(method: str, path: str) -> None:
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        pytest.param("HEAD", HEALTH_PATH, id="head-answers-without-a-405"),
+        pytest.param("HEAD", HEALTH_PATH + "/", id="head-with-a-slash-answers-without-a-redirect"),
+        pytest.param("GET", HEALTH_PATH + "/", id="get-with-a-slash-answers-without-a-redirect"),
+    ],
+)
+def test_the_health_path_answers_a_probe_that_adds_a_slash_or_asks_by_head(method: str, path: str) -> None:
     response = health_client(database_answers=True).request(method, path)
 
     assert response.status_code == 200
