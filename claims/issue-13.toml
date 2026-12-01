@@ -1,0 +1,8 @@
+claim_id = "586f0d7281e94665801cfff22c20406a"
+agent = "Claude 44f53b02-ebef-4ce2-85d8-de3faf2deb3e"
+role = "builder"
+base = "403486bac33f583951fadb82b3eb0a66620c6d22"
+branch = "claude/issue-13-board-pins-quality-v0-30-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml"]
+opened_commit = "a4b787a2999518d67017dd6795d18f8907587733"
+whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
