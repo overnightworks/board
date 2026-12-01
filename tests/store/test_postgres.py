@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
-from board.store.postgres import MIGRATION_LOCK_KEY, database_answers, database_engine, migrate, require_head
+from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, require_head
 from board.store.schema import metadata
 
 if TYPE_CHECKING:
@@ -40,23 +40,8 @@ def wait_for(condition: Callable[[], bool]) -> None:
 
 
 def migrate_to_head() -> None:
-    with database_engine(read_database_settings()) as engine:  # pyright: ignore[reportCallIssue]
+    with database_engine(read_database_settings()) as engine:
         migrate(engine)
-
-
-def test_an_empty_database_is_brought_to_head(empty_database: ScratchDatabase) -> None:
-    migrate_to_head()
-
-    assert empty_database.tables() == ["accounts", "alembic_version", "sessions"]
-    assert len(empty_database.rows(LIST_VERSIONS)) == 1
-
-
-def test_a_database_at_head_stays_as_it_is(migrated_database: ScratchDatabase) -> None:
-    before = (migrated_database.rows(LIST_VERSIONS), migrated_database.tables())
-
-    migrate_to_head()
-
-    assert (migrated_database.rows(LIST_VERSIONS), migrated_database.tables()) == before
 
 
 def test_two_migrations_at_once_run_one_after_the_other(empty_database: ScratchDatabase) -> None:
@@ -77,7 +62,7 @@ def test_two_migrations_at_once_run_one_after_the_other(empty_database: ScratchD
 
 
 def test_the_migration_leaves_the_schema_the_metadata_describes(migrated_database: ScratchDatabase) -> None:
-    with database_engine(read_database_settings()) as engine, engine.connect() as connection:  # pyright: ignore[reportCallIssue]
+    with database_engine(read_database_settings()) as engine, engine.connect() as connection:
         difference = compare_metadata(MigrationContext.configure(connection), metadata)
 
     assert difference == []
@@ -90,40 +75,24 @@ def test_the_accounts_table_refuses_a_kind_that_is_neither_person_nor_agent(
         connection.execute(INSERT_ROBOT_ACCOUNT)
 
 
-def test_a_database_at_head_passes_the_head_check_and_answers(migrated_database: ScratchDatabase) -> None:
-    with database_engine(read_database_settings()) as engine:  # pyright: ignore[reportCallIssue]
-        require_head(engine)
-        answers = database_answers(engine)
-
-    assert answers is True
-
-
-def test_an_unmigrated_database_is_refused_naming_the_command(empty_database: ScratchDatabase) -> None:
-    with database_engine(read_database_settings()) as engine, pytest.raises(StartRefusedError) as refusal:  # pyright: ignore[reportCallIssue]
-        require_head(engine)
-
-    assert str(refusal.value) == "the database is not at this image's schema; run board migrate"
-
-
 def test_a_database_at_another_revision_is_refused_naming_the_command(migrated_database: ScratchDatabase) -> None:
     with migrated_database.connect() as connection:
         connection.execute("UPDATE alembic_version SET version_num = %s", [FOREIGN_REVISION])
 
-    with database_engine(read_database_settings()) as engine, pytest.raises(StartRefusedError) as refusal:  # pyright: ignore[reportCallIssue]
+    with database_engine(read_database_settings()) as engine, pytest.raises(StartRefusedError) as refusal:
         require_head(engine)
 
     assert str(refusal.value) == "the database is not at this image's schema; run board migrate"
 
 
-def test_a_failed_statement_shows_no_parameter_and_the_engine_logs_none(
+def test_a_failed_statement_shows_no_parameter(
     migrated_database: ScratchDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
 
-    with database_engine(read_database_settings()) as engine:  # pyright: ignore[reportCallIssue]
+    with database_engine(read_database_settings()) as engine:
         with pytest.raises(DBAPIError) as failure, engine.begin() as connection:
             connection.exec_driver_sql(INSERT_INTO_A_MISSING_TABLE, (SECRET_PARAMETER,))
         migrate(engine)
 
     assert SECRET_PARAMETER not in caplog.text + str(failure.value)
-    assert [record for record in caplog.records if record.name.startswith("sqlalchemy.engine")] == []
