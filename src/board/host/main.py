@@ -3,7 +3,7 @@
 reason ends in one stderr line per refused setting or cause and a nonzero exit."""
 
 import argparse
-from functools import partial
+from contextlib import closing
 from typing import TYPE_CHECKING
 
 import logline
@@ -12,7 +12,7 @@ import uvicorn
 from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.host.app import create_app
-from board.store.postgres import database_answers, database_engine, migrate, require_head
+from board.store.postgres import DatabaseReadiness, database_engine, migrate, require_head
 from board.web.page_build import BUILD_DIRECTORY, PageBuild
 
 if TYPE_CHECKING:
@@ -56,7 +56,8 @@ def serve_on_migrated_database(
     """Refuses a database that is not at this image's head or does not answer; the engine ends with the server."""
     with database_engine(settings) as engine:
         require_head(engine)
-        run_server(create_app(page_build, partial(database_answers, engine)), host=host, port=port)
+        with closing(DatabaseReadiness(engine)) as database_answers:
+            run_server(create_app(page_build, database_answers), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:

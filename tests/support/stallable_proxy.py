@@ -19,6 +19,7 @@ class StallableProxy:
         self._upstream = upstream
         self._stalled = threading.Event()
         self._closed = threading.Event()
+        self.connections_accepted = 0
         self._sockets: list[socket.socket] = []
         self._listener = socket.create_server((LOOPBACK_HOST, 0))
         self.port = int(self._listener.getsockname()[1])
@@ -42,6 +43,7 @@ class StallableProxy:
                 client, _ = self._listener.accept()
             except OSError:
                 return
+            self.connections_accepted += 1
             self._sockets.append(client)
             self._run(lambda client=client: self._connect(client))
 
