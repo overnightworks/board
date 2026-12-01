@@ -74,14 +74,16 @@ def test_the_accounts_table_refuses_a_kind_that_is_neither_person_nor_agent(
         connection.execute(INSERT_ROBOT_ACCOUNT)
 
 
-def test_a_database_at_another_revision_is_refused_naming_the_command(migrated_database: ScratchDatabase) -> None:
+def test_a_database_at_an_unknown_revision_is_refused_naming_the_newer_image(
+    migrated_database: ScratchDatabase,
+) -> None:
     with migrated_database.connect() as connection:
         connection.execute("UPDATE alembic_version SET version_num = %s", [FOREIGN_REVISION])
 
     with database_engine(read_database_settings()) as engine, pytest.raises(StartRefusedError) as refusal:
         require_head(engine)
 
-    assert str(refusal.value) == "the database is not at this image's schema; run board migrate"
+    assert str(refusal.value) == "the database is at a schema this image does not know; a newer image migrated it"
 
 
 def test_a_failed_statement_shows_no_parameter(

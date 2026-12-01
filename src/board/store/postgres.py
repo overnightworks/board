@@ -110,10 +110,12 @@ def migrate(engine: Engine) -> None:
     """Bring the database to head; concurrent runs wait for one another on a Postgres advisory lock."""
     config = _alembic_config()
     with _connection_to_an_answering_database(engine) as connection:
-        _refuse_a_schema_this_image_does_not_know(connection)
         connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         connection.commit()
         try:
+            _refuse_a_schema_this_image_does_not_know(connection)
+            # Ends the read's transaction, so that the migration's own commits are not folded into it.
+            connection.rollback()
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
         finally:
@@ -125,6 +127,7 @@ def migrate(engine: Engine) -> None:
 def require_head(engine: Engine) -> None:
     """Refuses a start on a database that is not at this image's head, in a line that names the command."""
     with _connection_to_an_answering_database(engine) as connection:
+        _refuse_a_schema_this_image_does_not_know(connection)
         heads = MigrationContext.configure(connection).get_current_heads()
     if heads != (_head_revision(),):
         raise StartRefusedError("the database is not at this image's schema; run board migrate")
