@@ -1,4 +1,3 @@
-import socket
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -7,6 +6,7 @@ import pytest
 
 from board.host.main import main
 from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE
+from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.scratch_database import ScratchDatabase, scratch_database
 
 if TYPE_CHECKING:
@@ -50,10 +50,7 @@ def migrated_database(empty_database: ScratchDatabase, logging_restored: None) -
 @pytest.fixture
 def unreachable_database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     """The URL of a database on a port nobody listens on, which the environment `board` reads names."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    url = f"postgresql://board@127.0.0.1:{port}/board"
+    url = f"postgresql://board@{LOOPBACK_HOST}:{free_port()}/board"
     password_file = tmp_path / "unreachable-database-password"
     password_file.write_text(f"{uuid4().hex}\n")
     monkeypatch.setenv("BOARD_DATABASE_URL", url)

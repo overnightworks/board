@@ -1,5 +1,4 @@
 import os
-import socket
 import subprocess
 import sys
 import threading
@@ -8,22 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.scratch_database import scratch_database
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-LOOPBACK_HOST = "127.0.0.1"
 SOURCE_DIRECTORY = Path(__file__).parents[2] / "src"
 # The line the server writes once it accepts connections.
 LISTENING_EVENT = "server_listen.started"
 SERVER_STOP_TIMEOUT_SECONDS = 10
-
-
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind((LOOPBACK_HOST, 0))
-        return int(probe.getsockname()[1])
 
 
 @pytest.fixture(scope="session")
