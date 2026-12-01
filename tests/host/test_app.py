@@ -61,8 +61,8 @@ def test_no_other_address_answers(client: TestClient, path: str) -> None:
     assert response.status_code == 404
 
 
-def test_a_readiness_check_that_stalls_does_not_hold_up_the_page(build_directory: Path) -> None:
-    async def a_page_while_the_checks_stall() -> int:
+def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_path(build_directory: Path) -> None:
+    async def the_answers_while_the_checks_stall() -> tuple[int, int]:
         release_the_checks = asyncio.Event()
         every_probe_is_waiting = asyncio.Event()
         probes_waiting = 0
@@ -82,9 +82,9 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page(build_directory
             try:
                 async with asyncio.timeout(PROBES_WAIT_SECONDS):
                     await every_probe_is_waiting.wait()
-                    return (await client.get("/")).status_code
+                    return (await client.get("/")).status_code, (await client.get("/health/live")).status_code
             finally:
                 release_the_checks.set()
                 await asyncio.gather(*health)
 
-    assert asyncio.run(a_page_while_the_checks_stall()) == 200
+    assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)

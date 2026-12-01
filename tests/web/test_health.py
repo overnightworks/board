@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from board.web.health import HEALTH_PATH, serve_health
+from board.web.health import HEALTH_PATH, LIVE_PATH, serve_health
 from tests.support.readiness import the_database_answers, the_database_does_not_answer
 
 if TYPE_CHECKING:
@@ -32,15 +32,41 @@ def test_the_health_path_answers_for_the_database(
     assert response.status_code == status_code
 
 
+def test_the_live_path_never_asks_the_readiness_check() -> None:
+    async def check_that_must_not_run() -> bool:
+        raise AssertionError
+
+    response = health_client(check_that_must_not_run).get(LIVE_PATH)
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
 @pytest.mark.parametrize(
-    ("method", "path"),
+    ("database_answers", "method", "path"),
     [
-        pytest.param("HEAD", HEALTH_PATH, id="head-answers-without-a-405"),
-        pytest.param("HEAD", HEALTH_PATH + "/", id="head-with-a-slash-answers-without-a-redirect"),
-        pytest.param("GET", HEALTH_PATH + "/", id="get-with-a-slash-answers-without-a-redirect"),
+        pytest.param(the_database_does_not_answer, "HEAD", LIVE_PATH, id="live-head-answers-without-a-405"),
+        pytest.param(
+            the_database_does_not_answer,
+            "HEAD",
+            LIVE_PATH + "/",
+            id="live-head-with-a-slash-answers-without-a-redirect",
+        ),
+        pytest.param(
+            the_database_does_not_answer, "GET", LIVE_PATH + "/", id="live-get-with-a-slash-answers-without-a-redirect"
+        ),
+        pytest.param(the_database_answers, "HEAD", HEALTH_PATH, id="health-head-answers-without-a-405"),
+        pytest.param(
+            the_database_answers, "HEAD", HEALTH_PATH + "/", id="health-head-with-a-slash-answers-without-a-redirect"
+        ),
+        pytest.param(
+            the_database_answers, "GET", HEALTH_PATH + "/", id="health-get-with-a-slash-answers-without-a-redirect"
+        ),
     ],
 )
-def test_the_health_path_answers_a_probe_that_adds_a_slash_or_asks_by_head(method: str, path: str) -> None:
-    response = health_client(the_database_answers).request(method, path)
+def test_a_health_path_answers_a_probe_that_adds_a_slash_or_asks_by_head(
+    database_answers: Callable[[], Awaitable[bool]], method: str, path: str
+) -> None:
+    response = health_client(database_answers).request(method, path)
 
     assert response.status_code == 200
