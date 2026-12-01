@@ -1,0 +1,8 @@
+claim_id = "922666fc13a34f1698a1a50d2d114508"
+agent = "Claude 44f53b02-ebef-4ce2-85d8-de3faf2deb3e"
+role = "builder"
+base = "2c15e0589b1e020f98dc0a7c88352f974bacb7a0"
+branch = "claude/issue-5-b0b-the-release-path"
+scope = [".aco/board.toml", ".dockerignore", ".github/dependabot.yml", ".github/workflows/ci.yml", ".github/workflows/release.yml", "AGENTS.md", "Dockerfile", "README.md", "docs/ARCHITECTURE.md", "quality/baseline.toml", "quality/config.toml", "tests"]
+opened_commit = "855a09f206bffcba604305a16595d95869c0b727"
+whole_reason = "The release path is one chain: image, its CI job, the release workflow and the documents that name its command land together or a release cannot run."
