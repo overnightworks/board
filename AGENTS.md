@@ -7,18 +7,20 @@
 - `make install`: the Python dependencies; run it once.
 - `make lint`: ruff, pyright, the import contract and the catalog check; the static check to run locally.
 - `uv run pytest -n 4 <test paths or -k selection>`: the named unit tests with `PYTHONPATH=src`; the full suite runs in CI.
+- `probe-run scripts/test_stores.sh uv run pytest -n 4 --no-cov <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres service.
 - `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.
-- `probe-run uv run pytest tests/e2e --no-cov`: the render pass in Chromium; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
+- `probe-run scripts/test_stores.sh uv run pytest tests/e2e --no-cov`: the render pass in Chromium over a migrated database; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
 - `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
 - `make dead`: vulture over `src/board`, which CI runs.
 - `quality check`: runs the gate's rules locally; `quality check --fix` lowers or records the entries in `quality/baseline.toml`.
-- `make run`: builds the page, then serves it.
+- `make run`: builds the page, migrates the database the settings name, then serves it.
 
 ## Rules
 
 - Never edit `frontend/src/lib/words/` or `src/board/web/words.py` by hand; `de.po` is the source catalog, so change it and regenerate. Every text a page shows is a catalog key; no literal text and no language switch.
-- A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive.
+- A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive: `host` composes `web` and `store`, which do not import each other, above `config`.
+- Migration `0001` is never edited once a release has applied it; a change to its columns is a new migration.
 - Fleet libraries (webauth, logline, design) are pinned by release tag, the kit's npm package by release tarball; Dependabot ignores `overnightworks-*`.
 - A release is `gh workflow run release.yml -R overnightworks/board -f version=YYYY.MM.DD.N`, dispatched only once `main`'s review and CI are green; `gh attestation verify` checks the image it publishes.
 - `quality/config.toml` holds the gate's settings, and `quality/baseline.toml` is written only by `quality check --fix`.

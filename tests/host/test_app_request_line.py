@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def test_a_request_writes_one_request_line(build_directory: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    client = TestClient(create_app(PageBuild.load(build_directory)))
+    client = TestClient(create_app(PageBuild.load(build_directory), lambda: True))
     capsys.readouterr()
 
     with logline.testing.configured("board"):

@@ -1,0 +1,109 @@
+import json
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from board.host.main import main
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.support.scratch_database import ScratchDatabase
+
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored")]
+
+
+class ServerRecord:
+    """A server that does not run: it keeps what the command handed it, and asks the app's `/health` once."""
+
+    def __init__(self) -> None:
+        self.app: FastAPI | None = None
+        self.options: dict[str, Any] = {}
+        self.health: HTTPStatus | None = None
+
+    def __call__(self, app: FastAPI, **options: Any) -> None:
+        self.app = app
+        self.options = options
+        self.health = HTTPStatus(TestClient(app, follow_redirects=False).get("/health").status_code)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        pytest.param([], {"host": "0.0.0.0", "port": 8080}, id="every-interface-on-8080-by-default"),  # noqa: S104 - the ruled default
+        pytest.param(["--host", "192.0.2.1", "--port", "9000"], {"host": "192.0.2.1", "port": 9000}, id="as-asked"),
+    ],
+)
+def test_serve_listens_where_it_is_asked_to_and_is_ready(
+    migrated_database: ScratchDatabase, build_directory: Path, arguments: list[str], expected: dict[str, Any]
+) -> None:
+    server = ServerRecord()
+
+    main(["serve", *arguments], run_server=server, build_directory=build_directory)
+
+    assert server.options == expected
+    assert server.health == HTTPStatus.OK
+    assert isinstance(server.app, FastAPI)
+
+
+def test_serve_refuses_an_unmigrated_database_in_one_line_naming_the_command(
+    empty_database: ScratchDatabase, build_directory: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = ServerRecord()
+
+    with pytest.raises(SystemExit) as refusal:
+        main(["serve"], run_server=server, build_directory=build_directory)
+
+    assert refusal.value.code == 1
+    assert capsys.readouterr().err.splitlines() == ["the database is not at this image's schema; run board migrate"]
+    assert server.app is None
+
+
+def test_a_wrong_password_ends_the_start_without_naming_it(
+    empty_database: ScratchDatabase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wrong_password = tmp_path / "wrong-password"
+    wrong_password.write_text("not-the-password\n")
+    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(wrong_password))
+
+    with pytest.raises(SystemExit) as refusal:
+        main(["migrate"])
+
+    assert refusal.value.code == 1
+    output = capsys.readouterr()
+    assert output.err.splitlines() == ["BOARD_DATABASE_URL names a database that does not answer"]
+    assert empty_database.password not in output.out + output.err
+
+
+def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_second_run(
+    empty_database: ScratchDatabase,
+) -> None:
+    main(["migrate"])
+    after_the_first = empty_database.tables()
+
+    main(["migrate"])
+
+    assert after_the_first == ["accounts", "alembic_version", "sessions"]
+    assert empty_database.tables() == after_the_first
+
+
+def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
+    empty_database: ScratchDatabase,
+    build_directory: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "debug")
+
+    main(["migrate"])
+    main(["serve"], run_server=ServerRecord(), build_directory=build_directory)
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [line for line in lines if line.get("logger", "").startswith("sqlalchemy.engine")] == []
+    assert lines != []

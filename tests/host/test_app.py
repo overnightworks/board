@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def client(build_directory: Path) -> TestClient:
-    return TestClient(create_app(PageBuild.load(build_directory)))
+    return TestClient(create_app(PageBuild.load(build_directory), lambda: True))
 
 
 @pytest.mark.parametrize(

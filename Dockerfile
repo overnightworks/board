@@ -60,4 +60,4 @@ ENV SERVICE_VERSION=$SERVICE_VERSION
 USER 1001
 
 EXPOSE 8080
-CMD ["board", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["board", "serve"]
