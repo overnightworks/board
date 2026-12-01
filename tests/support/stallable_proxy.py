@@ -1,6 +1,7 @@
 """A TCP proxy in front of a server that can stall: after `stall`, bytes stop flowing and new connections are accepted
 but never answered, as with a paused container; after `silence_open_connections`, only the connections open by then go
-silent while new ones are served."""
+silent while new ones are served; `stall_on` stalls the moment the given bytes pass, which stops a connection between
+its login and its query."""
 
 import socket
 import threading
@@ -19,6 +20,7 @@ class StallableProxy:
     def __init__(self, upstream: tuple[str, int]) -> None:
         self._upstream = upstream
         self._stalled = threading.Event()
+        self._stall_marker: bytes | None = None
         self._closed = threading.Event()
         self.connections_accepted = 0
         self._sockets: list[socket.socket] = []
@@ -29,6 +31,9 @@ class StallableProxy:
 
     def stall(self) -> None:
         self._stalled.set()
+
+    def stall_on(self, marker: bytes) -> None:
+        self._stall_marker = marker
 
     def silence_open_connections(self) -> None:
         for silenced in self._connection_silences:
@@ -69,6 +74,8 @@ class StallableProxy:
                 data = source.recv(CHUNK_BYTES)
                 if not data:
                     return
+                if self._stall_marker is not None and self._stall_marker in data:
+                    self._stalled.set()
                 while (self._stalled.is_set() or silenced.is_set()) and not self._closed.is_set():
                     self._closed.wait(timeout=0.05)
                 target.sendall(data)

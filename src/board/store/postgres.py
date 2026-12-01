@@ -148,14 +148,32 @@ class DatabaseReadiness:
         return await asyncio.shield(self._check)
 
     async def _ask(self) -> bool:
+        deadline = asyncio.get_running_loop().time() + DATABASE_CHECK_DEADLINE_SECONDS
         try:
-            async with asyncio.timeout(DATABASE_CHECK_DEADLINE_SECONDS):
+            async with asyncio.timeout_at(deadline):
                 connection = await psycopg.AsyncConnection.connect(**self._connect_options, autocommit=True)
-                try:
-                    await connection.execute("SELECT 1")
-                finally:
-                    # Not `async with`: its exit rolls back first, which a stalled connection never answers.
-                    await connection.close()
         except psycopg.Error, OSError, TimeoutError:
             return False
-        return True
+        try:
+            return await self._answers_before(connection, deadline)
+        except psycopg.Error, OSError:
+            return False
+        finally:
+            # Not `async with`: its exit rolls back first, which a stalled connection never answers.
+            await connection.close()
+
+    @staticmethod
+    async def _answers_before(connection: psycopg.AsyncConnection, deadline: float) -> bool:
+        query = asyncio.ensure_future(connection.execute("SELECT 1"))
+        try:
+            await asyncio.wait({query}, timeout=max(0.0, deadline - asyncio.get_running_loop().time()))
+            if not query.done():
+                return False
+            query.result()
+            return True
+        finally:
+            if not query.done():
+                # Cancelling the query would make the driver cancel it on the server and wait up to ten seconds more
+                # for that; a connection the driver finds closed has nothing to cancel.
+                connection.pgconn.finish()
+                query.cancel()
