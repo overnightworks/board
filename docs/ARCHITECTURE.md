@@ -8,11 +8,13 @@ Board is one process, started by the `board` command, that serves one page. The 
 
 ```mermaid
 flowchart LR
-    browser[Browser] -->|GET / with Accept-Language| host[Board process]
-    host -->|resolve language| webauth[webauth resolver]
-    host -->|shell with html lang set, then assets| browser
-    browser -->|loads its words| catalogs[Catalogs, one .po per language]
-    catalogs -.->|design-catalogs generates| host
+    browser[Browser] -->|GET / with Accept-Language| host[board.host]
+    host -->|page and language| web[board.web]
+    web -->|resolve language| webauth[webauth resolver]
+    web -->|shell with html lang set, then assets| browser
+    browser -->|loads its words| words[Generated word modules]
+    catalogs[Catalogs, one .po per language] -.->|design-catalogs generates| words
+    catalogs -.->|design-catalogs generates| web
 ```
 
 ## Building Block View

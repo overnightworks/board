@@ -9,7 +9,9 @@ from playwright.sync_api import expect
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Browser
+    from collections.abc import Iterator
+
+    from playwright.sync_api import Browser, BrowserContext
 
     from board.web.words import Language
 
@@ -19,15 +21,20 @@ pytestmark = pytest.mark.e2e
 NOT_OFFERED = "fr"
 
 
+@pytest.fixture
+def context(browser: Browser, browser_language: str) -> Iterator[BrowserContext]:
+    with browser.new_context(locale=browser_language) as context:
+        yield context
+
+
 @pytest.mark.parametrize(
     ("browser_language", "page_language"),
     [pytest.param(language, language, id=language) for language in LANGUAGES]
     + [pytest.param(NOT_OFFERED, SOURCE_LANGUAGE, id="not-offered")],
 )
 def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
-    browser: Browser, board_address: str, browser_language: str, page_language: Language
+    context: BrowserContext, board_address: str, browser_language: str, page_language: Language
 ) -> None:
-    context = browser.new_context(locale=browser_language)
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -39,4 +46,3 @@ def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
     expect(page.get_by_role("main")).to_contain_text(text(page_language, "home.lead"))
     expect(page).to_have_title(text(page_language, "home.title"))
     assert errors == []
-    context.close()

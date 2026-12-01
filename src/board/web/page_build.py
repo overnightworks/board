@@ -1,5 +1,9 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from board.web.words import Language
 
 BUILD_DIRECTORY = Path(__file__).parent / "build"
 SHELL_FILE = "index.html"
@@ -23,7 +27,7 @@ class PageBuild:
     def app_directory(self) -> Path:
         return self.directory / APP_DIRECTORY
 
-    def shell_in(self, language: str) -> bytes:
+    def shell_in(self, language: Language) -> bytes:
         """The shell with its `lang` set to the language the server answers in; the rest of its bytes stay."""
         return self.shell.replace(BUILT_LANG, f'<html lang="{language}">'.encode())
 

@@ -2,6 +2,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,6 +42,8 @@ def board_address() -> Iterator[str]:
                     break
             else:
                 pytest.fail("the board command ended before it listened")
+            # Reading on keeps the pipe from filling, which would block the server on its next log line.
+            threading.Thread(target=server.stdout.read, daemon=True).start()
             yield f"http://{LOOPBACK_HOST}:{port}"
         finally:
             server.terminate()

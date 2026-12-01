@@ -11,6 +11,8 @@
 - `probe-run uv run pytest tests/e2e --no-cov`: the render pass in Chromium; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
 - `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
+- `make dead`: vulture over `src/board`, which CI runs.
+- `quality check`: runs the gate's rules locally; `quality check --fix` lowers or records the entries in `quality/baseline.toml`.
 - `make run`: builds the page, then serves it.
 
 ## Rules
