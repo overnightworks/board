@@ -1,0 +1,8 @@
+claim_id = "033ca1be19f344649e21c0e1a4bdf89f"
+agent = "Claude 44f53b02-ebef-4ce2-85d8-de3faf2deb3e"
+role = "builder"
+base = "bf6abdf3d13fc570467a571b0e30365c88db3fd7"
+branch = "claude/issue-11-board-keeps-a-postgres"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "Dockerfile", "Makefile", "README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "quality", "scripts", "src/board", "tests", "uv.lock"]
+opened_commit = "34322d6b466ddce937ddba5ac5a7a843af693ff5"
+whole_reason = "The commands, the engine and the head check only prove together that an image migrates and refuses a foreign schema, and /health is their one reader over HTTP."
