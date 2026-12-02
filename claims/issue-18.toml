@@ -1,0 +1,8 @@
+claim_id = "917ecaf88b504bea9ec0ebba623ac3d8"
+agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
+role = "builder"
+base = "79d535bcb103d73a12cd23c2413e45117615f72d"
+branch = "claude/issue-18-docstrings-name-no-webauth-exit"
+scope = ["src/board/config/secret_files.py", "src/board/config/settings.py", "src/board/store/postgres.py", "src/board/store/schema.py"]
+opened_commit = "18e2359083440e9275009ba893c7023ef78d5555"
+whole_reason = "The same false sentence stands in four docstrings and goes in one change."
