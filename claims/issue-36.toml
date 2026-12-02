@@ -1,0 +1,7 @@
+claim_id = "907263f442eb4dd88348bc188aac0821"
+agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
+role = "builder"
+base = "79d535bcb103d73a12cd23c2413e45117615f72d"
+branch = "claude/issue-36-vision-one-view"
+scope = ["docs/VISION.md"]
+opened_commit = "9e90487fd647176432338826ae5cc80ca15c8ffd"
