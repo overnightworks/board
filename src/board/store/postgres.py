@@ -1,6 +1,5 @@
 """The Postgres Board's processes share: the engine, `board migrate`, the start's check that the schema is the image's
-head and the readiness check. The migration under its advisory lock and the head check are predecessors that
-overnightworks/webauth#973 replaces.
+head and the readiness check.
 
 The URL names no password and the password file holds only it; neither value reaches a log or an error line: the engine
 hides statement parameters and never sets `echo`, which keeps `sqlalchemy.engine` at SQLAlchemy's default WARNING (its

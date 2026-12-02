@@ -1,5 +1,5 @@
-"""Board's settings, read from the environment; the passwordless database URL check is a predecessor that
-overnightworks/webauth#973 replaces. A secret arrives only as a file the setting names."""
+"""Board's settings, read from the environment; the database URL must name no password.
+A secret arrives only as a file the setting names."""
 
 from pathlib import Path
 from typing import Annotated
