@@ -4,19 +4,26 @@ This is a draft until the operator blesses it.
 
 ## What it does
 
-Board is the hosted centre where an operator of many agents decides. It shows what the agents ask and lets one answer reach the asking session at once. It shows which roles exist, what each is doing and which questions wait for whom, and it offers a link that opens a role's working session on the operator's own machine.
+Board is the one place where the operator of many agent sessions sees who needs him and acts, with as few moves as possible. Everything he has to do for his agents he can do there, behind his sign-in; his cards reach him there from anywhere.
 
-The operator sees the same facts three ways: the questions waiting for an answer, the company of roles with each role's state and work, and the projects with their work in the order they matter. The page speaks the language of the operator's account.
+It has one view: his company as the hierarchy of its roles, read from his organisation, whatever their names, however many stand at the top and however deep it goes. Each role shows whether it runs, which helpers it steers, and a mark for each thing that waits on him, a decision and a command told apart at a glance. From a role he starts its session. Every act happens in place on that view, always in the same way, and the page explains itself; nothing is shown twice.
 
-Board keeps the questions, answers, command requests and session states from the moment something is asked until it is answered. What was decided, and the work itself, stay with the forge where they belong.
+What waits comes in the order of its cost: first the question most work stands still behind, with how many roles wait on it. A decision card says which role asks, gives each option with what he will notice, what it costs and whether it can be undone, and names the recommended one with its reason. A question can carry a picture or a recording of what the agent means. His answer reaches the role that asked at once, even one that is not running at that moment. The steps only he can take wait in the same place.
+
+A command a session wants to run with his rights waits for his yes, and then exactly that command runs. When he trusts the recommendations, one move answers everything waiting as recommended, decisions and commands alike; what is final still waits for his own touch.
+
+He talks to any session directly, in place, whenever he wants, not only when no option fits or a question is unclear.
+
+An answer stays in view, and he can take it back, until its role has started on it. Board keeps each question and command request until then, and each session's current state. What was decided, and the work itself, stay with the forge. The page speaks the language of his account and has the look of his other apps.
 
 ## Who uses it today
 
-The operator, and the agents that ask him.
+Nobody yet; it is built for one operator and the agent sessions that work for him.
 
 ## Deliberate non-goals
 
-- No terminal and no keystroke of a session crosses Board; a session is opened only on the operator's own machine.
-- It holds no credential for the forge; items and ruled sentences stay on the forge.
+- No second view: no separate inbox, project list or progress page beside the hierarchy.
+- It holds no credential for the forge and keeps no ruling and no work; items and ruled sentences stay on the forge.
+- No terminal and no keystroke of a session crosses Board; sessions run on his own machine.
 - It keeps no history of a session's events.
 - It is not a second interface that agents call beside the one they already have.
