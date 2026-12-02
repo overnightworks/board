@@ -1,9 +1,9 @@
 from typing import TYPE_CHECKING
 
 import pytest
+from webauth.page_shell import PageBuildError
 
 from board.host.main import main
-from board.web.page_build import PageBuildMissingError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,5 +57,5 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
 
 
 def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:
-    with pytest.raises(PageBuildMissingError):
+    with pytest.raises(PageBuildError):
         main(["serve"], build_directory=tmp_path)

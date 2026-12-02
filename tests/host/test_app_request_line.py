@@ -6,7 +6,7 @@ import logline.testing
 from fastapi.testclient import TestClient
 
 from board.host.app import create_app
-from board.web.page_build import PageBuild
+from board.web.pages import load_pages
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 def test_a_request_writes_one_request_line(build_directory: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    client = TestClient(create_app(PageBuild.load(build_directory), the_database_answers))
+    client = TestClient(create_app(load_pages(build_directory), the_database_answers))
     capsys.readouterr()
 
     with logline.testing.configured("board"):

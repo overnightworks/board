@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => ({
             }),
             // Absolute asset paths: the shell is served at every address the server answers.
             paths: { relative: false },
+            // The pages link to the sign-in routes, which are not pages; each page is listed in `entries`.
+            prerender: { crawl: false },
             dynamicCompileOptions: ({ filename }) => (filename.includes("node_modules") ? undefined : { runes: true }),
         }),
     ],
