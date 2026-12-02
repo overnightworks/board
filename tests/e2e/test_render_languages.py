@@ -4,7 +4,7 @@ language."""
 from typing import TYPE_CHECKING
 
 import pytest
-from design.words import text as kit_text
+from design.words import text as kit_text  # pyright: ignore[reportMissingTypeStubs]
 from playwright.sync_api import expect
 
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
@@ -12,6 +12,7 @@ from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from design.words import Key  # pyright: ignore[reportMissingTypeStubs]
     from playwright.sync_api import Browser, BrowserContext
 
     from board.web.words import Language
@@ -65,7 +66,7 @@ def test_a_sign_in_page_renders_the_kits_words_in_the_browsers_language_without_
     context: BrowserContext,
     board_address: str,
     address: str,
-    heading_key: str,
+    heading_key: Key,
     browser_language: str,
     page_language: Language,
 ) -> None:

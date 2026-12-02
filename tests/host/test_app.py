@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from board.host.app import create_app
 from board.web.pages import load_pages
-from tests.conftest import page_of
+from tests.support.page_build import page_of
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:

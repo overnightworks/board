@@ -7,6 +7,7 @@ import pytest
 from board.host.main import main
 from board.web.words import LANGUAGES
 from tests.support.loopback import LOOPBACK_HOST, free_port
+from tests.support.page_build import page_of
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
 
 if TYPE_CHECKING:
@@ -18,11 +19,6 @@ SIGN_IN_PAGE_NAMES = ("login", "login-failed", "no-access")
 ROUTE_ANNOUNCER_CHUNK = (
     'const announcer=`<div id="svelte-announcer" aria-live="assertive" style="position: absolute; width: 1px">`;'
 )
-
-
-def page_of(name: str, language: str = "en") -> str:
-    """A page of a build, as the static adapter writes it: one `html` tag with the language the page was built in."""
-    return f'<!doctype html><html lang="{language}"><head><title>{name}</title></head><body>{name}</body></html>'
 
 
 @pytest.fixture
