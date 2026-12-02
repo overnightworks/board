@@ -1,7 +1,5 @@
 [gate]
 mandatory_jobs = ["Lint and test", "Frontend", "End-to-end", "Coverage", "Image"]
-# SonarCloud follows once its project exists.
-sonar = false
 
 # End-to-end runs tests/e2e/test_render_languages.py: the page once per language.
 [languages]
