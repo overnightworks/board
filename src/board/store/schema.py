@@ -1,6 +1,6 @@
 """Board's tables as one `MetaData`: the accounts and webauth's session table. The migrations write the same tables out
-literally; the drift test in `tests/store` compares them, so a webauth release that changes its table fails there. The
-accounts table is a predecessor that overnightworks/webauth#973 replaces."""
+literally; the drift test in `tests/store` compares them, so a webauth release that changes its table fails there.
+The accounts table is Board's own."""
 
 from sqlalchemy import CheckConstraint, Column, MetaData, Table, Text
 from webauth.postgres import session_table

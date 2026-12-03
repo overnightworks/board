@@ -1,4 +1,4 @@
-"""The secret-file reader and the start refusal; a predecessor that overnightworks/webauth#973 replaces."""
+"""The secret-file reader and the start refusal that every setting holding a secret raises."""
 
 from typing import TYPE_CHECKING
 
