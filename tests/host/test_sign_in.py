@@ -11,7 +11,7 @@ from board.config.secret_files import StartRefusedError
 from board.host import sign_in
 from board.host.sign_in import SETTING_OF_REFUSED_FIELD, build_sign_in
 from board.web.pages import load_pages
-from tests.support.sign_in import sign_in_configuration, single_process_stores
+from tests.support.sign_in import language_of_the_browser, sign_in_configuration, single_process_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -26,7 +26,12 @@ pytestmark = pytest.mark.usefixtures("sign_in_settings")
 
 def refusal_of(build_directory: Path, issuer: FakeIssuer) -> str:
     with pytest.raises(StartRefusedError) as refusal:
-        build_sign_in(sign_in_configuration(issuer), pages=load_pages(build_directory), stores=single_process_stores())
+        build_sign_in(
+            sign_in_configuration(issuer),
+            pages=load_pages(build_directory, language_of_the_browser),
+            language_of=language_of_the_browser,
+            stores=single_process_stores(),
+        )
     return str(refusal.value)
 
 
@@ -150,4 +155,9 @@ def test_a_refused_field_the_map_lacks_ends_the_start_as_boards_own_defect(
     monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", "http://board.example")
 
     with pytest.raises(WebAuthSettingError):
-        build_sign_in(sign_in_configuration(issuer), pages=load_pages(build_directory), stores=single_process_stores())
+        build_sign_in(
+            sign_in_configuration(issuer),
+            pages=load_pages(build_directory, language_of_the_browser),
+            language_of=language_of_the_browser,
+            stores=single_process_stores(),
+        )

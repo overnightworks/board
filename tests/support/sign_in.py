@@ -15,6 +15,7 @@ from board.config.settings import read_realm_settings, read_sign_in_settings
 from board.host.app import create_app
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
+from board.web.languages import language_decision
 from board.web.pages import load_pages
 from tests.support.readiness import the_database_answers
 
@@ -88,6 +89,10 @@ class SignedOutApp:
         return TestClient(self.app, base_url=PUBLIC_ORIGIN, follow_redirects=False)
 
 
+# The language decision of a Board whose requests name no account language.
+language_of_the_browser = language_decision(lambda _request: None)
+
+
 def single_process_stores() -> WebAuthStores:
     stores = SingleProcessStores(audit=LoggingAuditSink())
     return WebAuthStores(sign_in=stores.transaction, sessions=lambda: nullcontext(stores.sessions))
@@ -96,8 +101,10 @@ def single_process_stores() -> WebAuthStores:
 def composed_app(
     build_directory: Path, issuer: FakeIssuer, database_answers: Callable[[], Awaitable[bool]] = the_database_answers
 ) -> SignedOutApp:
-    pages = load_pages(build_directory)
-    auth = build_sign_in(sign_in_configuration(issuer), pages=pages, stores=single_process_stores())
+    pages = load_pages(build_directory, language_of_the_browser)
+    auth = build_sign_in(
+        sign_in_configuration(issuer), pages=pages, language_of=language_of_the_browser, stores=single_process_stores()
+    )
     return SignedOutApp(create_app(pages, database_answers, auth), auth.config)
 
 

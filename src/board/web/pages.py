@@ -5,10 +5,12 @@ from typing import TYPE_CHECKING
 from fastapi import Request, Response  # noqa: TC002  FastAPI reads the handler annotations at runtime
 from webauth.page_shell import BuiltSignInPages, PageShell, SignInPageAddresses
 
-from board.web.languages import APP_LANGUAGES, language_of_request
+from board.web.languages import APP_LANGUAGES
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
+
+    from board.web.languages import LanguageOf
 
 BUILD_DIRECTORY = Path(__file__).parent / "build"
 HOME_PATH = "/"
@@ -23,14 +25,15 @@ class Pages:
     sign_in_pages: BuiltSignInPages
 
 
-def load_pages(build: Path) -> Pages:
-    """Reads the build once; raises `PageBuildError` for a build the shell refuses."""
-    shell = PageShell.load(build, APP_LANGUAGES, language_of=language_of_request)
+def load_pages(build: Path, language_of: LanguageOf) -> Pages:
+    """Reads the build once; raises `PageBuildError` for a build the shell refuses. Each page is answered in
+    the language `language_of` decides."""
+    shell = PageShell.load(build, APP_LANGUAGES, language_of=language_of)
     return Pages(shell, shell.load_sign_in_pages(SIGN_IN_ADDRESSES))
 
 
 def serve_pages(app: FastAPI, pages: Pages) -> None:
-    """Adds the home page and the two sign-in pages, in the browser's language, and the assets they load."""
+    """Adds the home page and the two sign-in pages, in the request's language, and the assets they load."""
 
     def home(request: Request) -> Response:
         return pages.shell.page(request)

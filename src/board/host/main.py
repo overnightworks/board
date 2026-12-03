@@ -5,6 +5,7 @@ reads only the database settings. A start refused for a known reason ends in one
 cause and a nonzero exit."""
 
 import argparse
+from functools import partial
 from typing import TYPE_CHECKING
 
 import logline
@@ -15,9 +16,19 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
 from board.host.app import create_app
+from board.host.session_language import session_account_language
+from board.host.session_sweep import sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
-from board.store.postgres import DatabaseReadiness, PostgresSignIn, database_engine, migrate, require_head
+from board.store.postgres import (
+    DatabaseReadiness,
+    PostgresSignIn,
+    database_engine,
+    delete_expired_sessions,
+    migrate,
+    require_head,
+)
+from board.web.languages import language_decision
 from board.web.pages import BUILD_DIRECTORY, load_pages
 
 if TYPE_CHECKING:
@@ -28,7 +39,6 @@ if TYPE_CHECKING:
     from webauth.oidc import ProviderMetadataFetch
 
     from board.config.settings import DatabaseSettings
-    from board.web.pages import Pages
 
 SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
@@ -61,23 +71,27 @@ def command_line_parser() -> argparse.ArgumentParser:
 def serve_on_migrated_database(
     settings: DatabaseSettings,
     sign_in: SignInConfiguration,
-    pages: Pages,
+    build_directory: Path,
     *,
     host: str,
     port: int,
     run_server: Callable[..., None],
 ) -> None:
-    """Refuses a database that is not at this image's head or does not answer, and a sign-in that cannot be built; the
-    engine ends with the server."""
+    """Refuses a page build the shell refuses, a database that is not at this image's head or does not answer, and a
+    sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app."""
     with database_engine(settings) as engine:
-        require_head(engine)
         transactions = PostgresSignIn(engine, LoggingAuditSink())
+        language_of = language_decision(session_account_language(transactions.session_transaction))
+        pages = load_pages(build_directory, language_of)
+        require_head(engine)
         auth = build_sign_in(
             sign_in,
             pages=pages,
+            language_of=language_of,
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
-        run_server(create_app(pages, DatabaseReadiness(engine), auth), host=host, port=port)
+        sweep = sweeping_while_serving(partial(delete_expired_sessions, engine))
+        run_server(create_app(pages, DatabaseReadiness(engine), auth, sweep), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:
@@ -105,7 +119,7 @@ def main(
             serve_on_migrated_database(
                 settings,
                 SignInConfiguration(sign_in_settings, realm_settings, issuer_calls, fetch_provider_metadata),
-                load_pages(build_directory),
+                build_directory,
                 host=options.host,
                 port=options.port,
                 run_server=run_server,
