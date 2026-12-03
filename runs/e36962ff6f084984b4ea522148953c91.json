@@ -95,6 +95,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "1af6d7090cfa4ccc8d6ff9d655e6f6d4-2",
+      "start_tip": "78fddbda77acaace0a816bfec7036f995d6fc6d7",
+      "follows": true
     }
   ]
 }
