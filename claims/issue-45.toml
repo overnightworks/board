@@ -1,7 +1,0 @@
-claim_id = "0dc50b3da10a4f93a6e4f3796bec8189"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "16ce2e04fdaa6a1e064ea5289f0a4b8960d5be9b"
-branch = "claude/issue-45-board-s-vision-agrees-with-the-frozen-pi"
-scope = ["docs/VISION.md"]
-opened_commit = "16778d15967485ce224a284c9ffdb4ecd402859d"
