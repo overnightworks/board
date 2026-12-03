@@ -1,0 +1,109 @@
+"""Board's sign-in over an issuer that runs in the test: the realm, the settings and secret files that name it, and the
+app composed from them over webauth's single-process stores."""
+
+import secrets
+from contextlib import nullcontext
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from fastapi.testclient import TestClient
+from webauth.single_process_stores import SingleProcessStores
+from webauth.web_auth import IssuerCalls, WebAuthStores
+from webauth_testing import FakeIssuer
+
+from board.config.settings import read_realm_settings, read_sign_in_settings
+from board.host.app import create_app
+from board.host.sign_in import SignInConfiguration, build_sign_in
+from board.store.accounts import LoggingAuditSink
+from board.web.pages import load_pages
+from tests.support.readiness import the_database_answers
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Mapping
+    from pathlib import Path
+
+    from fastapi import FastAPI
+    from webauth.config import WebAuthConfig
+
+ISSUER_URL = "https://issuer.example/realms/board"
+CLIENT_ID = "board"
+LOGIN_GROUP = "/apps/board"
+ADMIN_GROUP = "/apps/board/admin"
+PUBLIC_ORIGIN = "https://board.test"
+# The pod network, whose proxy names the client.
+TRUSTED_PROXIES = "10.42.0.0/16"
+
+
+def fake_issuer(client_secret: str) -> FakeIssuer:
+    return FakeIssuer(issuer=ISSUER_URL, client_id=CLIENT_ID, client_secret=client_secret)
+
+
+def new_secret() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def sign_in_environment(directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN) -> dict[str, str]:
+    """The environment `board serve` reads for its sign-in, with the two secrets in files of `directory`."""
+    session_secret_file = directory / "session-secret"
+    session_secret_file.write_text(new_secret() + "\n")
+    client_secret_file = directory / "oidc-client-secret"
+    client_secret_file.write_text(client_secret + "\n")
+    return {
+        "BOARD_OIDC_ISSUER": ISSUER_URL,
+        "BOARD_PUBLIC_ORIGIN": public_origin,
+        "BOARD_TRUSTED_PROXIES": TRUSTED_PROXIES,
+        "BOARD_SESSION_SECRET_FILE": str(session_secret_file),
+        "BOARD_OIDC_CLIENT_SECRET_FILE": str(client_secret_file),
+        "REALM_CLIENT_ID": CLIENT_ID,
+        "REALM_LOGIN_GROUP": LOGIN_GROUP,
+        "REALM_ADMIN_GROUP": ADMIN_GROUP,
+    }
+
+
+def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
+    """The two calls `main` makes to the issuer, answered by `issuer`."""
+    return {
+        "issuer_calls": IssuerCalls(post_token_request=issuer.post_token_request, fetch_key_set=issuer.fetch_key_set),
+        "fetch_provider_metadata": issuer.fetch_provider_metadata,
+    }
+
+
+def sign_in_configuration(issuer: FakeIssuer) -> SignInConfiguration:
+    """The configuration the environment names, its calls to the issuer answered by `issuer`."""
+    return SignInConfiguration(read_sign_in_settings(), read_realm_settings(), **issuer_arguments(issuer))
+
+
+@dataclass(frozen=True)
+class SignedOutApp:
+    """The composed app, with the config its session cookies are made under."""
+
+    app: FastAPI
+    config: WebAuthConfig
+
+    def client(self) -> TestClient:
+        # The cookies are `Secure`, so the client talks to the public origin's https address.
+        return TestClient(self.app, base_url=PUBLIC_ORIGIN, follow_redirects=False)
+
+
+def single_process_stores() -> WebAuthStores:
+    stores = SingleProcessStores(audit=LoggingAuditSink())
+    return WebAuthStores(sign_in=stores.transaction, sessions=lambda: nullcontext(stores.sessions))
+
+
+def composed_app(
+    build_directory: Path, issuer: FakeIssuer, database_answers: Callable[[], Awaitable[bool]] = the_database_answers
+) -> SignedOutApp:
+    pages = load_pages(build_directory)
+    auth = build_sign_in(sign_in_configuration(issuer), pages=pages, stores=single_process_stores())
+    return SignedOutApp(create_app(pages, database_answers, auth), auth.config)
+
+
+def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "anna") -> Mapping[str, object]:
+    return {"groups": list(groups), "preferred_username": username}
+
+
+def sign_in(client: TestClient, issuer: FakeIssuer, subject: str, claims: Mapping[str, object]) -> None:
+    """Walks the browser's way through the issuer for `subject`: the start route, the issuer's answer, the callback."""
+    authorization_url = client.get("/auth/start").headers["location"]
+    callback_query = issuer.authorize(authorization_url, subject=subject, claims=claims)
+    client.get(f"/auth/callback?{callback_query}")

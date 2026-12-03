@@ -5,17 +5,21 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, Field, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AfterValidator, BeforeValidator, Field, ValidationError
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from webauth.admission import GroupPath
+from webauth.proxies import TrustedProxies
 
 from board.config.secret_files import StartRefusedError
 
 ENVIRONMENT_PREFIX = "BOARD_"
+# The platform hands every app of the realm its names under these keys.
+REALM_PREFIX = "REALM_"
 
 
-def setting_name(field: str) -> str:
-    """The environment variable that sets a field of `DatabaseSettings`."""
-    return f"{ENVIRONMENT_PREFIX}{field}".upper()
+def setting_name(field: str, prefix: str = ENVIRONMENT_PREFIX) -> str:
+    """The environment variable that sets a field of a settings class with that prefix."""
+    return f"{prefix}{field}".upper()
 
 
 def _require_absolute_path(path: Path) -> Path:
@@ -45,8 +49,27 @@ def _require_postgres_url_without_password(url: str) -> str:
     return url
 
 
+def _require_origin_without_path(origin: str) -> str:
+    parsed = urlsplit(origin)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or origin != f"{parsed.scheme}://{parsed.netloc}":
+        raise ValueError("must be an origin without a path")
+    return origin
+
+
+def _group_path(value: object) -> object:
+    return GroupPath(value) if isinstance(value, str) else value
+
+
+def _trusted_proxies(value: object) -> object:
+    return TrustedProxies.parse(value) if isinstance(value, str) else value
+
+
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
+Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
+# NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
+RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
+ProxyNetworks = Annotated[TrustedProxies, NoDecode, BeforeValidator(_trusted_proxies)]
 
 
 class DatabaseSettings(BaseSettings):
@@ -60,13 +83,57 @@ class DatabaseSettings(BaseSettings):
     database_password_file: AbsolutePath = Field(repr=False)
 
 
-def read_database_settings() -> DatabaseSettings:
+class SignInSettings(BaseSettings):
+    """What `board serve` needs to sign people in; `board migrate` reads none of it."""
+
+    model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, hide_input_in_errors=True)
+
+    # The realm's address; its discovery document names the endpoints.
+    oidc_issuer: str
+    # Where people reach Board, which the issuer sends them back to.
+    public_origin: Origin
+    # The proxies whose forwarding headers name the client: addresses and CIDR blocks, comma-separated.
+    trusted_proxies: ProxyNetworks
+    session_secret_file: AbsolutePath = Field(repr=False)
+    oidc_client_secret_file: AbsolutePath = Field(repr=False)
+
+
+class RealmSettings(BaseSettings):
+    """The names of Board's objects in the realm; an empty value counts as missing."""
+
+    model_config = SettingsConfigDict(env_prefix=REALM_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
+
+    # The client Board signs people in as.
+    client_id: str = Field(min_length=1)
+    # The group whose members sign in, and the group of those who administer.
+    login_group: RealmGroup
+    admin_group: RealmGroup
+
+
+def _cause_of(error_type: str) -> str:
+    return "missing" if error_type == "missing" else "malformed"
+
+
+def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
     """The settings, or a refusal with one line per setting that is missing or malformed; a value never appears."""
     try:
-        return DatabaseSettings()  # pyright: ignore[reportCallIssue] - pydantic-settings reads the fields from the environment
+        return settings_class()
     except ValidationError as invalid:
+        prefix = settings_class.model_config.get("env_prefix", "")
+        problems = invalid.errors(include_url=False, include_context=False, include_input=False)
         lines = [
-            f"{setting_name(str(error['loc'][0]))} is {'missing' if error['type'] == 'missing' else 'malformed'}"
-            for error in invalid.errors(include_url=False, include_context=False, include_input=False)
+            f"{setting_name(str(problem['loc'][0]), prefix)} is {_cause_of(problem['type'])}" for problem in problems
         ]
         raise StartRefusedError("\n".join(lines)) from None
+
+
+def read_database_settings() -> DatabaseSettings:
+    return _read(DatabaseSettings)
+
+
+def read_sign_in_settings() -> SignInSettings:
+    return _read(SignInSettings)
+
+
+def read_realm_settings() -> RealmSettings:
+    return _read(RealmSettings)

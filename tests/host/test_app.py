@@ -4,23 +4,26 @@ from typing import TYPE_CHECKING
 import anyio.to_thread
 import httpx2
 import pytest
-from fastapi.testclient import TestClient
 
-from board.host.app import create_app
-from board.web.pages import load_pages
 from tests.support.page_build import page_of
-from tests.support.readiness import the_database_answers
+from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastapi.testclient import TestClient
+    from webauth_testing import FakeIssuer
 
 
 PROBES_WAIT_SECONDS = 10
 
 
 @pytest.fixture
-def client(build_directory: Path) -> TestClient:
-    return TestClient(create_app(load_pages(build_directory), the_database_answers))
+def client(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]) -> TestClient:
+    """A client signed in as a member of the realm's login group."""
+    member = composed_app(build_directory, issuer).client()
+    sign_in(member, issuer, "anna-subject", member_claims(groups=(LOGIN_GROUP,)))
+    return member
 
 
 LANGUAGE_CASES = [
@@ -83,7 +86,9 @@ def test_no_other_address_answers(client: TestClient, path: str) -> None:
     assert response.status_code == 404
 
 
-def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_path(build_directory: Path) -> None:
+def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_path(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
     async def the_answers_while_the_checks_stall() -> tuple[int, int]:
         release_the_checks = asyncio.Event()
         every_probe_is_waiting = asyncio.Event()
@@ -98,13 +103,13 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
             await release_the_checks.wait()
             return False
 
-        app = create_app(load_pages(build_directory), check_that_stalls)
+        app = composed_app(build_directory, issuer, check_that_stalls).app
         async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://board") as client:
             health = [asyncio.create_task(client.get("/health")) for _ in range(probes)]
             try:
                 async with asyncio.timeout(PROBES_WAIT_SECONDS):
                     await every_probe_is_waiting.wait()
-                    return (await client.get("/")).status_code, (await client.get("/health/live")).status_code
+                    return (await client.get("/login")).status_code, (await client.get("/health/live")).status_code
             finally:
                 release_the_checks.set()
                 await asyncio.gather(*health)

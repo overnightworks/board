@@ -1,9 +1,10 @@
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from webauth.page_shell import PageBuildError
 
-from board.host.main import main
+from board.host.main import main, serve
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,6 +32,36 @@ def test_unset_database_settings_end_the_start_with_a_line_for_each(
     assert lines == ["BOARD_DATABASE_URL is missing", "BOARD_DATABASE_PASSWORD_FILE is missing"]
 
 
+def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
+    unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == [
+        "BOARD_OIDC_ISSUER is missing",
+        "BOARD_PUBLIC_ORIGIN is missing",
+        "BOARD_TRUSTED_PROXIES is missing",
+        "BOARD_SESSION_SECRET_FILE is missing",
+        "BOARD_OIDC_CLIENT_SECRET_FILE is missing",
+    ]
+
+
+@pytest.mark.usefixtures("sign_in_settings")
+def test_unset_realm_names_end_the_start_with_a_line_for_each(
+    unreachable_database_url: str,
+    build_directory: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("REALM_CLIENT_ID", "REALM_LOGIN_GROUP", "REALM_ADMIN_GROUP"):
+        monkeypatch.delenv(name)
+
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == ["REALM_CLIENT_ID is missing", "REALM_LOGIN_GROUP is missing", "REALM_ADMIN_GROUP is missing"]
+
+
+@pytest.mark.usefixtures("sign_in_settings")
 def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
     unreachable_database_url: str,
     build_directory: Path,
@@ -45,6 +76,7 @@ def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
     assert lines == ["BOARD_DATABASE_PASSWORD_FILE names a file that cannot be read"]
 
 
+@pytest.mark.usefixtures("sign_in_settings")
 @pytest.mark.parametrize("command", COMMANDS)
 def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_never_the_address(
     command: str, unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
@@ -56,6 +88,20 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
     ]
 
 
+@pytest.mark.usefixtures("sign_in_settings")
 def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:
     with pytest.raises(PageBuildError):
         main(["serve"], build_directory=tmp_path)
+
+
+def test_serve_leaves_the_client_address_to_webauths_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
+    options: dict[str, object] = {}
+
+    def record_run(_app: FastAPI, **given: object) -> None:
+        options.update(given)
+
+    monkeypatch.setattr("uvicorn.run", record_run)
+
+    serve(FastAPI(), host="127.0.0.1", port=8000)
+
+    assert options["proxy_headers"] is False

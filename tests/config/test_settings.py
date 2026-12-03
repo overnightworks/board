@@ -2,9 +2,20 @@ import re
 from pathlib import Path
 
 import pytest
+from webauth.proxies import TrustedProxies
 
 from board.config.secret_files import StartRefusedError
-from board.config.settings import DatabaseSettings, read_database_settings, setting_name
+from board.config.settings import (
+    REALM_PREFIX,
+    DatabaseSettings,
+    RealmSettings,
+    SignInSettings,
+    read_database_settings,
+    read_realm_settings,
+    read_sign_in_settings,
+    setting_name,
+)
+from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID, LOGIN_GROUP, PUBLIC_ORIGIN
 
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
@@ -103,8 +114,101 @@ def test_the_settings_show_neither_the_url_nor_the_password_file(database_enviro
     assert "database-password" not in repr(settings)
 
 
+@pytest.mark.usefixtures("sign_in_settings")
+def test_the_sign_in_settings_name_the_issuer_the_origin_the_proxies_and_the_secret_files(
+    sign_in_settings: dict[str, str],
+) -> None:
+    settings = read_sign_in_settings()
+
+    assert settings.oidc_issuer == sign_in_settings["BOARD_OIDC_ISSUER"]
+    assert settings.public_origin == PUBLIC_ORIGIN
+    assert settings.trusted_proxies == TrustedProxies.parse(sign_in_settings["BOARD_TRUSTED_PROXIES"])
+    assert settings.session_secret_file == Path(sign_in_settings["BOARD_SESSION_SECRET_FILE"])
+    assert settings.oidc_client_secret_file == Path(sign_in_settings["BOARD_OIDC_CLIENT_SECRET_FILE"])
+
+
+@pytest.mark.usefixtures("sign_in_settings")
+def test_the_realm_names_are_the_client_and_the_two_groups() -> None:
+    realm = read_realm_settings()
+
+    assert (realm.client_id, str(realm.login_group), str(realm.admin_group)) == (CLIENT_ID, LOGIN_GROUP, ADMIN_GROUP)
+
+
+@pytest.mark.usefixtures("sign_in_settings")
+def test_the_realm_names_the_platform_gives_the_member_front_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REALM_MCP_GROUP", "/apps/board/mcp")
+
+    assert read_realm_settings() is not None
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        pytest.param("BOARD_PUBLIC_ORIGIN", f"{PUBLIC_ORIGIN}/path", id="an-origin-with-a-path"),
+        pytest.param("BOARD_PUBLIC_ORIGIN", "ftp://board.test", id="an-origin-of-another-scheme"),
+        pytest.param("BOARD_PUBLIC_ORIGIN", SENTINEL, id="no-origin"),
+        pytest.param("BOARD_TRUSTED_PROXIES", SENTINEL, id="proxies-that-name-no-address"),
+        pytest.param("BOARD_SESSION_SECRET_FILE", f"{SENTINEL}/secret", id="a-relative-session-secret-path"),
+        pytest.param("BOARD_OIDC_CLIENT_SECRET_FILE", f"{SENTINEL}/secret", id="a-relative-client-secret-path"),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_malformed_sign_in_setting_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str
+) -> None:
+    monkeypatch.setenv(setting, value)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_sign_in_settings()
+
+    assert str(refusal.value) == f"{setting} is malformed"
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        pytest.param("REALM_LOGIN_GROUP", SENTINEL, id="a-login-group-that-is-no-path"),
+        pytest.param("REALM_ADMIN_GROUP", "/apps/board/", id="an-admin-group-with-an-empty-segment"),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_malformed_realm_name_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str
+) -> None:
+    monkeypatch.setenv(setting, value)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_realm_settings()
+
+    assert str(refusal.value) == f"{setting} is malformed"
+
+
+@pytest.mark.usefixtures("sign_in_settings")
+def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REALM_CLIENT_ID", "")
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_realm_settings()
+
+    assert str(refusal.value) == "REALM_CLIENT_ID is missing"
+
+
+@pytest.mark.parametrize("setting", sorted(setting_name(field) for field in SignInSettings.model_fields))
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_missing_sign_in_setting_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.delenv(setting)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_sign_in_settings()
+
+    assert str(refusal.value) == f"{setting} is missing"
+
+
 def test_the_readme_table_names_every_setting_and_only_them() -> None:
     section = README.read_text().partition("## Configuration")[2].partition("\n## ")[0]
-    table_settings = set(re.findall(r"^\| `(BOARD_[A-Z_]+)` \|", section, flags=re.MULTILINE))
+    table_settings = set(re.findall(r"^\| `((?:BOARD|REALM)_[A-Z_]+)` \|", section, flags=re.MULTILINE))
 
-    assert table_settings == {setting_name(field) for field in DatabaseSettings.model_fields}
+    assert table_settings == {
+        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
+        *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
+    }

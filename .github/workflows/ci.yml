@@ -294,15 +294,22 @@ jobs:
           --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro"
           board-image board migrate
 
-      - name: Serve from the image under a read-only root and call its health path
+      # The sign-in settings are the pod's to set and Discovery needs the realm, so the image is not served here: the
+      # signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
+      - name: Refuse a start without sign-in settings by name
         run: |
-          docker run --detach --name board --read-only --network host \
+          set +e
+          docker run --name board --read-only --network host \
             --env BOARD_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres \
             --env BOARD_DATABASE_PASSWORD_FILE=/run/secrets/database-password \
             --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro" \
-            board-image
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health
-          curl --fail --silent --show-error http://127.0.0.1:8080/ > /dev/null
+            board-image 2> "${RUNNER_TEMP}/refusal"
+          status=$?
+          set -e
+          test "${status}" -ne 0
+          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE; do
+            grep --fixed-strings --line-regexp "${setting} is missing" "${RUNNER_TEMP}/refusal"
+          done
 
       - name: Show the image's log
         if: ${{ failure() }}

@@ -1,0 +1,131 @@
+"""A sign-in that cannot be built ends the start in one line that names the setting and never a value."""
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from board.config.secret_files import StartRefusedError
+from board.host.sign_in import build_sign_in
+from board.web.pages import load_pages
+from tests.support.sign_in import sign_in_configuration, single_process_stores
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from webauth_testing import FakeIssuer
+
+SENTINEL = "sentinel-value"
+
+pytestmark = pytest.mark.usefixtures("sign_in_settings")
+
+
+def refusal_of(build_directory: Path, issuer: FakeIssuer) -> str:
+    with pytest.raises(StartRefusedError) as refusal:
+        build_sign_in(sign_in_configuration(issuer), pages=load_pages(build_directory), stores=single_process_stores())
+    return str(refusal.value)
+
+
+def a_missing_file(directory: Path) -> Path:
+    return directory / "no-secret"
+
+
+def a_directory(directory: Path) -> Path:
+    return directory
+
+
+def an_empty_file(directory: Path) -> Path:
+    file = directory / "empty"
+    file.write_text("\n")
+    return file
+
+
+@pytest.mark.parametrize("setting", ["BOARD_SESSION_SECRET_FILE", "BOARD_OIDC_CLIENT_SECRET_FILE"])
+@pytest.mark.parametrize(
+    ("secret_file", "cause"),
+    [
+        pytest.param(a_missing_file, "names a file that cannot be read", id="missing"),
+        pytest.param(a_directory, "names a file that cannot be read", id="unreadable"),
+        pytest.param(an_empty_file, "names an empty file", id="empty"),
+    ],
+)
+def test_a_secret_file_that_is_missing_unreadable_or_empty_ends_the_start_naming_the_setting(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    secret_file: Callable[[Path], Path],
+    cause: str,
+) -> None:
+    monkeypatch.setenv(setting, str(secret_file(tmp_path)))
+
+    assert refusal_of(build_directory, issuer) == f"{setting} {cause}"
+
+
+def test_a_session_secret_that_is_too_short_ends_the_start_without_repeating_it(
+    build_directory: Path, issuer: FakeIssuer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    short_secret = tmp_path / "short-secret"
+    short_secret.write_text(SENTINEL)
+    monkeypatch.setenv("BOARD_SESSION_SECRET_FILE", str(short_secret))
+
+    refusal = refusal_of(build_directory, issuer)
+
+    assert refusal.startswith("BOARD_SESSION_SECRET_FILE is refused")
+    assert SENTINEL not in refusal
+
+
+DISCOVERY_FAILED = "BOARD_OIDC_ISSUER names an issuer whose discovery failed: "
+
+
+def test_an_issuer_that_does_not_answer_ends_the_start_naming_the_issuer_setting(
+    build_directory: Path, issuer: FakeIssuer
+) -> None:
+    issuer.provider_metadata_down = True
+
+    assert refusal_of(build_directory, issuer).startswith(DISCOVERY_FAILED)
+
+
+def test_a_document_of_another_issuer_ends_the_start_without_repeating_the_address(
+    build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BOARD_OIDC_ISSUER", "https://elsewhere.example/realms/board")
+
+    refusal = refusal_of(build_directory, issuer)
+
+    assert refusal.startswith(DISCOVERY_FAILED)
+    assert "elsewhere" not in refusal
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "forbidden"),
+    [
+        pytest.param(
+            "BOARD_OIDC_ISSUER", "http://issuer.example/realms/board", "issuer.example", id="issuer-over-http"
+        ),
+        pytest.param("BOARD_PUBLIC_ORIGIN", "http://board.example", "board.example", id="origin-over-http"),
+    ],
+)
+def test_an_address_webauth_refuses_ends_the_start_naming_the_settings_without_the_value(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    value: str,
+    forbidden: str,
+) -> None:
+    monkeypatch.setenv(setting, value)
+
+    refusal = refusal_of(build_directory, issuer)
+
+    assert refusal.startswith("one of BOARD_OIDC_ISSUER, BOARD_PUBLIC_ORIGIN, REALM_CLIENT_ID is refused: ")
+    assert forbidden not in refusal
+
+
+def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_both(
+    build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
+
+    assert refusal_of(build_directory, issuer) == "REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP"
