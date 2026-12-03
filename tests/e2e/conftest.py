@@ -8,7 +8,13 @@ from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
-from tests.support.loopback import LOOPBACK_HOST, SignalingServer, bound_loopback_socket
+from tests.support.loopback import (
+    LOOPBACK_HOST,
+    SERVER_START_DEADLINE_SECONDS,
+    SERVER_STOP_TIMEOUT_SECONDS,
+    SignalingServer,
+    bound_loopback_socket,
+)
 from tests.support.scratch_database import scratch_database
 from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
 
@@ -19,9 +25,6 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
     from webauth_testing import FakeIssuer
-
-SERVER_START_DEADLINE_SECONDS = 20
-SERVER_STOP_TIMEOUT_SECONDS = 10
 
 
 class ServerThread(threading.Thread):

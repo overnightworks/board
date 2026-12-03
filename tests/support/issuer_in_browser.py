@@ -20,7 +20,7 @@ from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
-from tests.support.loopback import SignalingServer
+from tests.support.loopback import SERVER_START_DEADLINE_SECONDS, SERVER_STOP_TIMEOUT_SECONDS, SignalingServer
 from tests.support.sign_in import LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
@@ -31,9 +31,6 @@ if TYPE_CHECKING:
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth_testing import FakeIssuer
-
-SERVER_START_DEADLINE_SECONDS = 20
-SERVER_STOP_TIMEOUT_SECONDS = 10
 
 
 @dataclass

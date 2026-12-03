@@ -9,6 +9,8 @@ if TYPE_CHECKING:
     import threading
 
 LOOPBACK_HOST = "127.0.0.1"
+SERVER_START_DEADLINE_SECONDS = 20
+SERVER_STOP_TIMEOUT_SECONDS = 10
 
 
 def free_port() -> int:
