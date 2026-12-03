@@ -1,7 +1,0 @@
-claim_id = "aa475cc06b744b03866b31d7ff3f5152"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "3789de4b51b038b0054190a7963dfaa279aeaee3"
-branch = "claude/issue-24-the-centre-three-views-and-a-terminal-in"
-scope = ["docs/centre/mockup.html"]
-opened_commit = "1b7a9bfb407b61a14169261cf0ddedca611edfd3"
