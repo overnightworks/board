@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
-from webauth.config import SessionLifetime, WebAuthConfig
+from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
 from webauth.middleware import SessionGate
 from webauth.oidc import discover_oidc_client_config
 from webauth.policies import (
@@ -26,6 +26,7 @@ from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebA
 from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
+    CLIENT_ID_SETTING,
     LOGIN_GROUP_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
@@ -52,8 +53,16 @@ SIGN_IN_PATHS = SignInPaths(
 OIDC_SCOPES = ("openid", "profile", "groups")
 OIDC_LEEWAY_SECONDS = 30
 SESSION_LIFETIME_SECONDS = 12 * 60 * 60
-# The fields of webauth's refusal that Board derives from the public origin; every other field comes from the issuer.
-_ORIGIN_DERIVED_FIELDS = ("redirect_uri", "post_logout_redirect_uri")
+# The Board setting each `WebAuthSettingError.field` that Board's calls can raise is blamed on.
+SETTING_OF_REFUSED_FIELD = {
+    "issuer": OIDC_ISSUER_SETTING,
+    "client_id": CLIENT_ID_SETTING,
+    "client_secret": OIDC_CLIENT_SECRET_FILE_SETTING,
+    "redirect_uri": PUBLIC_ORIGIN_SETTING,
+    "post_logout_redirect_uri": PUBLIC_ORIGIN_SETTING,
+    "allowed_hosts_exact": PUBLIC_ORIGIN_SETTING,
+    "session_secret": SESSION_SECRET_FILE_SETTING,
+}
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
 
@@ -67,6 +76,13 @@ class SignInConfiguration:
     realm: RealmSettings
     issuer_calls: IssuerCalls
     fetch_provider_metadata: ProviderMetadataFetch
+
+
+def _refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
+    """The start's refusal naming the setting behind `refusal`; a field the map lacks is Board's own defect."""
+    if refusal.field not in SETTING_OF_REFUSED_FIELD:
+        raise refusal
+    return StartRefusedError(f"{SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {refusal}")
 
 
 def _discovered_client(
@@ -87,9 +103,8 @@ def _discovered_client(
             scopes=OIDC_SCOPES,
             leeway_seconds=OIDC_LEEWAY_SECONDS,
         )
-    except ValueError as refusal:
-        setting = PUBLIC_ORIGIN_SETTING if str(refusal).startswith(_ORIGIN_DERIVED_FIELDS) else OIDC_ISSUER_SETTING
-        raise StartRefusedError(f"{setting} is refused: {refusal}") from None
+    except WebAuthSettingError as refusal:
+        raise _refused_setting(refusal) from None
     except WebAuthError as failure:
         raise StartRefusedError(f"{OIDC_ISSUER_SETTING} names an issuer whose discovery failed: {failure}") from None
 
@@ -107,8 +122,8 @@ def _web_auth_config(settings: SignInSettings, session_secret: SecretStr) -> Web
             cookie_samesite="lax",
             cookie_secure=True,
         )
-    except ValueError as refusal:
-        raise StartRefusedError(f"{SESSION_SECRET_FILE_SETTING} is refused: {refusal}") from None
+    except WebAuthSettingError as refusal:
+        raise _refused_setting(refusal) from None
 
 
 def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfig:

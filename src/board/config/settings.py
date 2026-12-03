@@ -121,6 +121,7 @@ OIDC_ISSUER_SETTING = _setting_of(SignInSettings, "oidc_issuer")
 PUBLIC_ORIGIN_SETTING = _setting_of(SignInSettings, "public_origin")
 SESSION_SECRET_FILE_SETTING = _setting_of(SignInSettings, "session_secret_file")
 OIDC_CLIENT_SECRET_FILE_SETTING = _setting_of(SignInSettings, "oidc_client_secret_file")
+CLIENT_ID_SETTING = _setting_of(RealmSettings, "client_id")
 LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
 ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
 
