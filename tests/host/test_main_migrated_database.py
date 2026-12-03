@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 UNKNOWN_REVISION = "feedfacecafe"
 SWEEP_WAIT_SECONDS = 20
+SWEEP_POLL_SECONDS = 0.05
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -170,6 +171,7 @@ def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
                 remaining[:] = migrated_database.rows("SELECT id_hash FROM sessions")
                 if not remaining:
                     return
+                time.sleep(SWEEP_POLL_SECONDS)
 
     main(["serve"], run_server=run_the_app, build_directory=build_directory, **issuer_arguments(issuer))
 
