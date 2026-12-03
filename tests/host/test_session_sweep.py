@@ -36,5 +36,5 @@ def test_a_sweep_that_hits_a_store_error_is_logged_and_run_again_at_the_next_int
 
     messages = [record.getMessage() for record in caplog.records if record.name == session_sweep.__name__]
     assert all(run.tzinfo is not None for run in runs)
-    assert messages[0] == "session.sweep.failed"
-    assert "session.sweep.done" in messages
+    assert messages[0] == "session.sweep_failed"
+    assert "session.swept" in messages

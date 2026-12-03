@@ -4,26 +4,16 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import insert, select
 
-from board.config.settings import read_database_settings
-from board.store.postgres import database_engine, delete_expired_sessions
+from board.store.postgres import delete_expired_sessions
 from board.store.schema import accounts, sessions
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from sqlalchemy import Engine
 
-    from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
-
-
-@pytest.fixture
-def engine(migrated_database: ScratchDatabase) -> Iterator[Engine]:
-    with database_engine(read_database_settings()) as engine:
-        yield engine
 
 
 def stored_session(engine: Engine, name: str, ends_at: datetime) -> None:

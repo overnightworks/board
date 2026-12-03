@@ -29,9 +29,9 @@ async def _sweep_forever(sweep: Sweep) -> None:
         try:
             deleted = await asyncio.to_thread(sweep, datetime.now(UTC))
         except StoreUnavailableError, SessionStoreError:
-            logger.exception("session.sweep.failed")
+            logger.exception("session.sweep_failed")
         else:
-            logger.info("session.sweep.done", extra={"deleted": deleted})
+            logger.info("session.swept", extra={"deleted": deleted})
         await asyncio.sleep(SESSION_SWEEP_INTERVAL_SECONDS)
 
 
