@@ -3,11 +3,12 @@ a server's redirect chain, so the two endpoints a browser visits (authorization 
 server on loopback that answers the redirects the real issuer would send."""
 
 import datetime
+import json
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import uvicorn
 from cryptography import x509
@@ -20,7 +21,7 @@ from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
 from tests.support.loopback import SignalingServer
-from tests.support.sign_in import LOGIN_GROUP, REALM_PATH, member_claims
+from tests.support.sign_in import LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
     import socket
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
     from starlette.responses import Response
     from webauth_testing import FakeIssuer
 
-OPENID_CONNECT_PATH = f"{REALM_PATH}/protocol/openid-connect"
 SERVER_START_DEADLINE_SECONDS = 20
 SERVER_STOP_TIMEOUT_SECONDS = 10
 
@@ -45,6 +45,7 @@ class PersonAtTheIssuer:
     claims: Mapping[str, object] = field(default_factory=lambda: member_claims(groups=(LOGIN_GROUP,)))
     refuses: bool = False
     authorization_urls: list[str] = field(default_factory=lambda: list[str]())
+    callback_queries: list[str] = field(default_factory=lambda: list[str]())
     end_session_forms: list[dict[str, str]] = field(default_factory=lambda: list[dict[str, str]]())
 
     def start_over(self, subject: str) -> None:
@@ -53,6 +54,7 @@ class PersonAtTheIssuer:
         self.claims = member_claims(groups=(LOGIN_GROUP,))
         self.refuses = False
         self.authorization_urls.clear()
+        self.callback_queries.clear()
         self.end_session_forms.clear()
 
 
@@ -66,9 +68,10 @@ class RunningBoard:
     session_cookie_name: str
 
 
-def issuer_pages(issuer: FakeIssuer, board_origin: str, person: PersonAtTheIssuer) -> Starlette:
-    """The issuer's authorization and end-session endpoints, answering for `person`; `board_origin` is where the
-    callback and the post-logout page live."""
+def issuer_pages(issuer: FakeIssuer, issuer_url: str, board_origin: str, person: PersonAtTheIssuer) -> Starlette:
+    """The issuer's authorization and end-session endpoints as its metadata names them, answering for `person`;
+    `board_origin` is where the callback and the post-logout page live."""
+    metadata: dict[str, str] = json.loads(issuer.fetch_provider_metadata(issuer_url))
 
     def authorization(request: Request) -> Response:
         url = str(request.url)
@@ -78,6 +81,7 @@ def issuer_pages(issuer: FakeIssuer, board_origin: str, person: PersonAtTheIssue
             if person.refuses
             else issuer.authorize(url, subject=person.subject, claims=person.claims)
         )
+        person.callback_queries.append(callback_query)
         return RedirectResponse(f"{board_origin}{SIGN_IN_PATHS.callback}?{callback_query}", status_code=302)
 
     async def end_session(request: Request) -> Response:
@@ -88,8 +92,8 @@ def issuer_pages(issuer: FakeIssuer, board_origin: str, person: PersonAtTheIssue
 
     return Starlette(
         routes=[
-            Route(f"{OPENID_CONNECT_PATH}/auth", authorization),
-            Route(f"{OPENID_CONNECT_PATH}/logout", end_session, methods=["POST"]),
+            Route(urlsplit(metadata["authorization_endpoint"]).path, authorization),
+            Route(urlsplit(metadata["end_session_endpoint"]).path, end_session, methods=["POST"]),
         ]
     )
 

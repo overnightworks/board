@@ -173,6 +173,7 @@ layers = ["host", "web | store", "config"]
 
 [dependency-groups]
 dev = [
+    "cryptography>=50.0.2",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
     "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",

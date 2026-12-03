@@ -110,6 +110,22 @@ class RealmSettings(BaseSettings):
     admin_group: RealmGroup
 
 
+def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
+    """The environment variable of a field of `settings_class`; a field it does not have fails at import, so a rename
+    cannot leave a refusal naming a setting that does not exist."""
+    if field not in settings_class.model_fields:
+        raise KeyError(field)
+    return setting_name(field, str(settings_class.model_config.get("env_prefix", "")))
+
+
+OIDC_ISSUER_SETTING = _setting_of(SignInSettings, "oidc_issuer")
+PUBLIC_ORIGIN_SETTING = _setting_of(SignInSettings, "public_origin")
+SESSION_SECRET_FILE_SETTING = _setting_of(SignInSettings, "session_secret_file")
+OIDC_CLIENT_SECRET_FILE_SETTING = _setting_of(SignInSettings, "oidc_client_secret_file")
+LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
+ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
+
+
 def _cause_of(error_type: str) -> str:
     return "missing" if error_type == "missing" else "malformed"
 

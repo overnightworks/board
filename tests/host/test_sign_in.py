@@ -119,7 +119,7 @@ def test_an_address_webauth_refuses_ends_the_start_naming_the_settings_without_t
 
     refusal = refusal_of(build_directory, issuer)
 
-    assert refusal.startswith("one of BOARD_OIDC_ISSUER, BOARD_PUBLIC_ORIGIN, REALM_CLIENT_ID is refused: ")
+    assert refusal.startswith(f"{setting} is refused: ")
     assert forbidden not in refusal
 
 

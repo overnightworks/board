@@ -170,8 +170,12 @@ def test_no_log_line_of_a_sign_in_and_a_log_out_carries_a_token_a_cookie_a_usern
     caplog.set_level(logging.DEBUG)
     sign_in_as_a_member(context, board)
     logout_token = board.issuer.logout_token(person.subject)
+    [callback_query] = person.callback_queries
+    callback_values = parse_qs(callback_query)
     secrets = [
         logout_token,
+        *callback_values["code"],
+        *callback_values["state"],
         "anna-the-secret-name",
         "anna.secret@example.org",
         *(cookie.get("value", "") for cookie in context.cookies()),

@@ -24,7 +24,14 @@ from webauth.sign_in_routes import LogoutPageText, SignInPaths
 from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebAuthSettings
 
 from board.config.secret_files import StartRefusedError, read_secret_file
-from board.config.settings import REALM_PREFIX, setting_name
+from board.config.settings import (
+    ADMIN_GROUP_SETTING,
+    LOGIN_GROUP_SETTING,
+    OIDC_CLIENT_SECRET_FILE_SETTING,
+    OIDC_ISSUER_SETTING,
+    PUBLIC_ORIGIN_SETTING,
+    SESSION_SECRET_FILE_SETTING,
+)
 from board.web.health import HEALTH_PATHS
 from board.web.languages import language_of_request
 from board.web.pages import SIGN_IN_ADDRESSES
@@ -45,6 +52,8 @@ SIGN_IN_PATHS = SignInPaths(
 OIDC_SCOPES = ("openid", "profile", "groups")
 OIDC_LEEWAY_SECONDS = 30
 SESSION_LIFETIME_SECONDS = 12 * 60 * 60
+# The fields of webauth's refusal that Board derives from the public origin; every other field comes from the issuer.
+_ORIGIN_DERIVED_FIELDS = ("redirect_uri", "post_logout_redirect_uri")
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
 
@@ -79,14 +88,10 @@ def _discovered_client(
             leeway_seconds=OIDC_LEEWAY_SECONDS,
         )
     except ValueError as refusal:
-        names = ", ".join(
-            (setting_name("oidc_issuer"), setting_name("public_origin"), setting_name("client_id", REALM_PREFIX))
-        )
-        raise StartRefusedError(f"one of {names} is refused: {refusal}") from None
+        setting = PUBLIC_ORIGIN_SETTING if str(refusal).startswith(_ORIGIN_DERIVED_FIELDS) else OIDC_ISSUER_SETTING
+        raise StartRefusedError(f"{setting} is refused: {refusal}") from None
     except WebAuthError as failure:
-        raise StartRefusedError(
-            f"{setting_name('oidc_issuer')} names an issuer whose discovery failed: {failure}"
-        ) from None
+        raise StartRefusedError(f"{OIDC_ISSUER_SETTING} names an issuer whose discovery failed: {failure}") from None
 
 
 def _web_auth_config(settings: SignInSettings, session_secret: SecretStr) -> WebAuthConfig:
@@ -103,16 +108,14 @@ def _web_auth_config(settings: SignInSettings, session_secret: SecretStr) -> Web
             cookie_secure=True,
         )
     except ValueError as refusal:
-        raise StartRefusedError(f"{setting_name('session_secret_file')} is refused: {refusal}") from None
+        raise StartRefusedError(f"{SESSION_SECRET_FILE_SETTING} is refused: {refusal}") from None
 
 
 def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfig:
     try:
         return AdmissionConfig(bound_issuer=client.issuer, login_group=realm.login_group, admin_group=realm.admin_group)
     except ValueError:
-        raise StartRefusedError(
-            f"{setting_name('admin_group', REALM_PREFIX)} must lie below {setting_name('login_group', REALM_PREFIX)}"
-        ) from None
+        raise StartRefusedError(f"{ADMIN_GROUP_SETTING} must lie below {LOGIN_GROUP_SETTING}") from None
 
 
 def _logout_page_text(request: Request) -> LogoutPageText:
@@ -125,8 +128,8 @@ def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuth
     on the app. Raises `StartRefusedError` for a secret file that cannot be read, a setting webauth refuses and a
     discovery that fails."""
     settings, realm = sign_in.settings, sign_in.realm
-    client_secret = read_secret_file(settings.oidc_client_secret_file, setting_name("oidc_client_secret_file"))
-    session_secret = read_secret_file(settings.session_secret_file, setting_name("session_secret_file"))
+    client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
+    session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
     client = _discovered_client(settings, realm, client_secret, sign_in.fetch_provider_metadata)
     return WebAuth.build(
         WebAuthSettings(

@@ -114,7 +114,6 @@ def test_the_settings_show_neither_the_url_nor_the_password_file(database_enviro
     assert "database-password" not in repr(settings)
 
 
-@pytest.mark.usefixtures("sign_in_settings")
 def test_the_sign_in_settings_name_the_issuer_the_origin_the_proxies_and_the_secret_files(
     sign_in_settings: dict[str, str],
 ) -> None:

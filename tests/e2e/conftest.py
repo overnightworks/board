@@ -106,7 +106,7 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
         person = PersonAtTheIssuer(subject="no-one-yet")
         with (
             scratch_database(worker_id, directory) as database,
-            serving_over_https(issuer_pages(issuer, origin, person), issuer_listener, directory),
+            serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory),
         ):
             environment = {**database.environment, **sign_in_environment(directory, client_secret, origin, issuer_url)}
             thread = started_board(environment, listener, issuer)
@@ -115,7 +115,7 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
                 yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
             finally:
                 thread.stop()
-    assert thread.failure is None or isinstance(thread.failure, SystemExit)
+    assert thread.failure is None or (isinstance(thread.failure, SystemExit) and thread.failure.code in (None, 0))
 
 
 @pytest.fixture
