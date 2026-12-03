@@ -148,8 +148,8 @@ def build_sign_in(
 ) -> WebAuth:
     """Board's auth, built before its routes: webauth serves the sign-in routes and the gate once `install` puts them
     on the app. Raises `StartRefusedError` for a secret file that cannot be read, a setting webauth refuses and a
-    discovery that fails. `language_of` is the language
-    decision the pages were loaded with; the issuer's `ui_locales` and the log-out page follow it."""
+    discovery that fails. `language_of` is the language decision the pages were loaded with; the issuer's `ui_locales`
+    and the log-out page follow it."""
     settings, realm = sign_in.settings, sign_in.realm
     client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
     session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
