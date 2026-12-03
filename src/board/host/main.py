@@ -1,6 +1,6 @@
-"""The command line: `board serve` serves the page and `/health` once the database is at this image's schema, and
-`board migrate` brings the database to that schema and reads only the database settings. A start refused for a known
-reason ends in one stderr line per refused setting or cause and a nonzero exit."""
+"""The command line: `board serve` serves the pages, `/health` and `/health/live` once the database is at this image's
+schema, and `board migrate` brings the database to that schema and reads only the database settings. A start refused
+for a known reason ends in one stderr line per refused setting or cause and a nonzero exit."""
 
 import argparse
 from typing import TYPE_CHECKING
@@ -12,7 +12,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.host.app import create_app
 from board.store.postgres import DatabaseReadiness, database_engine, migrate, require_head
-from board.web.page_build import BUILD_DIRECTORY, PageBuild
+from board.web.pages import BUILD_DIRECTORY, load_pages
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
     from board.config.settings import DatabaseSettings
+    from board.web.pages import Pages
 
 SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
@@ -46,7 +47,7 @@ def command_line_parser() -> argparse.ArgumentParser:
 
 def serve_on_migrated_database(
     settings: DatabaseSettings,
-    page_build: PageBuild,
+    pages: Pages,
     *,
     host: str,
     port: int,
@@ -55,7 +56,7 @@ def serve_on_migrated_database(
     """Refuses a database that is not at this image's head or does not answer; the engine ends with the server."""
     with database_engine(settings) as engine:
         require_head(engine)
-        run_server(create_app(page_build, DatabaseReadiness(engine)), host=host, port=port)
+        run_server(create_app(pages, DatabaseReadiness(engine)), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:
@@ -79,7 +80,7 @@ def main(
         else:
             serve_on_migrated_database(
                 settings,
-                PageBuild.load(build_directory),
+                load_pages(build_directory),
                 host=options.host,
                 port=options.port,
                 run_server=run_server,

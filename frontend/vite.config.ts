@@ -12,8 +12,9 @@ export default defineConfig(({ mode }) => ({
         coverage: {
             provider: "v8",
             include: ["src/lib/**/*.ts"],
-            // The words loader and the per-language word modules are generated.
-            exclude: ["src/lib/words/*.ts", "**/*.test.ts"],
+            // The words loader and the per-language word modules are generated; wire.ts holds the paths only the
+            // sign-in pages read, which the render pass proves.
+            exclude: ["src/lib/words/*.ts", "src/lib/wire.ts", "**/*.test.ts"],
             reporter: ["text", ["lcov", { projectRoot: ".." }]],
             thresholds: { branches: 100, lines: 100, functions: 100, statements: 100 },
         },
@@ -27,6 +28,8 @@ export default defineConfig(({ mode }) => ({
             }),
             // Absolute asset paths: the shell is served at every address the server answers.
             paths: { relative: false },
+            // The pages link to the sign-in routes, which are not pages; each page is listed in `entries`.
+            prerender: { crawl: false },
             dynamicCompileOptions: ({ filename }) => (filename.includes("node_modules") ? undefined : { runes: true }),
         }),
     ],

@@ -14,9 +14,9 @@ make run       # builds the page, migrates the database, then serves it at http:
 Board has two commands:
 
 - `board migrate` brings the database to the schema of this image, and changes nothing on a database that is there; runs at once wait for one another. It reads only the database settings.
-- `board serve` serves the built page, `GET /health` and `GET /health/live` on every interface at port 8080; `--host` and `--port` say otherwise. It refuses to start on a database that is not at the image's schema or does not answer, and without the page build that `make frontend` writes. `/health` is the readiness path: it answers 200 while the database answers and 503 while it does not. `/health/live` is the liveness path: it answers 200 while the process serves requests and checks nothing else, so a database outage does not restart the pod. Neither path redirects, with or without a trailing slash.
+- `board serve` serves the built home page, the signed-out page at `GET /login`, the no-access page at `GET /no-access`, `GET /health` and `GET /health/live` on every interface at port 8080; `--host` and `--port` say otherwise. It refuses to start on a database that is not at the image's schema or does not answer, and without the page build that `make frontend` writes. `/health` is the readiness path: it answers 200 while the database answers and 503 while it does not. `/health/live` is the liveness path: it answers 200 while the process serves requests and checks nothing else, so a database outage does not restart the pod. Neither path redirects, with or without a trailing slash.
 
-The page speaks the language your browser asks for, German when it asks for none Board offers. A start Board refuses ends with one line per refused setting that names the setting and never a value.
+The pages speak the language your browser asks for, German when it asks for none Board offers. A start Board refuses ends with one line per refused setting that names the setting and never a value.
 
 ## Configuration
 

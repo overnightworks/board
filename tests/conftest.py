@@ -5,8 +5,9 @@ import logline.testing
 import pytest
 
 from board.host.main import main
-from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE
+from board.web.words import LANGUAGES
 from tests.support.loopback import LOOPBACK_HOST, free_port
+from tests.support.page_build import page_of
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
 
 if TYPE_CHECKING:
@@ -14,13 +15,26 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+SIGN_IN_PAGE_NAMES = ("login", "login-failed", "no-access")
+ROUTE_ANNOUNCER_CHUNK = (
+    'const announcer=`<div id="svelte-announcer" aria-live="assertive" style="position: absolute; width: 1px">`;'
+)
+
+
 @pytest.fixture
 def build_directory(tmp_path: Path) -> Path:
-    """A page build as `make frontend` writes it: one shell carrying the built `lang`, and one asset."""
+    """A page build as `make frontend` writes it: the shell, an asset, the chunk that writes the route announcer,
+    and the three sign-in pages for each language."""
     directory = tmp_path / "build"
-    (directory / APP_DIRECTORY).mkdir(parents=True)
-    (directory / SHELL_FILE).write_bytes(b"<!doctype html>" + BUILT_LANG + b"<body>shell</body></html>")
-    (directory / APP_DIRECTORY / "entry.js").write_text("console.log('board');")
+    immutable = directory / "_app" / "immutable"
+    immutable.mkdir(parents=True)
+    (directory / "index.html").write_text(page_of("shell"))
+    (directory / "_app" / "entry.js").write_text("console.log('board');")
+    (immutable / "announcer.js").write_text(ROUTE_ANNOUNCER_CHUNK)
+    for language in LANGUAGES:
+        (directory / language).mkdir()
+        for name in SIGN_IN_PAGE_NAMES:
+            (directory / language / f"{name}.html").write_text(page_of(name, language))
     return directory
 
 
