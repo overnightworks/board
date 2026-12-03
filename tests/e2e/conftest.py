@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+import logline.testing
 import pytest
 import uvicorn
 from webauth.config import installed_web_auth_config
@@ -17,7 +18,7 @@ from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
     from fastapi import FastAPI
     from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
@@ -65,6 +66,11 @@ class ServerThread(threading.Thread):
         self.server = uvicorn.Server(server_config(app, host=host, port=port))
         self.server.run(sockets=[self._listener])
 
+    def stop(self) -> None:
+        if self.server is not None:
+            self.server.should_exit = True
+        self.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
+
 
 def wait_until_served(thread: ServerThread, origin_address: str) -> None:
     deadline = time.monotonic() + READINESS_DEADLINE_SECONDS
@@ -80,6 +86,25 @@ def wait_until_served(thread: ServerThread, origin_address: str) -> None:
             time.sleep(READINESS_POLL_INTERVAL_SECONDS)
 
 
+def started_board(
+    environment: Mapping[str, str], listener: socket.socket, issuer: FakeIssuer, address: str
+) -> ServerThread:
+    """`board migrate` and `board serve` over `environment`, which they read only while they compose the app: it stays
+    set for no longer."""
+    with pytest.MonkeyPatch.context() as patched:
+        for name, value in environment.items():
+            patched.setenv(name, value)
+        main(["migrate"])
+        thread = ServerThread(listener, issuer)
+        thread.start()
+        try:
+            wait_until_served(thread, address)
+        except BaseException:
+            thread.stop()
+            raise
+    return thread
+
+
 @pytest.fixture(scope="session")
 def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
     """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
@@ -89,34 +114,29 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
     The origin is `http://localhost:<port>`: Chromium treats it as secure, so the session cookie keeps its `Secure`
     attribute without a certificate.
     """
-    listener, issuer_listener = bound_loopback_socket(), bound_loopback_socket()
-    port, issuer_port = listener.getsockname()[1], issuer_listener.getsockname()[1]
-    origin = f"http://localhost:{port}"
-    issuer_url = f"https://localhost:{issuer_port}{REALM_PATH}"
-    client_secret = new_secret()
-    issuer = fake_issuer(client_secret, issuer_url)
-    person = PersonAtTheIssuer(subject="no-one-yet")
     directory = tmp_path_factory.mktemp("board")
     with (
-        scratch_database(worker_id, directory) as database,
-        pytest.MonkeyPatch.context() as environment,
-        serving_over_https(issuer_pages(issuer, origin, person), issuer_listener, directory),
+        bound_loopback_socket() as listener,
+        bound_loopback_socket() as issuer_listener,
+        logline.testing.configured("board"),
     ):
-        sign_in = sign_in_environment(directory, client_secret, origin, issuer_url)
-        for name, value in {**database.environment, **sign_in}.items():
-            environment.setenv(name, value)
-        main(["migrate"])
-        thread = ServerThread(listener, issuer)
-        thread.start()
-        try:
-            wait_until_served(thread, f"http://{LOOPBACK_HOST}:{port}")
-            assert thread.app is not None
-            yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
-        finally:
-            if thread.server is not None:
-                thread.server.should_exit = True
-            thread.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
-            listener.close()
+        port, issuer_port = listener.getsockname()[1], issuer_listener.getsockname()[1]
+        origin = f"http://localhost:{port}"
+        issuer_url = f"https://localhost:{issuer_port}{REALM_PATH}"
+        client_secret = new_secret()
+        issuer = fake_issuer(client_secret, issuer_url)
+        person = PersonAtTheIssuer(subject="no-one-yet")
+        with (
+            scratch_database(worker_id, directory) as database,
+            serving_over_https(issuer_pages(issuer, origin, person), issuer_listener, directory),
+        ):
+            environment = {**database.environment, **sign_in_environment(directory, client_secret, origin, issuer_url)}
+            thread = started_board(environment, listener, issuer, f"http://{LOOPBACK_HOST}:{port}")
+            try:
+                assert thread.app is not None
+                yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
+            finally:
+                thread.stop()
     assert thread.failure is None or isinstance(thread.failure, SystemExit)
 
 

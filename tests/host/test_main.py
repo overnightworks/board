@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import pytest
@@ -100,7 +101,11 @@ def test_the_server_leaves_the_client_address_to_webauths_trusted_proxies() -> N
 
 
 def test_serve_ends_with_a_failure_when_its_port_is_taken() -> None:
-    with bound_loopback_socket() as taken, pytest.raises(SystemExit) as ended:
-        serve(FastAPI(), host=LOOPBACK_HOST, port=taken.getsockname()[1])
+    # A thread of its own, because a sync Playwright run on this worker leaves an event loop running on the main one.
+    with bound_loopback_socket() as taken, ThreadPoolExecutor(max_workers=1) as thread:
+        serving = thread.submit(serve, FastAPI(), host=LOOPBACK_HOST, port=taken.getsockname()[1])
+
+        with pytest.raises(SystemExit) as ended:
+            serving.result()
 
     assert ended.value.code != 0
