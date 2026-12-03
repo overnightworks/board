@@ -1,8 +1,0 @@
-claim_id = "e36962ff6f084984b4ea522148953c91"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "b81c2ec35144c1c8b5ed05447832514300e178f1"
-branch = "claude/issue-38-sign-in-pages-from-the-page-shell"
-scope = ["README.md", "docs/ARCHITECTURE.md", "frontend/src", "frontend/vite.config.ts", "src/board/host", "src/board/web", "tests"]
-opened_commit = "5366531cdb609b664d80dbbfe669adaa811f2910"
-whole_reason = "Deleting page_build.py and serving the three pages from webauth's shell prove each other only together, end to end."
