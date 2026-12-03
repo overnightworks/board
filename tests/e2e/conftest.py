@@ -1,49 +1,158 @@
-import os
-import subprocess
-import sys
 import threading
-from pathlib import Path
+import time
+import urllib.request
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import pytest
+import uvicorn
+from webauth.config import installed_web_auth_config
 
-from tests.support.loopback import LOOPBACK_HOST, free_port
+from board.host.main import main
+from tests.support.issuer_in_browser import (
+    PersonAtTheIssuer,
+    bound_loopback_socket,
+    issuer_pages,
+    serving_over_https,
+)
+from tests.support.loopback import LOOPBACK_HOST
 from tests.support.scratch_database import scratch_database
+from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
 
 if TYPE_CHECKING:
+    import socket
     from collections.abc import Iterator
 
-SOURCE_DIRECTORY = Path(__file__).parents[2] / "src"
-# The line the server writes once it accepts connections.
-LISTENING_EVENT = "server_listen.started"
+    from fastapi import FastAPI
+    from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
+    from webauth_testing import FakeIssuer
+
+READINESS_POLL_INTERVAL_SECONDS = 0.1
+READINESS_DEADLINE_SECONDS = 20
 SERVER_STOP_TIMEOUT_SECONDS = 10
 
 
+@dataclass(frozen=True)
+class RunningBoard:
+    """A Board that `board serve` composed over a migrated database, reached at `origin`."""
+
+    origin: str
+    issuer: FakeIssuer
+    person: PersonAtTheIssuer
+    session_cookie_name: str
+
+
+class ServerThread(threading.Thread):
+    """`main(["serve"])` on a thread of its own, with a server that records the app and stops when asked."""
+
+    def __init__(self, listener: socket.socket, issuer: FakeIssuer) -> None:
+        super().__init__(daemon=True)
+        self._listener = listener
+        self._issuer = issuer
+        self.app: FastAPI | None = None
+        self.server: uvicorn.Server | None = None
+        self.failure: BaseException | None = None
+
+    def run(self) -> None:
+        port = self._listener.getsockname()[1]
+        try:
+            main(
+                ["serve", "--host", LOOPBACK_HOST, "--port", str(port)],
+                run_server=self._run_server,
+                **issuer_arguments(self._issuer),
+            )
+        except BaseException as failure:
+            self.failure = failure
+
+    def _run_server(self, app: FastAPI, *, host: str, port: int) -> None:
+        self.app = app
+        self.server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_config=None, proxy_headers=False))
+        self.server.run(sockets=[self._listener])
+
+
+def wait_until_served(thread: ServerThread, origin_address: str) -> None:
+    deadline = time.monotonic() + READINESS_DEADLINE_SECONDS
+    while True:
+        if not thread.is_alive():
+            pytest.fail(f"board serve ended before it served: {thread.failure!r}")
+        try:
+            with urllib.request.urlopen(f"{origin_address}/health/live", timeout=1):  # noqa: S310 - a loopback http address
+                return
+        except OSError:
+            if time.monotonic() > deadline:
+                pytest.fail(f"board serve did not serve within {READINESS_DEADLINE_SECONDS} seconds")
+            time.sleep(READINESS_POLL_INTERVAL_SECONDS)
+
+
 @pytest.fixture(scope="session")
-def board_address(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    """The address of `board serve` on a free port over a database that `board migrate` brought to head, its page
-    built by `make frontend`."""
-    port = free_port()
-    with scratch_database(worker_id, tmp_path_factory.mktemp("database")) as database:
-        environment = {**os.environ, "PYTHONPATH": str(SOURCE_DIRECTORY), **database.environment}
-        board = [sys.executable, "-m", "board.host.main"]
-        subprocess.run([*board, "migrate"], env=environment, check=True, stdout=subprocess.DEVNULL)
-        with subprocess.Popen(
-            [*board, "serve", "--host", LOOPBACK_HOST, "--port", str(port)],
-            stdout=subprocess.PIPE,
-            text=True,
-            env=environment,
-        ) as server:
-            try:
-                assert server.stdout is not None
-                for line in server.stdout:
-                    if LISTENING_EVENT in line:
-                        break
-                else:
-                    pytest.fail("the board command ended before it listened")
-                # Reading on keeps the pipe from filling, which would block the server on its next log line.
-                threading.Thread(target=server.stdout.read, daemon=True).start()
-                yield f"http://{LOOPBACK_HOST}:{port}"
-            finally:
-                server.terminate()
-                server.wait(timeout=SERVER_STOP_TIMEOUT_SECONDS)
+def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
+    """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
+    `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place of the realm whose
+    browser-facing pages run over https on a port of their own.
+
+    The origin is `http://localhost:<port>`: Chromium treats it as secure, so the session cookie keeps its `Secure`
+    attribute without a certificate.
+    """
+    listener, issuer_listener = bound_loopback_socket(), bound_loopback_socket()
+    port, issuer_port = listener.getsockname()[1], issuer_listener.getsockname()[1]
+    origin = f"http://localhost:{port}"
+    issuer_url = f"https://localhost:{issuer_port}{REALM_PATH}"
+    client_secret = new_secret()
+    issuer = fake_issuer(client_secret, issuer_url)
+    person = PersonAtTheIssuer(subject="no-one-yet")
+    directory = tmp_path_factory.mktemp("board")
+    with (
+        scratch_database(worker_id, directory) as database,
+        pytest.MonkeyPatch.context() as environment,
+        serving_over_https(issuer_pages(issuer, origin, person), issuer_listener, directory),
+    ):
+        sign_in = sign_in_environment(directory, client_secret, origin, issuer_url)
+        for name, value in {**database.environment, **sign_in}.items():
+            environment.setenv(name, value)
+        main(["migrate"])
+        thread = ServerThread(listener, issuer)
+        thread.start()
+        try:
+            wait_until_served(thread, f"http://{LOOPBACK_HOST}:{port}")
+            assert thread.app is not None
+            yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
+        finally:
+            if thread.server is not None:
+                thread.server.should_exit = True
+            thread.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
+            listener.close()
+    assert thread.failure is None or isinstance(thread.failure, SystemExit)
+
+
+@pytest.fixture
+def board_address(board: RunningBoard) -> str:
+    return board.origin
+
+
+@pytest.fixture
+def person(board: RunningBoard) -> PersonAtTheIssuer:
+    """The person who signs in in this test's browser: a member of the login group, until the test says otherwise."""
+    board.person.start_over(f"subject-{uuid4().hex}")
+    return board.person
+
+
+@pytest.fixture
+def browser_language() -> str:
+    """The language of the browser; a test that depends on it parametrizes this name."""
+    return "en"
+
+
+@pytest.fixture
+def context(browser: Browser, browser_language: str, person: PersonAtTheIssuer) -> Iterator[BrowserContext]:
+    # The issuer's pages answer over a certificate the test made.
+    with browser.new_context(locale=browser_language, ignore_https_errors=True) as context:
+        yield context
+
+
+@pytest.fixture
+def issuer_call(playwright: Playwright) -> Iterator[APIRequestContext]:
+    """The issuer's own calls to Board, which carry none of a browser's cookies."""
+    call = playwright.request.new_context()
+    yield call
+    call.dispose()

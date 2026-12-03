@@ -25,7 +25,8 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
 
-ISSUER_URL = "https://issuer.example/realms/board"
+REALM_PATH = "/realms/board"
+ISSUER_URL = f"https://issuer.example{REALM_PATH}"
 CLIENT_ID = "board"
 LOGIN_GROUP = "/apps/board"
 ADMIN_GROUP = "/apps/board/admin"
@@ -34,22 +35,24 @@ PUBLIC_ORIGIN = "https://board.test"
 TRUSTED_PROXIES = "10.42.0.0/16"
 
 
-def fake_issuer(client_secret: str) -> FakeIssuer:
-    return FakeIssuer(issuer=ISSUER_URL, client_id=CLIENT_ID, client_secret=client_secret)
+def fake_issuer(client_secret: str, issuer_url: str = ISSUER_URL) -> FakeIssuer:
+    return FakeIssuer(issuer=issuer_url, client_id=CLIENT_ID, client_secret=client_secret)
 
 
 def new_secret() -> str:
     return secrets.token_urlsafe(32)
 
 
-def sign_in_environment(directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN) -> dict[str, str]:
+def sign_in_environment(
+    directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
+) -> dict[str, str]:
     """The environment `board serve` reads for its sign-in, with the two secrets in files of `directory`."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
     client_secret_file.write_text(client_secret + "\n")
     return {
-        "BOARD_OIDC_ISSUER": ISSUER_URL,
+        "BOARD_OIDC_ISSUER": issuer_url,
         "BOARD_PUBLIC_ORIGIN": public_origin,
         "BOARD_TRUSTED_PROXIES": TRUSTED_PROXIES,
         "BOARD_SESSION_SECRET_FILE": str(session_secret_file),

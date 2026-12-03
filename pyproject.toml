@@ -132,12 +132,9 @@ markers = [
 source = ["src"]
 branch = true
 # The unit and end-to-end runs happen on different runners; relative paths
-# let their data combine. The end-to-end run starts the `board` command as a
-# process of its own, whose data its own file holds.
+# let their data combine.
 relative_files = true
 parallel = true
-patch = ["subprocess"]
-sigterm = true
 # The generated words module is written by design-catalogs, whose `--check`
 # runs in `make lint` and in CI and fails on a stale module. Its sentence and
 # plural paths are proven by design-catalogs' own tests.
