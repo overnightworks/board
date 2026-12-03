@@ -1,6 +1,12 @@
-"""The loopback address tests listen on or point at."""
+"""The loopback address tests listen on or point at, and a server that says when it listens."""
 
 import socket
+from typing import TYPE_CHECKING
+
+import uvicorn
+
+if TYPE_CHECKING:
+    import threading
 
 LOOPBACK_HOST = "127.0.0.1"
 
@@ -17,3 +23,18 @@ def bound_loopback_socket() -> socket.socket:
     listener = socket.socket()
     listener.bind((LOOPBACK_HOST, 0))
     return listener
+
+
+class SignalingServer(uvicorn.Server):
+    """A uvicorn server that sets `settled` when its startup ends, whether it listens or not: a waiter wakes without
+    polling and reads `started` to tell the two apart."""
+
+    def __init__(self, config: uvicorn.Config, settled: threading.Event) -> None:
+        super().__init__(config)
+        self.settled = settled
+
+    async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+        try:
+            await super().startup(sockets=sockets)
+        finally:
+            self.settled.set()

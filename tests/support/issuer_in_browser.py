@@ -4,7 +4,6 @@ server on loopback that answers the redirects the real issuer would send."""
 
 import datetime
 import threading
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -20,6 +19,7 @@ from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
+from tests.support.loopback import SignalingServer
 from tests.support.sign_in import LOGIN_GROUP, REALM_PATH, member_claims
 
 if TYPE_CHECKING:
@@ -122,16 +122,15 @@ def write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
 def serving_over_https(app: Starlette, listener: socket.socket, directory: Path) -> Generator[None]:
     """Serves `app` on `listener` over https until the block ends."""
     key_file, certificate_file = write_self_signed_certificate(directory)
-    server = uvicorn.Server(
-        uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
+    settled = threading.Event()
+    server = SignalingServer(
+        uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file)), settled
     )
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
-    deadline = time.monotonic() + SERVER_START_DEADLINE_SECONDS
-    while not server.started:
-        if not thread.is_alive() or time.monotonic() > deadline:
-            raise RuntimeError("the issuer's pages did not start")
-        time.sleep(0.05)
+    settled.wait(SERVER_START_DEADLINE_SECONDS)
+    if not server.started:
+        raise RuntimeError("the issuer's pages did not start")
     try:
         yield
     finally:

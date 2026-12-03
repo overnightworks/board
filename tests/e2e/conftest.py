@@ -1,17 +1,14 @@
 import threading
-import time
-import urllib.request
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import logline.testing
 import pytest
-import uvicorn
 from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
-from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
+from tests.support.loopback import LOOPBACK_HOST, SignalingServer, bound_loopback_socket
 from tests.support.scratch_database import scratch_database
 from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
 
@@ -23,8 +20,7 @@ if TYPE_CHECKING:
     from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
     from webauth_testing import FakeIssuer
 
-READINESS_POLL_INTERVAL_SECONDS = 0.1
-READINESS_DEADLINE_SECONDS = 20
+SERVER_START_DEADLINE_SECONDS = 20
 SERVER_STOP_TIMEOUT_SECONDS = 10
 
 
@@ -36,7 +32,8 @@ class ServerThread(threading.Thread):
         self._listener = listener
         self._issuer = issuer
         self.app: FastAPI | None = None
-        self.server: uvicorn.Server | None = None
+        self.server: SignalingServer | None = None
+        self.settled = threading.Event()
         self.failure: BaseException | None = None
 
     def run(self) -> None:
@@ -49,10 +46,12 @@ class ServerThread(threading.Thread):
             )
         except BaseException as failure:
             self.failure = failure
+        finally:
+            self.settled.set()
 
     def _run_server(self, app: FastAPI, *, host: str, port: int) -> None:
         self.app = app
-        self.server = uvicorn.Server(server_config(app, host=host, port=port))
+        self.server = SignalingServer(server_config(app, host=host, port=port), self.settled)
         self.server.run(sockets=[self._listener])
 
     def stop(self) -> None:
@@ -61,23 +60,13 @@ class ServerThread(threading.Thread):
         self.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
 
 
-def wait_until_served(thread: ServerThread, origin_address: str) -> None:
-    deadline = time.monotonic() + READINESS_DEADLINE_SECONDS
-    while True:
-        if not thread.is_alive():
-            pytest.fail(f"board serve ended before it served: {thread.failure!r}")
-        try:
-            with urllib.request.urlopen(f"{origin_address}/health/live", timeout=1):  # noqa: S310 - a loopback http address
-                return
-        except OSError:
-            if time.monotonic() > deadline:
-                pytest.fail(f"board serve did not serve within {READINESS_DEADLINE_SECONDS} seconds")
-            time.sleep(READINESS_POLL_INTERVAL_SECONDS)
+def wait_until_served(thread: ServerThread) -> None:
+    thread.settled.wait(SERVER_START_DEADLINE_SECONDS)
+    if thread.server is None or not thread.server.started:
+        pytest.fail(f"board serve did not serve within {SERVER_START_DEADLINE_SECONDS} seconds: {thread.failure!r}")
 
 
-def started_board(
-    environment: Mapping[str, str], listener: socket.socket, issuer: FakeIssuer, address: str
-) -> ServerThread:
+def started_board(environment: Mapping[str, str], listener: socket.socket, issuer: FakeIssuer) -> ServerThread:
     """`board migrate` and `board serve` over `environment`, which they read only while they compose the app: it stays
     set for no longer."""
     with pytest.MonkeyPatch.context() as patched:
@@ -87,7 +76,7 @@ def started_board(
         thread = ServerThread(listener, issuer)
         thread.start()
         try:
-            wait_until_served(thread, address)
+            wait_until_served(thread)
         except BaseException:
             thread.stop()
             raise
@@ -120,7 +109,7 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             serving_over_https(issuer_pages(issuer, origin, person), issuer_listener, directory),
         ):
             environment = {**database.environment, **sign_in_environment(directory, client_secret, origin, issuer_url)}
-            thread = started_board(environment, listener, issuer, f"http://{LOOPBACK_HOST}:{port}")
+            thread = started_board(environment, listener, issuer)
             try:
                 assert thread.app is not None
                 yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
