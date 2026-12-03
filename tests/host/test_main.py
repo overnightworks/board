@@ -4,7 +4,8 @@ import pytest
 from fastapi import FastAPI
 from webauth.page_shell import PageBuildError
 
-from board.host.main import main, serve
+from board.host.main import main, serve, server_config
+from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,14 +95,12 @@ def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: s
         main(["serve"], build_directory=tmp_path)
 
 
-def test_serve_leaves_the_client_address_to_webauths_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
-    options: dict[str, object] = {}
+def test_the_server_leaves_the_client_address_to_webauths_trusted_proxies() -> None:
+    assert server_config(FastAPI(), host=LOOPBACK_HOST, port=free_port()).proxy_headers is False
 
-    def record_run(_app: FastAPI, **given: object) -> None:
-        options.update(given)
 
-    monkeypatch.setattr("uvicorn.run", record_run)
+def test_serve_ends_with_a_failure_when_its_port_is_taken() -> None:
+    with bound_loopback_socket() as taken, pytest.raises(SystemExit) as ended:
+        serve(FastAPI(), host=LOOPBACK_HOST, port=taken.getsockname()[1])
 
-    serve(FastAPI(), host="127.0.0.1", port=8000)
-
-    assert options["proxy_headers"] is False
+    assert ended.value.code != 0

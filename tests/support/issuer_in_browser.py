@@ -3,7 +3,6 @@ a server's redirect chain, so the two endpoints a browser visits (authorization 
 server on loopback that answers the redirects the real issuer would send."""
 
 import datetime
-import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -21,10 +20,10 @@ from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
-from tests.support.loopback import LOOPBACK_HOST
 from tests.support.sign_in import LOGIN_GROUP, REALM_PATH, member_claims
 
 if TYPE_CHECKING:
+    import socket
     from collections.abc import Generator, Mapping
     from pathlib import Path
 
@@ -128,10 +127,3 @@ def serving_over_https(app: Starlette, listener: socket.socket, directory: Path)
     finally:
         server.should_exit = True
         thread.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
-
-
-def bound_loopback_socket() -> socket.socket:
-    """A socket bound to a free loopback port, whose port stays taken until the server that gets it stops."""
-    listener = socket.socket()
-    listener.bind((LOOPBACK_HOST, 0))
-    return listener

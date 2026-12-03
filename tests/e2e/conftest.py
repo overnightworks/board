@@ -9,14 +9,9 @@ import pytest
 import uvicorn
 from webauth.config import installed_web_auth_config
 
-from board.host.main import main
-from tests.support.issuer_in_browser import (
-    PersonAtTheIssuer,
-    bound_loopback_socket,
-    issuer_pages,
-    serving_over_https,
-)
-from tests.support.loopback import LOOPBACK_HOST
+from board.host.main import main, server_config
+from tests.support.issuer_in_browser import PersonAtTheIssuer, issuer_pages, serving_over_https
+from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
 from tests.support.scratch_database import scratch_database
 from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
 
@@ -67,7 +62,7 @@ class ServerThread(threading.Thread):
 
     def _run_server(self, app: FastAPI, *, host: str, port: int) -> None:
         self.app = app
-        self.server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_config=None, proxy_headers=False))
+        self.server = uvicorn.Server(server_config(app, host=host, port=port))
         self.server.run(sockets=[self._listener])
 
 

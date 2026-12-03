@@ -37,9 +37,13 @@ DEFAULT_PORT = 8080
 ISSUER_OVER_HTTPS = IssuerCalls()
 
 
-def serve(app: FastAPI, *, host: str, port: int) -> None:
+def server_config(app: FastAPI, *, host: str, port: int) -> uvicorn.Config:
     # The client address comes from the trusted proxies webauth's front is given, never from uvicorn's own reading.
-    uvicorn.run(app, host=host, port=port, log_config=None, proxy_headers=False)
+    return uvicorn.Config(app, host=host, port=port, log_config=None, proxy_headers=False)
+
+
+def serve(app: FastAPI, *, host: str, port: int) -> None:
+    uvicorn.Server(server_config(app, host=host, port=port)).run()
 
 
 def command_line_parser() -> argparse.ArgumentParser:

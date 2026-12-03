@@ -10,3 +10,10 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind((LOOPBACK_HOST, 0))
         return int(probe.getsockname()[1])
+
+
+def bound_loopback_socket() -> socket.socket:
+    """A socket bound to a free loopback port, whose port stays taken until it is closed."""
+    listener = socket.socket()
+    listener.bind((LOOPBACK_HOST, 0))
+    return listener
