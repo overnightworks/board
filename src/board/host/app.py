@@ -1,22 +1,26 @@
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
-from logline import RequestLineMiddleware
 
+from board.web.account import serve_account
 from board.web.health import serve_health
 from board.web.pages import serve_pages
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from webauth.web_auth import WebAuth
+
     from board.web.pages import Pages
 
 
-def create_app(pages: Pages, database_answers: Callable[[], Awaitable[bool]]) -> FastAPI:
-    """The composition root: the app with its pages and its readiness path."""
+def create_app(pages: Pages, database_answers: Callable[[], Awaitable[bool]], auth: WebAuth) -> FastAPI:
+    """The composition root: the app with its pages, its account and readiness paths, and webauth's sign-in routes and
+    gate, installed after the last route."""
     # The pages are the whole surface; no schema or documentation routes.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     serve_pages(app, pages)
     serve_health(app, database_answers)
-    app.add_middleware(RequestLineMiddleware)
+    serve_account(app)
+    auth.install(app, bearer=None)
     return app

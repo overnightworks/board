@@ -1,17 +1,23 @@
-"""The command line: `board serve` serves the pages, `/health` and `/health/live` once the database is at this image's
-schema, and `board migrate` brings the database to that schema and reads only the database settings. A start refused
-for a known reason ends in one stderr line per refused setting or cause and a nonzero exit."""
+"""The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
+`/health` and `/health/live` once the database is at this image's schema; webauth serves `/auth/start`,
+`/auth/callback`, `/logout` and `/auth/backchannel-logout`. `board migrate` brings the database to that schema and
+reads only the database settings. A start refused for a known reason ends in one stderr line per refused setting or
+cause and a nonzero exit."""
 
 import argparse
 from typing import TYPE_CHECKING
 
 import logline
 import uvicorn
+from webauth.https_client import fetch_provider_metadata_over_https
+from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.secret_files import StartRefusedError
-from board.config.settings import read_database_settings
+from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
 from board.host.app import create_app
-from board.store.postgres import DatabaseReadiness, database_engine, migrate, require_head
+from board.host.sign_in import SignInConfiguration, build_sign_in
+from board.store.accounts import LoggingAuditSink
+from board.store.postgres import DatabaseReadiness, PostgresSignIn, database_engine, migrate, require_head
 from board.web.pages import BUILD_DIRECTORY, load_pages
 
 if TYPE_CHECKING:
@@ -19,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastapi import FastAPI
+    from webauth.oidc import ProviderMetadataFetch
 
     from board.config.settings import DatabaseSettings
     from board.web.pages import Pages
@@ -27,10 +34,16 @@ SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
 DEFAULT_HOST = "0.0.0.0"  # noqa: S104 - the pod listens on every interface so the platform's probes reach it
 DEFAULT_PORT = 8080
+ISSUER_OVER_HTTPS = IssuerCalls()
+
+
+def server_config(app: FastAPI, *, host: str, port: int) -> uvicorn.Config:
+    # The client address comes from the trusted proxies webauth's front is given, never from uvicorn's own reading.
+    return uvicorn.Config(app, host=host, port=port, log_config=None, proxy_headers=False)
 
 
 def serve(app: FastAPI, *, host: str, port: int) -> None:
-    uvicorn.run(app, host=host, port=port, log_config=None)
+    uvicorn.Server(server_config(app, host=host, port=port)).run()
 
 
 def command_line_parser() -> argparse.ArgumentParser:
@@ -47,16 +60,24 @@ def command_line_parser() -> argparse.ArgumentParser:
 
 def serve_on_migrated_database(
     settings: DatabaseSettings,
+    sign_in: SignInConfiguration,
     pages: Pages,
     *,
     host: str,
     port: int,
     run_server: Callable[..., None],
 ) -> None:
-    """Refuses a database that is not at this image's head or does not answer; the engine ends with the server."""
+    """Refuses a database that is not at this image's head or does not answer, and a sign-in that cannot be built; the
+    engine ends with the server."""
     with database_engine(settings) as engine:
         require_head(engine)
-        run_server(create_app(pages, DatabaseReadiness(engine)), host=host, port=port)
+        transactions = PostgresSignIn(engine, LoggingAuditSink())
+        auth = build_sign_in(
+            sign_in,
+            pages=pages,
+            stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
+        )
+        run_server(create_app(pages, DatabaseReadiness(engine), auth), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:
@@ -69,6 +90,8 @@ def main(
     *,
     run_server: Callable[..., None] = serve,
     build_directory: Path = BUILD_DIRECTORY,
+    issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
+    fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https,
 ) -> None:
     parser = command_line_parser()
     options = parser.parse_args(arguments)
@@ -78,8 +101,10 @@ def main(
         if options.command == MIGRATE_COMMAND:
             migrate_database(settings)
         else:
+            sign_in_settings, realm_settings = read_sign_in_and_realm_settings()
             serve_on_migrated_database(
                 settings,
+                SignInConfiguration(sign_in_settings, realm_settings, issuer_calls, fetch_provider_metadata),
                 load_pages(build_directory),
                 host=options.host,
                 port=options.port,

@@ -1,9 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from webauth.page_shell import PageBuildError
 
-from board.host.main import main
+from board.host.main import main, serve, server_config
+from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,6 +34,39 @@ def test_unset_database_settings_end_the_start_with_a_line_for_each(
     assert lines == ["BOARD_DATABASE_URL is missing", "BOARD_DATABASE_PASSWORD_FILE is missing"]
 
 
+def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
+    unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == [
+        "BOARD_OIDC_ISSUER is missing",
+        "BOARD_PUBLIC_ORIGIN is missing",
+        "BOARD_TRUSTED_PROXIES is missing",
+        "BOARD_SESSION_SECRET_FILE is missing",
+        "BOARD_OIDC_CLIENT_SECRET_FILE is missing",
+        "REALM_CLIENT_ID is missing",
+        "REALM_LOGIN_GROUP is missing",
+        "REALM_ADMIN_GROUP is missing",
+    ]
+
+
+@pytest.mark.usefixtures("sign_in_settings")
+def test_unset_realm_names_end_the_start_with_a_line_for_each(
+    unreachable_database_url: str,
+    build_directory: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("REALM_CLIENT_ID", "REALM_LOGIN_GROUP", "REALM_ADMIN_GROUP"):
+        monkeypatch.delenv(name)
+
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == ["REALM_CLIENT_ID is missing", "REALM_LOGIN_GROUP is missing", "REALM_ADMIN_GROUP is missing"]
+
+
+@pytest.mark.usefixtures("sign_in_settings")
 def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
     unreachable_database_url: str,
     build_directory: Path,
@@ -45,6 +81,7 @@ def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
     assert lines == ["BOARD_DATABASE_PASSWORD_FILE names a file that cannot be read"]
 
 
+@pytest.mark.usefixtures("sign_in_settings")
 @pytest.mark.parametrize("command", COMMANDS)
 def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_never_the_address(
     command: str, unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
@@ -56,6 +93,22 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
     ]
 
 
+@pytest.mark.usefixtures("sign_in_settings")
 def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:
     with pytest.raises(PageBuildError):
         main(["serve"], build_directory=tmp_path)
+
+
+def test_the_server_leaves_the_client_address_to_webauths_trusted_proxies() -> None:
+    assert server_config(FastAPI(), host=LOOPBACK_HOST, port=free_port()).proxy_headers is False
+
+
+def test_serve_ends_with_a_failure_when_its_port_is_taken() -> None:
+    # A thread of its own, because a sync Playwright run on this worker leaves an event loop running on the main one.
+    with bound_loopback_socket() as taken, ThreadPoolExecutor(max_workers=1) as thread:
+        serving = thread.submit(serve, FastAPI(), host=LOOPBACK_HOST, port=taken.getsockname()[1])
+
+        with pytest.raises(SystemExit) as ended:
+            serving.result()
+
+    assert ended.value.code != 0

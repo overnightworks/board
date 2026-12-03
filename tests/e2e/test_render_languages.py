@@ -10,10 +10,8 @@ from playwright.sync_api import expect
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from design.words import Key  # pyright: ignore[reportMissingTypeStubs]
-    from playwright.sync_api import Browser, BrowserContext
+    from playwright.sync_api import BrowserContext
 
     from board.web.words import Language
 
@@ -21,12 +19,6 @@ pytestmark = pytest.mark.e2e
 
 # A browser's language the app does not offer is answered in the source language.
 NOT_OFFERED = "fr"
-
-
-@pytest.fixture
-def context(browser: Browser, browser_language: str) -> Iterator[BrowserContext]:
-    with browser.new_context(locale=browser_language) as context:
-        yield context
 
 
 @pytest.mark.parametrize(
