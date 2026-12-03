@@ -107,7 +107,7 @@ def test_a_document_of_another_issuer_ends_the_start_without_repeating_the_addre
         pytest.param("BOARD_PUBLIC_ORIGIN", "http://board.example", "board.example", id="origin-over-http"),
     ],
 )
-def test_an_address_webauth_refuses_ends_the_start_naming_the_settings_without_the_value(
+def test_an_address_webauth_refuses_ends_the_start_naming_the_setting_at_fault_without_the_value(
     build_directory: Path,
     issuer: FakeIssuer,
     monkeypatch: pytest.MonkeyPatch,

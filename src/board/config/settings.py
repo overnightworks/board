@@ -132,10 +132,10 @@ def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
     try:
         return settings_class()
     except ValidationError as invalid:
-        prefix = settings_class.model_config.get("env_prefix", "")
         problems = invalid.errors(include_url=False, include_context=False, include_input=False)
         lines = [
-            f"{setting_name(str(problem['loc'][0]), prefix)} is {_cause_of(problem['type'])}" for problem in problems
+            f"{_setting_of(settings_class, str(problem['loc'][0]))} is {_cause_of(problem['type'])}"
+            for problem in problems
         ]
         raise StartRefusedError("\n".join(lines)) from None
 

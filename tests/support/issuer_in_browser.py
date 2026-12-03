@@ -130,7 +130,14 @@ def serving_over_https(app: Starlette, listener: socket.socket, directory: Path)
     server = SignalingServer(
         uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file)), settled
     )
-    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+
+    def run_server() -> None:
+        try:
+            server.run(sockets=[listener])
+        finally:
+            settled.set()
+
+    thread = threading.Thread(target=run_server, daemon=True)
     thread.start()
     settled.wait(SERVER_START_DEADLINE_SECONDS)
     if not server.started:
