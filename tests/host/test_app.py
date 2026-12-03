@@ -51,6 +51,12 @@ def test_a_page_speaks_the_browsers_language(
     assert response.headers["content-type"].startswith("text/html")
 
 
+def test_the_home_page_takes_no_query_parameters(client: TestClient) -> None:
+    response = client.get("/?status_code=404")
+
+    assert response.status_code == 200
+
+
 @pytest.mark.parametrize(("address", "page"), PAGE_ADDRESSES)
 def test_a_page_answer_names_what_it_depends_on_and_is_revalidated(client: TestClient, address: str, page: str) -> None:
     response = client.get(address)

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fastapi import Request, Response  # noqa: TC002  FastAPI reads the handler annotations at runtime
 from webauth.page_shell import BuiltSignInPages, PageShell, SignInPageAddresses
 
 from board.web.languages import APP_LANGUAGES, language_of_request
@@ -30,7 +31,11 @@ def load_pages(build: Path) -> Pages:
 
 def serve_pages(app: FastAPI, pages: Pages) -> None:
     """Adds the home page and the two sign-in pages, in the browser's language, and the assets they load."""
-    app.add_api_route(HOME_PATH, pages.shell.page, methods=["GET"], include_in_schema=False)
+
+    def home(request: Request) -> Response:
+        return pages.shell.page(request)
+
+    app.add_api_route(HOME_PATH, home, methods=["GET"], include_in_schema=False)
     app.add_api_route(
         SIGN_IN_ADDRESSES.signed_out, pages.sign_in_pages.signed_out, methods=["GET"], include_in_schema=False
     )
