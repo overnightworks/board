@@ -170,16 +170,16 @@ def test_no_log_line_of_a_sign_in_and_a_log_out_carries_a_token_a_cookie_a_usern
     person.claims = {**member_claims(username="anna-the-secret-name"), "email": "anna.secret@example.org"}
     caplog.set_level(logging.DEBUG)
     sign_in_as_a_member(context, board)
+    logout_token = board.issuer.logout_token(person.subject)
     secrets = [
+        logout_token,
         "anna-the-secret-name",
         "anna.secret@example.org",
         *(cookie.get("value", "") for cookie in context.cookies()),
         *board.issuer.issued_id_tokens,
         *board.issuer.refresh_tokens,
     ]
-    issuer_call.post(
-        f"{board.origin}/auth/backchannel-logout", form={"logout_token": board.issuer.logout_token(person.subject)}
-    )
+    issuer_call.post(f"{board.origin}/auth/backchannel-logout", form={"logout_token": logout_token})
 
     lines = "\n".join(str(record.__dict__) for record in caplog.records)
 

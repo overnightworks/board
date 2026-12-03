@@ -307,7 +307,7 @@ jobs:
           status=$?
           set -e
           test "${status}" -ne 0
-          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE; do
+          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE REALM_CLIENT_ID REALM_LOGIN_GROUP REALM_ADMIN_GROUP; do
             grep --fixed-strings --line-regexp "${setting} is missing" "${RUNNER_TEMP}/refusal"
           done
 

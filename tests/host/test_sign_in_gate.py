@@ -1,5 +1,6 @@
 """Who Board lets through without a session, and where the others are sent."""
 
+import json
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
@@ -46,11 +47,15 @@ def test_the_sign_in_pages_and_the_health_paths_are_answered_without_a_session(
     assert signed_out.get(address, headers=NAVIGATION).status_code == 200
 
 
-def test_the_start_route_sends_the_browser_to_the_issuers_authorization_endpoint(signed_out: TestClient) -> None:
+def test_the_start_route_sends_the_browser_to_the_issuers_authorization_endpoint(
+    signed_out: TestClient, issuer: FakeIssuer
+) -> None:
+    authorization_endpoint = json.loads(issuer.fetch_provider_metadata(ISSUER_URL))["authorization_endpoint"]
+
     response = signed_out.get("/auth/start")
 
     assert response.status_code == 303
-    assert response.headers["location"].startswith(f"{ISSUER_URL}/protocol/openid-connect/auth?")
+    assert response.headers["location"].startswith(f"{authorization_endpoint}?")
 
 
 def test_a_page_is_answered_under_a_policy_that_admits_the_shells_styles_without_unsafe_inline(

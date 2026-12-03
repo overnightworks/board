@@ -45,6 +45,9 @@ def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
         "BOARD_TRUSTED_PROXIES is missing",
         "BOARD_SESSION_SECRET_FILE is missing",
         "BOARD_OIDC_CLIENT_SECRET_FILE is missing",
+        "REALM_CLIENT_ID is missing",
+        "REALM_LOGIN_GROUP is missing",
+        "REALM_ADMIN_GROUP is missing",
     ]
 
 

@@ -137,3 +137,20 @@ def read_sign_in_settings() -> SignInSettings:
 
 def read_realm_settings() -> RealmSettings:
     return _read(RealmSettings)
+
+
+def read_sign_in_and_realm_settings() -> tuple[SignInSettings, RealmSettings]:
+    """Both reads, refused together with one line for every setting either one misses or finds malformed."""
+    refusals: list[str] = []
+    sign_in = realm = None
+    try:
+        sign_in = read_sign_in_settings()
+    except StartRefusedError as refused:
+        refusals.append(str(refused))
+    try:
+        realm = read_realm_settings()
+    except StartRefusedError as refused:
+        refusals.append(str(refused))
+    if sign_in is None or realm is None:
+        raise StartRefusedError("\n".join(refusals))
+    return sign_in, realm

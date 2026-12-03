@@ -13,7 +13,7 @@ from webauth.https_client import fetch_provider_metadata_over_https
 from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.secret_files import StartRefusedError
-from board.config.settings import read_database_settings, read_realm_settings, read_sign_in_settings
+from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
 from board.host.app import create_app
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
@@ -101,11 +101,10 @@ def main(
         if options.command == MIGRATE_COMMAND:
             migrate_database(settings)
         else:
+            sign_in_settings, realm_settings = read_sign_in_and_realm_settings()
             serve_on_migrated_database(
                 settings,
-                SignInConfiguration(
-                    read_sign_in_settings(), read_realm_settings(), issuer_calls, fetch_provider_metadata
-                ),
+                SignInConfiguration(sign_in_settings, realm_settings, issuer_calls, fetch_provider_metadata),
                 load_pages(build_directory),
                 host=options.host,
                 port=options.port,
