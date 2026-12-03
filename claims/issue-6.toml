@@ -1,8 +1,0 @@
-claim_id = "ff671e4df549454e8fc3951d9229740e"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "79d535bcb103d73a12cd23c2413e45117615f72d"
-branch = "claude/issue-6-turn-sonarcloud-on"
-scope = [".github/workflows/ci.yml", "quality/baseline.toml", "quality/config.toml", "sonar-project.properties"]
-opened_commit = "81cfaf9d5be931583e5c6f3297f1c6d0400bbc39"
-whole_reason = "Turning SonarCloud on is one switch: the properties, the token and the config line land together or the gate refuses."
