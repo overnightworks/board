@@ -1,5 +1,5 @@
-"""Board's sign-in in Chromium, in each language its catalogs hold: a member signs in, everyone else is stopped, and
-the log-out from the no-access page ends at the issuer."""
+"""Board's sign-in in Chromium, in each language its catalogs hold: a member signs in and sees the language the account
+names, everyone else is stopped, and the log-out of the account menu and of the no-access page ends at the issuer."""
 
 import logging
 from typing import TYPE_CHECKING
@@ -79,6 +79,37 @@ def test_a_member_signs_in_lands_on_the_home_page_and_holds_a_session(
     assert board.session_cookie_name in session_cookie_names(context)
     account = context.request.get(f"{board.origin}/api/account")
     assert (account.status, account.json()) == (200, {"username": "anna", "role": "user"})
+
+
+@pytest.mark.parametrize(
+    ("browser_language", "account_language"),
+    [pytest.param("de", "en", id="an-english-account-in-a-german-browser"), pytest.param("en", "de", id="the-reverse")],
+)
+def test_the_page_follows_the_language_the_account_names_before_the_browsers(
+    context: BrowserContext, board: RunningBoard, person: PersonAtTheIssuer, account_language: Language
+) -> None:
+    person.claims = {**member_claims(), "locale": account_language}
+
+    page = sign_in_as_a_member(context, board)
+
+    expect(page.locator("html")).to_have_attribute("lang", account_language)
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(account_language, "home.title"))
+
+
+@in_each_language
+def test_the_account_menus_log_out_ends_the_session_and_lands_on_login(
+    context: BrowserContext, board: RunningBoard, person: PersonAtTheIssuer, browser_language: Language
+) -> None:
+    page = sign_in_as_a_member(context, board)
+    assert account_status(context, board) == 200
+
+    page.get_by_role("button", name="anna").click()
+    page.get_by_role("button", name=kit_text(browser_language, "account.logOut")).click()
+
+    expect(page).to_have_url(f"{board.origin}/login")
+    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, "signIn.loggedOut"))
+    assert len(person.end_session_forms) == 1
+    assert account_status(context, board) == 401
 
 
 def test_a_member_of_the_admin_group_is_an_admin(
