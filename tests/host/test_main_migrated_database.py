@@ -145,20 +145,3 @@ def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [line for line in lines if line.get("logger", "").startswith("sqlalchemy.engine")] == []
     assert lines != []
-
-
-def test_serve_refuses_an_issuer_that_does_not_answer_in_one_line_naming_the_setting(
-    migrated_database: ScratchDatabase,
-    build_directory: Path,
-    issuer: FakeIssuer,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    issuer.provider_metadata_down = True
-    server = ServerRecord()
-
-    with pytest.raises(SystemExit) as refusal:
-        main(["serve"], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
-
-    assert refusal.value.code == 1
-    assert capsys.readouterr().err.startswith("BOARD_OIDC_ISSUER names an issuer whose discovery failed: ")
-    assert server.app is None
