@@ -6,7 +6,13 @@ from webauth.proxies import TrustedProxies
 
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
+    ADMIN_GROUP_SETTING,
+    LOGIN_GROUP_SETTING,
+    OIDC_CLIENT_SECRET_FILE_SETTING,
+    OIDC_ISSUER_SETTING,
+    PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
+    SESSION_SECRET_FILE_SETTING,
     DatabaseSettings,
     RealmSettings,
     SignInSettings,
@@ -204,3 +210,19 @@ def test_the_readme_table_names_every_setting_and_only_them() -> None:
         *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
     }
+
+
+def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> None:
+    settings = {
+        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
+        *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
+    }
+
+    assert {
+        OIDC_ISSUER_SETTING,
+        PUBLIC_ORIGIN_SETTING,
+        SESSION_SECRET_FILE_SETTING,
+        OIDC_CLIENT_SECRET_FILE_SETTING,
+        LOGIN_GROUP_SETTING,
+        ADMIN_GROUP_SETTING,
+    } <= settings

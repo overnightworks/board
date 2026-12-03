@@ -111,10 +111,7 @@ class RealmSettings(BaseSettings):
 
 
 def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
-    """The environment variable of a field of `settings_class`; a field it does not have fails at import, so a rename
-    cannot leave a refusal naming a setting that does not exist."""
-    if field not in settings_class.model_fields:
-        raise KeyError(field)
+    """The environment variable of a field of `settings_class`."""
     return setting_name(field, str(settings_class.model_config.get("env_prefix", "")))
 
 
