@@ -12,6 +12,14 @@ HEALTH_PATH = "/health"
 LIVE_PATH = "/health/live"
 
 
+def _with_and_without_slash(path: str) -> tuple[str, str]:
+    return path, path + "/"
+
+
+# Every address the two probes answer at, which the session gate and the rate limit leave out.
+HEALTH_PATHS = frozenset(path for base_path in (HEALTH_PATH, LIVE_PATH) for path in _with_and_without_slash(base_path))
+
+
 def serve_health(app: FastAPI, database_answers: Callable[[], Awaitable[bool]]) -> None:
     """Adds the readiness and the liveness path, both public. Readiness is 503 while the database cannot serve; its
     handler awaits the check on the event loop, so a database that stalls holds no thread of the pool that answers the
@@ -28,5 +36,5 @@ def serve_health(app: FastAPI, database_answers: Callable[[], Awaitable[bool]]) 
 
     # A client that adds a slash or probes with HEAD gets the answer too, not a redirect or a 405.
     for base_path, handler in ((HEALTH_PATH, health), (LIVE_PATH, live)):
-        for path in (base_path, base_path + "/"):
+        for path in _with_and_without_slash(base_path):
             app.add_api_route(path, handler, methods=["GET", "HEAD"], include_in_schema=False)

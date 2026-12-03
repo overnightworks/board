@@ -4,64 +4,91 @@ from typing import TYPE_CHECKING
 import anyio.to_thread
 import httpx2
 import pytest
-from fastapi.testclient import TestClient
 
-from board.host.app import create_app
-from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE, PageBuild
-from tests.support.readiness import the_database_answers
+from tests.support.page_build import page_of
+from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastapi.testclient import TestClient
+    from webauth_testing import FakeIssuer
 
 
 PROBES_WAIT_SECONDS = 10
 
 
 @pytest.fixture
-def client(build_directory: Path) -> TestClient:
-    return TestClient(create_app(PageBuild.load(build_directory), the_database_answers))
+def client(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]) -> TestClient:
+    """A client signed in as a member of the realm's login group."""
+    member = composed_app(build_directory, issuer).client()
+    sign_in(member, issuer, "anna-subject", member_claims(groups=(LOGIN_GROUP,)))
+    return member
 
 
-@pytest.mark.parametrize(
-    ("accept_language", "language"),
-    [
-        pytest.param("en", "en", id="english"),
-        pytest.param("de", "de", id="german"),
-        pytest.param(None, "de", id="none"),
-    ],
-)
-def test_the_page_speaks_the_browsers_language(
-    client: TestClient, build_directory: Path, accept_language: str | None, language: str
+LANGUAGE_CASES = [
+    pytest.param("en", "en", id="english"),
+    pytest.param("de", "de", id="german"),
+    pytest.param("fr", "de", id="not-offered"),
+    pytest.param(None, "de", id="none"),
+]
+PAGE_ADDRESSES = [
+    pytest.param("/", "shell", id="home"),
+    pytest.param("/login", "login", id="login"),
+    pytest.param("/no-access", "no-access", id="no-access"),
+]
+
+
+@pytest.mark.parametrize(("accept_language", "language"), LANGUAGE_CASES)
+@pytest.mark.parametrize(("address", "page"), PAGE_ADDRESSES)
+def test_a_page_speaks_the_browsers_language(
+    client: TestClient, address: str, page: str, accept_language: str | None, language: str
 ) -> None:
     headers = {} if accept_language is None else {"Accept-Language": accept_language}
 
-    response = client.get("/", headers=headers)
+    response = client.get(address, headers=headers)
 
-    built_shell = (build_directory / SHELL_FILE).read_bytes()
-    lang_tag = b'<html lang="' + language.encode() + b'">'
-    assert response.content.count(lang_tag) == 1
-    assert response.content.replace(lang_tag, b"") == built_shell.replace(BUILT_LANG, b"")
+    assert response.status_code == 200
+    assert response.text == page_of(page, language)
     assert response.headers["content-language"] == language
-    assert response.headers["vary"] == "Accept-Language"
     assert response.headers["content-type"].startswith("text/html")
 
 
-def test_the_assets_the_page_loads_are_served(client: TestClient, build_directory: Path) -> None:
-    asset = next((build_directory / APP_DIRECTORY).iterdir())
+def test_the_home_page_takes_no_query_parameters(client: TestClient) -> None:
+    response = client.get("/?status_code=404")
 
-    response = client.get(f"/{APP_DIRECTORY}/{asset.name}")
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(("address", "page"), PAGE_ADDRESSES)
+def test_a_page_answer_names_what_it_depends_on_and_is_revalidated(client: TestClient, address: str, page: str) -> None:
+    response = client.get(address)
+
+    assert response.headers["vary"] == "Accept-Language, Cookie"
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["etag"].startswith('"')
+
+
+def test_the_assets_the_page_loads_are_served(client: TestClient, build_directory: Path) -> None:
+    asset = build_directory / "_app" / "entry.js"
+
+    response = client.get("/_app/entry.js")
 
     assert response.content == asset.read_bytes()
 
 
-@pytest.mark.parametrize("path", ["/no-such-page", "/docs", "/openapi.json", f"/{SHELL_FILE}"])
+@pytest.mark.parametrize(
+    "path", ["/no-such-page", "/docs", "/openapi.json", "/index.html", "/login-failed", "/en/login", "/login.html"]
+)
 def test_no_other_address_answers(client: TestClient, path: str) -> None:
     response = client.get(path)
 
     assert response.status_code == 404
 
 
-def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_path(build_directory: Path) -> None:
+def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_path(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
     async def the_answers_while_the_checks_stall() -> tuple[int, int]:
         release_the_checks = asyncio.Event()
         every_probe_is_waiting = asyncio.Event()
@@ -76,13 +103,13 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
             await release_the_checks.wait()
             return False
 
-        app = create_app(PageBuild.load(build_directory), check_that_stalls)
+        app = composed_app(build_directory, issuer, check_that_stalls).app
         async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://board") as client:
             health = [asyncio.create_task(client.get("/health")) for _ in range(probes)]
             try:
                 async with asyncio.timeout(PROBES_WAIT_SECONDS):
                     await every_probe_is_waiting.wait()
-                    return (await client.get("/")).status_code, (await client.get("/health/live")).status_code
+                    return (await client.get("/login")).status_code, (await client.get("/health/live")).status_code
             finally:
                 release_the_checks.set()
                 await asyncio.gather(*health)

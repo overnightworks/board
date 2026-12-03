@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 type Key = Literal[
     'home.title',
     'home.lead',
+    'logout.button',
 ]
 type Language = Literal[
     'de',
@@ -32,10 +33,12 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
     'de': {
         'home.title': 'ACO Zentrale',
         'home.lead': 'Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient.',
+        'logout.button': 'Abmelden',
     },
     'en': {
         'home.title': 'ACO Centre',
         'home.lead': 'Board will be the hosted centre for decisions, roles and sessions that aco serves.',
+        'logout.button': 'Log out',
     },
 }
 

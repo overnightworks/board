@@ -1,6 +1,5 @@
 """The Postgres Board's processes share: the engine, `board migrate`, the start's check that the schema is the image's
-head and the readiness check. The migration under its advisory lock and the head check are predecessors that
-overnightworks/webauth#973 replaces.
+head, the readiness check and the sign-in's two transactions.
 
 The URL names no password and the password file holds only it; neither value reaches a log or an error line: the engine
 hides statement parameters and never sets `echo`, which keeps `sqlalchemy.engine` at SQLAlchemy's default WARNING (its
@@ -10,6 +9,7 @@ by the driver's text, which quotes the host and the parameters.
 
 import asyncio
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,14 +22,18 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
+from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, sign_in_entry
 
 from board.config.secret_files import StartRefusedError, read_secret_file
-from board.config.settings import setting_name
+from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
+from board.store.accounts import PostgresSubjectUserStore
+from board.store.schema import sessions
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from sqlalchemy import Connection
+    from webauth.ports import AuditSink, SessionRecordStore, SignInStores
 
     from board.config.settings import DatabaseSettings
 
@@ -37,6 +41,8 @@ MIGRATIONS_DIRECTORY = Path(__file__).parent / "migrations"
 
 # Serialises concurrent `board migrate` runs; any integer shared by every process that takes the lock does.
 MIGRATION_LOCK_KEY = 7_426_113_601
+# Serialises the sign-in entries of every pod on the database; distinct from the migration's key.
+SIGN_IN_LOCK_KEY = 7_426_113_602
 POSTGRES_DRIVER = "postgresql+psycopg"
 # A pod holds at most pool_size + max_overflow connections for the requests plus the readiness check's one, ten in all,
 # so the database's connection limit is sized from these.
@@ -51,13 +57,11 @@ DATABASE_CONNECT_TIMEOUT_SECONDS = 5
 DATABASE_CHECK_DEADLINE_SECONDS = 2
 
 
-@contextmanager
-def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
-    """The engine on the settings' URL with the password from its file; it connects on first use and ends with the
-    block."""
-    password = read_secret_file(settings.database_password_file, setting_name("database_password_file"))
+def create_database_engine(settings: DatabaseSettings) -> Engine:
+    """The engine on the settings' URL with the password from its file; it connects on first use."""
+    password = read_secret_file(settings.database_password_file, DATABASE_PASSWORD_FILE_SETTING)
     url = make_url(settings.database_url).set(drivername=POSTGRES_DRIVER, password=password.get_secret_value())
-    engine = create_engine(
+    return create_engine(
         url,
         pool_size=DATABASE_POOL_SIZE,
         max_overflow=DATABASE_POOL_OVERFLOW,
@@ -66,6 +70,12 @@ def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
         hide_parameters=True,
         connect_args={"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
     )
+
+
+@contextmanager
+def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
+    """The engine of `create_database_engine`, which ends with the block."""
+    engine = create_database_engine(settings)
     try:
         yield engine
     finally:
@@ -102,8 +112,8 @@ def _connection_to_an_answering_database(engine: Engine) -> Generator[Connection
         connection = engine.connect()
     except SQLAlchemyError:
         raise StartRefusedError(
-            f"the database does not answer or refuses the login; check {setting_name('database_url')}"
-            f" and {setting_name('database_password_file')}"
+            f"the database does not answer or refuses the login; check {DATABASE_URL_SETTING}"
+            f" and {DATABASE_PASSWORD_FILE_SETTING}"
         ) from None
     with connection:
         yield connection
@@ -181,3 +191,37 @@ class DatabaseReadiness:
                 # for that; a connection the driver finds closed has nothing to cancel.
                 connection.pgconn.finish()
                 query.cancel()
+
+
+@dataclass(frozen=True)
+class PostgresSignIn:
+    """The two transactions webauth asks of the host, over the engine's database.
+
+    Each is `database_errors_as_store_errors()` around `engine.begin()`: a database that cannot be reached at open or
+    commit raises `StoreUnavailableError`, which webauth answers with 503, and every other database failure raises
+    `SessionStoreError`. A sign-in entry takes the advisory lock of every pod first, and the audit events of a block
+    that ends without an exception reach the sink before the commit.
+    """
+
+    engine: Engine
+    audit: AuditSink
+
+    @contextmanager
+    def sign_in_transaction(self) -> Generator[SignInStores]:
+        with (
+            database_errors_as_store_errors(),
+            self.engine.begin() as connection,
+            sign_in_entry(
+                connection,
+                advisory_lock_key=SIGN_IN_LOCK_KEY,
+                accounts=PostgresSubjectUserStore(connection),
+                audit=self.audit,
+                sessions_table=sessions,
+            ) as stores,
+        ):
+            yield stores
+
+    @contextmanager
+    def session_transaction(self) -> Generator[SessionRecordStore]:
+        with database_errors_as_store_errors(), self.engine.begin() as connection:
+            yield PostgresSessionStore(connection, PostgresSubjectUserStore(connection), sessions)
