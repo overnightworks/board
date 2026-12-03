@@ -1,8 +1,0 @@
-claim_id = "71dca5cfed6142619a7bdc087b03e05f"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "b28e27b78cbaaf90d394cf0a7b4ad12cf60c3901"
-branch = "claude/issue-40-a-member-signs-in-everyone-else-is-stopp"
-scope = [".github/workflows/ci.yml", "README.md", "docs/ARCHITECTURE.md", "frontend/src/lib/catalogs", "frontend/src/lib/words", "pyproject.toml", "src/board/config", "src/board/host", "src/board/store", "src/board/web", "tests", "uv.lock"]
-opened_commit = "ffc94308a61a5835371a4358189e8bfa17b296d8"
-whole_reason = "The gate, the accounts store and the sign-in routes prove each other only together, driven through one real sign-in."
