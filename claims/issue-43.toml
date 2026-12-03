@@ -1,8 +1,0 @@
-claim_id = "d4672ea3e6ab49e29a72c1a347f871fc"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
-role = "builder"
-base = "3789de4b51b038b0054190a7963dfaa279aeaee3"
-branch = "claude/issue-43-take-webauth-v0-51-0-read-the-refused-se"
-scope = ["pyproject.toml", "src/board/config/settings.py", "src/board/host/sign_in.py", "tests/host/test_sign_in.py", "tests/store/test_postgres_sign_in.py", "uv.lock"]
-opened_commit = "cb404cab1d11f580f4fd7d502212bbc99e86415a"
-whole_reason = "A pin raise and the code it frees land together: the field map needs v0.51.0, and v0.51.0 makes the local store test redundant."
