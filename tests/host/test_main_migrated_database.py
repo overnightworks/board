@@ -65,9 +65,10 @@ def test_serve_refuses_an_unmigrated_database_in_one_line_naming_the_command(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     server = ServerRecord()
+    arguments = issuer_arguments(issuer)
 
     with pytest.raises(SystemExit) as refusal:
-        main(["serve"], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
+        main(["serve"], run_server=server, build_directory=build_directory, **arguments)
 
     assert refusal.value.code == 1
     assert capsys.readouterr().err.splitlines() == ["the database is not at this image's schema; run board migrate"]
