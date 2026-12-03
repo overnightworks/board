@@ -51,11 +51,19 @@ def test_the_postgres_stores_keep_the_duty_of_every_port(
         )
 
 
+def make_admin(store: PostgresSubjectUserStore) -> AccountRecord:
+    return store.set_role(SUBJECT, "admin")
+
+
+def make_agent(store: PostgresSubjectUserStore) -> AccountRecord:
+    return store.set_kind(SUBJECT, AccountKind.AGENT)
+
+
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        pytest.param(lambda store: store.set_role(SUBJECT, "admin"), ("admin", AccountKind.PERSON), id="role"),
-        pytest.param(lambda store: store.set_kind(SUBJECT, AccountKind.AGENT), ("user", AccountKind.AGENT), id="kind"),
+        pytest.param(make_admin, ("admin", AccountKind.PERSON), id="role"),
+        pytest.param(make_agent, ("user", AccountKind.AGENT), id="kind"),
     ],
 )
 def test_a_changed_account_returns_and_keeps_the_change_and_the_rest(
