@@ -5,23 +5,60 @@ import logline.testing
 import pytest
 
 from board.host.main import main
-from board.web.page_build import APP_DIRECTORY, BUILT_LANG, SHELL_FILE
+from board.web.words import LANGUAGES
 from tests.support.loopback import LOOPBACK_HOST, free_port
+from tests.support.page_build import page_of
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
+from tests.support.sign_in import fake_issuer, new_secret, sign_in_environment
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from webauth_testing import FakeIssuer
+
+
+SIGN_IN_PAGE_NAMES = ("login", "login-failed", "no-access")
+ROUTE_ANNOUNCER_CHUNK = (
+    'const announcer=`<div id="svelte-announcer" aria-live="assertive" style="position: absolute; width: 1px">`;'
+)
+
 
 @pytest.fixture
 def build_directory(tmp_path: Path) -> Path:
-    """A page build as `make frontend` writes it: one shell carrying the built `lang`, and one asset."""
+    """A page build as `make frontend` writes it: the shell, an asset, the chunk that writes the route announcer,
+    and the three sign-in pages for each language."""
     directory = tmp_path / "build"
-    (directory / APP_DIRECTORY).mkdir(parents=True)
-    (directory / SHELL_FILE).write_bytes(b"<!doctype html>" + BUILT_LANG + b"<body>shell</body></html>")
-    (directory / APP_DIRECTORY / "entry.js").write_text("console.log('board');")
+    immutable = directory / "_app" / "immutable"
+    immutable.mkdir(parents=True)
+    (directory / "index.html").write_text(page_of("shell"))
+    (directory / "_app" / "entry.js").write_text("console.log('board');")
+    (immutable / "announcer.js").write_text(ROUTE_ANNOUNCER_CHUNK)
+    for language in LANGUAGES:
+        (directory / language).mkdir()
+        for name in SIGN_IN_PAGE_NAMES:
+            (directory / language / f"{name}.html").write_text(page_of(name, language))
     return directory
+
+
+@pytest.fixture
+def client_secret() -> str:
+    """The secret the realm's client holds: the issuer checks it and the client secret file holds it."""
+    return new_secret()
+
+
+@pytest.fixture
+def issuer(client_secret: str) -> FakeIssuer:
+    return fake_issuer(client_secret)
+
+
+@pytest.fixture
+def sign_in_settings(tmp_path: Path, client_secret: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """The environment `board serve` reads for its sign-in, set; the values are returned for tests that change one."""
+    environment = sign_in_environment(tmp_path, client_secret)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    return environment
 
 
 @pytest.fixture

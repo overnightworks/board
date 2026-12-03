@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from board.config.settings import read_database_settings, setting_name
+from board.config.settings import DATABASE_URL_SETTING, read_database_settings
 from board.store.postgres import DATABASE_CHECK_DEADLINE_SECONDS, DatabaseReadiness, database_engine
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.stallable_proxy import StallableProxy, stallable_proxy
@@ -31,7 +31,7 @@ def readiness_behind_proxy(
     assert server.port is not None
     with stallable_proxy((server.hostname, server.port)) as proxy:
         monkeypatch.setenv(
-            setting_name("database_url"),
+            DATABASE_URL_SETTING,
             server._replace(netloc=f"{server.username}@{LOOPBACK_HOST}:{proxy.port}").geturl(),
         )
         with database_engine(read_database_settings()) as engine:

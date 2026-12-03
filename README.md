@@ -1,22 +1,22 @@
 # Board
 
-Board is the hosted centre for decisions, roles and sessions that aco serves. It is the one place where its operator sees what the agents ask, answers, and sees which role works where. Today it serves a single page that says so, in German and English, and keeps a Postgres for the accounts and sessions that sign-in will use; the centre itself is built on this skeleton.
+Board is the hosted centre for decisions, roles and sessions that aco serves. It is the one place where its operator sees what the agents ask, answers, and sees which role works where. Today a member of its realm's login group signs in through the realm's issuer and everyone else is stopped at the no-access page; the page behind the sign-in says what Board is for, in German and English, and the centre itself is built on this skeleton.
 
 ## Quick start
 
-You need Python 3.14, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), and a Postgres whose URL and password file the settings below name.
+You need Python 3.14, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), a Postgres whose URL and password file the settings below name, and an OpenID Connect realm that is reachable over https: point `BOARD_OIDC_ISSUER` at it and name the two secret files and the realm's names, which `board serve` reads and `make run` runs.
 
 ```sh
 make install   # the Python dependencies
-make run       # builds the page, migrates the database, then serves it at http://127.0.0.1:8000
+make run       # builds the page, migrates the database, then serves it at http://127.0.0.1:8000, which BOARD_PUBLIC_ORIGIN names
 ```
 
 Board has two commands:
 
 - `board migrate` brings the database to the schema of this image, and changes nothing on a database that is there; runs at once wait for one another. It reads only the database settings.
-- `board serve` serves the built page, `GET /health` and `GET /health/live` on every interface at port 8080; `--host` and `--port` say otherwise. It refuses to start on a database that is not at the image's schema or does not answer, and without the page build that `make frontend` writes. `/health` is the readiness path: it answers 200 while the database answers and 503 while it does not. `/health/live` is the liveness path: it answers 200 while the process serves requests and checks nothing else, so a database outage does not restart the pod. Neither path redirects, with or without a trailing slash.
+- `board serve` signs people in and serves the built home page, `GET /api/account`, the signed-out page at `GET /login`, the no-access page at `GET /no-access`, `GET /health` and `GET /health/live` on every interface at port 8080; `--host` and `--port` say otherwise. webauth serves `/auth/start`, `/auth/callback`, `/logout` and `/auth/backchannel-logout`. Without a session a browser is sent to `/auth/start` and a call to the API gets 401; only the sign-in pages, their files and the two health paths are public. A person who is not in the login group lands on the no-access page and holds no session. It refuses to start on a database that is not at the image's schema or does not answer, on an issuer whose discovery document cannot be read, on a secret file that is missing, empty or unreadable, and without the page build that `make frontend` writes. `/health` is the readiness path: it answers 200 while the database answers and 503 while it does not. `/health/live` is the liveness path: it answers 200 while the process serves requests and checks nothing else, so a database outage does not restart the pod. Neither path redirects, with or without a trailing slash.
 
-The page speaks the language your browser asks for, German when it asks for none Board offers. A start Board refuses ends with one line per refused setting that names the setting and never a value.
+The pages speak the language your browser asks for, German when it asks for none Board offers. A start Board refuses ends with one line per refused setting that names the setting and never a value. The sessions last 12 hours, idle and absolute; the client address comes from the trusted proxies only, and the sign-in budget is kept per process, so Board runs as one replica until a shared budget replaces it.
 
 ## Configuration
 
@@ -26,6 +26,16 @@ Settings come from the environment, and a secret only as a file whose absolute p
 |---|---|
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
+| `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |
+| `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
+| `BOARD_TRUSTED_PROXIES` | The addresses and CIDR blocks of the proxies whose forwarding headers name the client, comma-separated. |
+| `BOARD_SESSION_SECRET_FILE` | The absolute path of the file that holds the secret that signs the session cookie, at least 32 characters. |
+| `BOARD_OIDC_CLIENT_SECRET_FILE` | The absolute path of the file that holds the client's secret at the issuer. |
+| `REALM_CLIENT_ID` | The client Board signs people in as. |
+| `REALM_LOGIN_GROUP` | The realm group whose members sign in, as a path such as `/apps/board`. |
+| `REALM_ADMIN_GROUP` | The group of those who administer, a path below the login group. |
+
+`board serve` reads the three `REALM_` names the platform gives every app of the realm and no other `REALM_` name; `board migrate` reads only the two database settings.
 
 ## Read on
 
@@ -42,7 +52,7 @@ A release is the `Release` workflow, dispatched on `main` once its review and CI
 gh workflow run release.yml -R overnightworks/board -f version=YYYY.MM.DD.N
 ```
 
-It gates `main`, builds and attests the image `ghcr.io/overnightworks/board` and tags `vYYYY.MM.DD.N`. The image runs `board serve` as a non-root user on port 8080 and logs the release as `SERVICE_VERSION`. CI builds the same image without pushing it, and runs `board migrate` and `board serve` from it on a read-only root.
+It gates `main`, builds and attests the image `ghcr.io/overnightworks/board` and tags `vYYYY.MM.DD.N`. The image runs `board serve` as a non-root user on port 8080 and logs the release as `SERVICE_VERSION`. CI builds the same image without pushing it, runs `board migrate` from it on a read-only root and checks that `board serve` without the sign-in settings ends naming them.
 
 ## Languages
 

@@ -10,3 +10,7 @@ msgstr ""
 msgctxt "home.lead"
 msgid "Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient."
 msgstr ""
+
+msgctxt "logout.button"
+msgid "Abmelden"
+msgstr ""

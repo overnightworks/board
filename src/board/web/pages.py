@@ -1,24 +1,45 @@
-from fastapi import FastAPI, Request, Response
-from fastapi.staticfiles import StaticFiles
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-from board.web.languages import language_of_request
-from board.web.page_build import APP_DIRECTORY, PageBuild
+from fastapi import Request, Response  # noqa: TC002  FastAPI reads the handler annotations at runtime
+from webauth.page_shell import BuiltSignInPages, PageShell, SignInPageAddresses
 
+from board.web.languages import APP_LANGUAGES, language_of_request
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
+BUILD_DIRECTORY = Path(__file__).parent / "build"
 HOME_PATH = "/"
-# The answer depends on the browser's language.
-LANGUAGE_VARY = "Accept-Language"
+SIGN_IN_ADDRESSES = SignInPageAddresses(signed_out="/login", no_access="/no-access")
 
 
-def serve_pages(app: FastAPI, page_build: PageBuild) -> None:
-    """Adds the one page, in the browser's language, and the assets it loads."""
+@dataclass(frozen=True)
+class Pages:
+    """What `make frontend` wrote, as webauth's page shell holds it: the shell and the sign-in pages per language."""
 
-    @app.get(HOME_PATH, include_in_schema=False)
+    shell: PageShell
+    sign_in_pages: BuiltSignInPages
+
+
+def load_pages(build: Path) -> Pages:
+    """Reads the build once; raises `PageBuildError` for a build the shell refuses."""
+    shell = PageShell.load(build, APP_LANGUAGES, language_of=language_of_request)
+    return Pages(shell, shell.load_sign_in_pages(SIGN_IN_ADDRESSES))
+
+
+def serve_pages(app: FastAPI, pages: Pages) -> None:
+    """Adds the home page and the two sign-in pages, in the browser's language, and the assets they load."""
+
     def home(request: Request) -> Response:
-        language = language_of_request(request.headers.get("accept-language"))
-        return Response(
-            page_build.shell_in(language),
-            media_type="text/html",
-            headers={"Content-Language": language, "Vary": LANGUAGE_VARY},
-        )
+        return pages.shell.page(request)
 
-    app.mount(f"/{APP_DIRECTORY}", StaticFiles(directory=page_build.app_directory), name=APP_DIRECTORY)
+    app.add_api_route(HOME_PATH, home, methods=["GET"], include_in_schema=False)
+    app.add_api_route(
+        SIGN_IN_ADDRESSES.signed_out, pages.sign_in_pages.signed_out, methods=["GET"], include_in_schema=False
+    )
+    app.add_api_route(
+        SIGN_IN_ADDRESSES.no_access, pages.sign_in_pages.no_access, methods=["GET"], include_in_schema=False
+    )
+    app.router.routes.append(pages.shell.asset_mount)

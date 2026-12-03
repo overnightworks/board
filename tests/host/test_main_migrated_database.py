@@ -7,15 +7,18 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from board.host.main import DEFAULT_HOST, DEFAULT_PORT, main
+from tests.support.sign_in import issuer_arguments
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from webauth_testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 
 UNKNOWN_REVISION = "feedfacecafe"
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored")]
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
 class ServerRecord:
@@ -40,11 +43,15 @@ class ServerRecord:
     ],
 )
 def test_serve_listens_where_it_is_asked_to_and_is_ready(
-    migrated_database: ScratchDatabase, build_directory: Path, arguments: list[str], expected: dict[str, Any]
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    arguments: list[str],
+    expected: dict[str, Any],
 ) -> None:
     server = ServerRecord()
 
-    main(["serve", *arguments], run_server=server, build_directory=build_directory)
+    main(["serve", *arguments], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
 
     assert server.options == expected
     assert server.health == HTTPStatus.OK
@@ -52,12 +59,15 @@ def test_serve_listens_where_it_is_asked_to_and_is_ready(
 
 
 def test_serve_refuses_an_unmigrated_database_in_one_line_naming_the_command(
-    empty_database: ScratchDatabase, build_directory: Path, capsys: pytest.CaptureFixture[str]
+    empty_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     server = ServerRecord()
 
     with pytest.raises(SystemExit) as refusal:
-        main(["serve"], run_server=server, build_directory=build_directory)
+        main(["serve"], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
 
     assert refusal.value.code == 1
     assert capsys.readouterr().err.splitlines() == ["the database is not at this image's schema; run board migrate"]
@@ -123,13 +133,14 @@ def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_secon
 def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
     empty_database: ScratchDatabase,
     build_directory: Path,
+    issuer: FakeIssuer,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     main(["migrate"])
-    main(["serve"], run_server=ServerRecord(), build_directory=build_directory)
+    main(["serve"], run_server=ServerRecord(), build_directory=build_directory, **issuer_arguments(issuer))
 
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [line for line in lines if line.get("logger", "").startswith("sqlalchemy.engine")] == []

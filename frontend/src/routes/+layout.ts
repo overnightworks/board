@@ -2,8 +2,10 @@ import type { LayoutLoad } from "./$types";
 import { pageLanguage } from "#lib/words.ts";
 import { loadWords } from "#lib/words/index.ts";
 
-// The page is one shell the server answers at every address, in the language it writes into `<html lang>`.
-export const ssr = false;
 export const prerender = false;
 
-export const load: LayoutLoad = async () => ({ words: await loadWords(pageLanguage(document.documentElement.lang)) });
+// A sign-in page is prerendered once per language and takes the language of its route; the home page is one shell the
+// server answers at every address, in the language it writes into `<html lang>`.
+export const load: LayoutLoad = async ({ params }) => ({
+    words: await loadWords(pageLanguage(params.language ?? document.documentElement.lang)),
+});
