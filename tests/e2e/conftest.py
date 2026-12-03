@@ -1,7 +1,6 @@
 import threading
 import time
 import urllib.request
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -11,7 +10,7 @@ import uvicorn
 from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
-from tests.support.issuer_in_browser import PersonAtTheIssuer, issuer_pages, serving_over_https
+from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
 from tests.support.scratch_database import scratch_database
 from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
@@ -27,16 +26,6 @@ if TYPE_CHECKING:
 READINESS_POLL_INTERVAL_SECONDS = 0.1
 READINESS_DEADLINE_SECONDS = 20
 SERVER_STOP_TIMEOUT_SECONDS = 10
-
-
-@dataclass(frozen=True)
-class RunningBoard:
-    """A Board that `board serve` composed over a migrated database, reached at `origin`."""
-
-    origin: str
-    issuer: FakeIssuer
-    person: PersonAtTheIssuer
-    session_cookie_name: str
 
 
 class ServerThread(threading.Thread):

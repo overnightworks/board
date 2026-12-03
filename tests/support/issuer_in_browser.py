@@ -56,6 +56,16 @@ class PersonAtTheIssuer:
         self.end_session_forms.clear()
 
 
+@dataclass(frozen=True)
+class RunningBoard:
+    """A Board that `board serve` composed over a migrated database, reached at `origin`."""
+
+    origin: str
+    issuer: FakeIssuer
+    person: PersonAtTheIssuer
+    session_cookie_name: str
+
+
 def issuer_pages(issuer: FakeIssuer, board_origin: str, person: PersonAtTheIssuer) -> Starlette:
     """The issuer's authorization and end-session endpoints, answering for `person`; `board_origin` is where the
     callback and the post-logout page live."""

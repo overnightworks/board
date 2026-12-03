@@ -16,8 +16,7 @@ if TYPE_CHECKING:
     from playwright.sync_api import APIRequestContext, BrowserContext, Page
 
     from board.web.words import Language
-    from tests.e2e.conftest import RunningBoard
-    from tests.support.issuer_in_browser import PersonAtTheIssuer
+    from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard
 
 pytestmark = pytest.mark.e2e
 
