@@ -1,0 +1,7 @@
+claim_id = "28e7a3a8a7a44b01af31373170ff4c98"
+agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
+role = "builder"
+base = "bde4449e0cb45473926c0f80d7f737200fe5196b"
+branch = "claude/issue-47-main-s-sonarcloud-analysis-has-three-ope"
+scope = ["src/board/store/postgres.py", "src/board/web/health.py", "tests/host/test_main_migrated_database.py"]
+opened_commit = "28e7bae774e6d1d40066ea1dfde9a2398b4a51fe"
