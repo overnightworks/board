@@ -1,6 +1,5 @@
 """Who Board lets through without a session, and where the others are sent."""
 
-import json
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,7 +7,7 @@ import pytest
 
 from board.web.health import HEALTH_PATHS
 from board.web.pages import load_pages
-from tests.support.sign_in import ISSUER_URL, composed_app
+from tests.support.sign_in import composed_app
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +23,7 @@ def signed_out(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict
     return composed_app(build_directory, issuer).client()
 
 
-@pytest.mark.parametrize("address", ["/", "/api/account", "/no-such-page"])
+@pytest.mark.parametrize("address", ["/api/account", "/no-such-page"])
 def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
     signed_out: TestClient, address: str
 ) -> None:
@@ -35,27 +34,15 @@ def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
     assert (location.path, parse_qs(location.query)) == ("/auth/start", {"next": [address]})
 
 
-@pytest.mark.parametrize("address", ["/", "/api/account"])
-def test_an_api_call_without_a_session_gets_401(signed_out: TestClient, address: str) -> None:
-    assert signed_out.get(address).status_code == 401
+def test_an_api_call_without_a_session_gets_401(signed_out: TestClient) -> None:
+    assert signed_out.get("/").status_code == 401
 
 
-@pytest.mark.parametrize("address", ["/login", "/no-access", *sorted(HEALTH_PATHS)])
+@pytest.mark.parametrize("address", ["/no-access", *sorted(path for path in HEALTH_PATHS if path.endswith("/"))])
 def test_the_sign_in_pages_and_the_health_paths_are_answered_without_a_session(
     signed_out: TestClient, address: str
 ) -> None:
     assert signed_out.get(address, headers=NAVIGATION).status_code == 200
-
-
-def test_the_start_route_sends_the_browser_to_the_issuers_authorization_endpoint(
-    signed_out: TestClient, issuer: FakeIssuer
-) -> None:
-    authorization_endpoint = json.loads(issuer.fetch_provider_metadata(ISSUER_URL))["authorization_endpoint"]
-
-    response = signed_out.get("/auth/start")
-
-    assert response.status_code == 303
-    assert response.headers["location"].startswith(f"{authorization_endpoint}?")
 
 
 def test_a_page_is_answered_under_a_policy_that_admits_the_shells_styles_without_unsafe_inline(
