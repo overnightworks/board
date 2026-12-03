@@ -17,7 +17,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
 from board.host.app import create_app
 from board.host.session_language import session_account_language
-from board.host.session_sweep import sweeping_while_serving
+from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
 from board.store.postgres import (
@@ -90,7 +90,7 @@ def serve_on_migrated_database(
             language_of=language_of,
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
-        sweep = sweeping_while_serving(partial(delete_expired_sessions, engine))
+        sweep = sweeping_while_serving(partial(delete_expired_sessions, engine), SESSION_SWEEP_INTERVAL_SECONDS)
         run_server(create_app(pages, DatabaseReadiness(engine), auth, sweep), host=host, port=port)
 
 

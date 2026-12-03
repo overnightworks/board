@@ -1,4 +1,4 @@
-"""The account language read from the session cookie: a failing store fails the request, and no cookie opens no store."""
+"""The account language read from the session cookie: a failing store fails the request; no cookie opens no store."""
 
 from typing import TYPE_CHECKING
 
@@ -39,12 +39,11 @@ class CountingSessionTransaction:
 
 
 def request_to(app: Starlette, config: WebAuthConfig, *, session_id: str | None) -> Request:
-    cookie = (
-        b""
-        if session_id is None
-        else f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(session_id, config.session_secret.get_secret_value().encode())}".encode()
-    )
-    return Request({"type": "http", "app": app, "headers": [(b"cookie", cookie)] if cookie else []})
+    headers = []
+    if session_id is not None:
+        secret = config.session_secret.get_secret_value().encode()
+        headers = [(b"cookie", f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(session_id, secret)}".encode())]
+    return Request({"type": "http", "app": app, "headers": headers})
 
 
 def test_a_store_that_fails_while_reading_the_language_fails_the_request(
