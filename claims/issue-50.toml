@@ -1,0 +1,8 @@
+claim_id = "333f8289de144eba8ea2b8b789abfe36"
+agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
+role = "builder"
+base = "b9d34730021ff2d118ef06a71bf253f2b0ae3745"
+branch = "claude/issue-50-after-sign-in-account-menu-language-and"
+scope = ["README.md", "docs/ARCHITECTURE.md", "frontend/src/lib/catalogs", "frontend/src/lib/words", "frontend/src/routes/+page.svelte", "src/board/host/app.py", "src/board/host/sign_in.py", "src/board/store/postgres.py", "src/board/web/languages.py", "src/board/web/pages.py", "src/board/web/words.py", "tests"]
+opened_commit = "5dc24834f22f47d36a6f2daed5d19bf470ed6db4"
+whole_reason = "Slice 4's Done when ships the account's language, the menu's log-out and the sweep in one release; each part is a few lines in the files its owner holds."
