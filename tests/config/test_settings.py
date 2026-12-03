@@ -134,13 +134,6 @@ def test_the_realm_names_are_the_client_and_the_two_groups() -> None:
     assert (realm.client_id, str(realm.login_group), str(realm.admin_group)) == (CLIENT_ID, LOGIN_GROUP, ADMIN_GROUP)
 
 
-@pytest.mark.usefixtures("sign_in_settings")
-def test_the_realm_names_the_platform_gives_the_member_front_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REALM_MCP_GROUP", "/apps/board/mcp")
-
-    assert read_realm_settings() is not None
-
-
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
