@@ -1,6 +1,7 @@
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+from anyio.lowlevel import checkpoint
 from fastapi.responses import JSONResponse
 
 if TYPE_CHECKING:
@@ -31,8 +32,9 @@ def serve_health(app: FastAPI, database_answers: Callable[[], Awaitable[bool]]) 
             return JSONResponse({"status": "unavailable"}, status_code=HTTPStatus.SERVICE_UNAVAILABLE)
         return JSONResponse({"status": "ok"})
 
-    # A liveness answer must not wait for a thread of the pool, so the handler stays async without awaiting.
-    async def live() -> JSONResponse:  # NOSONAR(python:S7503)
+    # A liveness answer must not wait for a thread of the pool, so the handler is async and only yields to the loop.
+    async def live() -> JSONResponse:
+        await checkpoint()
         return JSONResponse({"status": "ok"})
 
     # A client that adds a slash or probes with HEAD gets the answer too, not a redirect or a 405.
