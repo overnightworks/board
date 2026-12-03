@@ -1,11 +1,15 @@
 """A sign-in that cannot be built ends the start in one line that names the setting and never a value."""
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
+from webauth.config import WebAuthConfig, WebAuthSettingError
+from webauth.oidc import OidcClientConfig
 
 from board.config.secret_files import StartRefusedError
-from board.host.sign_in import build_sign_in
+from board.host import sign_in
+from board.host.sign_in import SETTING_OF_REFUSED_FIELD, build_sign_in
 from board.web.pages import load_pages
 from tests.support.sign_in import sign_in_configuration, single_process_stores
 
@@ -129,3 +133,21 @@ def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_n
     monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
 
     assert refusal_of(build_directory, issuer) == "REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP"
+
+
+def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config() -> None:
+    webauth_fields = {
+        field.name for config in (OidcClientConfig, WebAuthConfig) for field in dataclasses.fields(config)
+    }
+
+    assert set(SETTING_OF_REFUSED_FIELD) <= webauth_fields
+
+
+def test_a_refused_field_the_map_lacks_ends_the_start_as_boards_own_defect(
+    build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sign_in, "SETTING_OF_REFUSED_FIELD", {})
+    monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", "http://board.example")
+
+    with pytest.raises(WebAuthSettingError):
+        build_sign_in(sign_in_configuration(issuer), pages=load_pages(build_directory), stores=single_process_stores())

@@ -656,7 +656,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.16.0" },
-    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.50.0" },
+    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.51.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
@@ -670,7 +670,7 @@ dev = [
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
     { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.43.1" },
-    { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.50.0" },
+    { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.51.0" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-cov", specifier = ">=7.0.0" },
@@ -702,8 +702,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.50.0"
-source = { git = "https://github.com/overnightworks/webauth?rev=v0.50.0#dc29fccfcd6f53a400a716eb270388b2c76f9512" }
+version = "0.51.0"
+source = { git = "https://github.com/overnightworks/webauth?rev=v0.51.0#9794e1b76b3ba3a49b65185bf8628fc3f8520390" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
@@ -722,8 +722,8 @@ postgres = [
 
 [[package]]
 name = "overnightworks-webauth-testing"
-version = "0.50.0"
-source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.50.0#dc29fccfcd6f53a400a716eb270388b2c76f9512" }
+version = "0.51.0"
+source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.51.0#9794e1b76b3ba3a49b65185bf8628fc3f8520390" }
 dependencies = [
     { name = "cryptography" },
     { name = "overnightworks-webauth" },
