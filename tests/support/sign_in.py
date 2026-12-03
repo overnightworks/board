@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
 
+    from board.web.languages import LanguageOf
+
 REALM_PATH = "/realms/board"
 ISSUER_URL = f"https://issuer.example{REALM_PATH}"
 CLIENT_ID = "board"
@@ -84,9 +86,14 @@ class SignedOutApp:
     app: FastAPI
     config: WebAuthConfig
 
-    def client(self) -> TestClient:
+    def client(self, *, raise_server_exceptions: bool = True) -> TestClient:
         # The cookies are `Secure`, so the client talks to the public origin's https address.
-        return TestClient(self.app, base_url=PUBLIC_ORIGIN, follow_redirects=False)
+        return TestClient(
+            self.app,
+            base_url=PUBLIC_ORIGIN,
+            follow_redirects=False,
+            raise_server_exceptions=raise_server_exceptions,
+        )
 
 
 # The language decision of a Board whose requests name no account language.
@@ -99,11 +106,14 @@ def single_process_stores() -> WebAuthStores:
 
 
 def composed_app(
-    build_directory: Path, issuer: FakeIssuer, database_answers: Callable[[], Awaitable[bool]] = the_database_answers
+    build_directory: Path,
+    issuer: FakeIssuer,
+    database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
+    language_of: LanguageOf = language_of_the_browser,
 ) -> SignedOutApp:
-    pages = load_pages(build_directory, language_of_the_browser)
+    pages = load_pages(build_directory, language_of)
     auth = build_sign_in(
-        sign_in_configuration(issuer), pages=pages, language_of=language_of_the_browser, stores=single_process_stores()
+        sign_in_configuration(issuer), pages=pages, language_of=language_of, stores=single_process_stores()
     )
     return SignedOutApp(create_app(pages, database_answers, auth), auth.config)
 

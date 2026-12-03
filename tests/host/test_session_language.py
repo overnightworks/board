@@ -8,6 +8,7 @@ from webauth.cookies import DEFAULT_SESSION_COOKIE_NAME, sign_session_id
 from webauth.ports import StoreUnavailableError
 
 from board.host.session_language import session_account_language
+from board.web.languages import language_decision
 from tests.support.sign_in import composed_app
 
 if TYPE_CHECKING:
@@ -41,21 +42,29 @@ class CountingSessionTransaction:
 def request_to(app: Starlette, config: WebAuthConfig, *, session_id: str | None) -> Request:
     headers = []
     if session_id is not None:
-        secret = config.session_secret.get_secret_value().encode()
-        headers = [(b"cookie", f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(session_id, secret)}".encode())]
+        headers = [(b"cookie", session_cookie(config, session_id).encode())]
     return Request({"type": "http", "app": app, "headers": headers})
+
+
+def session_cookie(config: WebAuthConfig, session_id: str) -> str:
+    secret = config.session_secret.get_secret_value().encode()
+    return f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(session_id, secret)}"
 
 
 def test_a_store_that_fails_while_reading_the_language_fails_the_request(
     build_directory: Path, issuer: FakeIssuer
 ) -> None:
-    composed = composed_app(build_directory, issuer)
     sessions = CountingSessionTransaction()
+    composed = composed_app(
+        build_directory, issuer, language_of=language_decision(session_account_language(sessions))
+    )
 
-    with pytest.raises(StoreUnavailableError):
-        session_account_language(sessions)(request_to(composed.app, composed.config, session_id="a-session"))
+    response = composed.client(raise_server_exceptions=False).get(
+        "/login",
+        headers={"cookie": session_cookie(composed.config, "a-session"), "accept-language": "de"},
+    )
 
-    assert sessions.opened == 1
+    assert (response.is_server_error, sessions.opened) == (True, 1)
 
 
 def test_a_request_without_a_session_cookie_opens_no_transaction(build_directory: Path, issuer: FakeIssuer) -> None:
