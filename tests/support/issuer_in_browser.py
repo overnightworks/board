@@ -20,7 +20,7 @@ from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
-from tests.support.loopback import SERVER_START_DEADLINE_SECONDS, SERVER_STOP_TIMEOUT_SECONDS, SignalingServer
+from tests.support.loopback import SERVER_STOP_TIMEOUT_SECONDS, SignalingServer
 from tests.support.sign_in import LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
@@ -123,21 +123,12 @@ def write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
 def serving_over_https(app: Starlette, listener: socket.socket, directory: Path) -> Generator[None]:
     """Serves `app` on `listener` over https until the block ends."""
     key_file, certificate_file = write_self_signed_certificate(directory)
-    settled = threading.Event()
     server = SignalingServer(
-        uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file)), settled
+        uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
     )
-
-    def run_server() -> None:
-        try:
-            server.run(sockets=[listener])
-        finally:
-            settled.set()
-
-    thread = threading.Thread(target=run_server, daemon=True)
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
-    settled.wait(SERVER_START_DEADLINE_SECONDS)
-    if not server.started:
+    if not server.wait_until_started():
         raise RuntimeError("the issuer's pages did not start")
     try:
         yield
