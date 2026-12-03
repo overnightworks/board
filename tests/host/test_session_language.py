@@ -55,9 +55,7 @@ def test_a_store_that_fails_while_reading_the_language_fails_the_request(
     build_directory: Path, issuer: FakeIssuer
 ) -> None:
     sessions = CountingSessionTransaction()
-    composed = composed_app(
-        build_directory, issuer, language_of=language_decision(session_account_language(sessions))
-    )
+    composed = composed_app(build_directory, issuer, language_of=language_decision(session_account_language(sessions)))
 
     response = composed.client(raise_server_exceptions=False).get(
         "/login",

@@ -7,9 +7,6 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from webauth.ports import StoreUnavailableError
-from webauth.postgres import SessionStoreError
-
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from contextlib import AbstractAsyncContextManager
@@ -28,7 +25,7 @@ async def _sweep_forever(sweep: Sweep, interval_seconds: float) -> None:
     while True:
         try:
             deleted = await asyncio.to_thread(sweep, datetime.now(UTC))
-        except StoreUnavailableError, SessionStoreError:
+        except Exception:
             logger.exception("session.sweep_failed")
         else:
             logger.info("session.swept", extra={"deleted": deleted})
@@ -36,8 +33,8 @@ async def _sweep_forever(sweep: Sweep, interval_seconds: float) -> None:
 
 
 def sweeping_while_serving(sweep: Sweep, interval_seconds: float) -> Lifespan:
-    """The app's lifespan that runs `sweep` at start and then every interval until the app stops. A sweep that raises a
-    store error is logged and tried again at the next run."""
+    """The app's lifespan that runs `sweep` at start and then every interval until the app stops. A sweep that fails
+    is logged and tried again at the next run."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:

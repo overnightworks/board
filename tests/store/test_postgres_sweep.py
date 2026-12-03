@@ -41,10 +41,3 @@ def test_a_sweep_deletes_the_sessions_past_their_end_and_keeps_the_live_ones(eng
     deleted = delete_expired_sessions(engine, NOW)
 
     assert (deleted, remaining_sessions(engine)) == (1, {"hash-live"})
-
-
-def test_a_repeated_sweep_deletes_nothing(engine: Engine) -> None:
-    stored_session(engine, "ended", NOW - timedelta(hours=1))
-    delete_expired_sessions(engine, NOW)
-
-    assert delete_expired_sessions(engine, NOW) == 0

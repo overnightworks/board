@@ -2,23 +2,27 @@ import logging
 import threading
 from typing import TYPE_CHECKING
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from webauth.ports import StoreUnavailableError
 
 from board.host.session_sweep import sweeping_while_serving
+from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    import pytest
-
-WAIT_SECONDS = 20
 SHORT_INTERVAL_SECONDS = 0.01
 
 
-def test_a_sweep_that_hits_a_store_error_is_logged_and_run_again_at_the_next_interval(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize(
+    "failure",
+    [StoreUnavailableError("the store is out"), RuntimeError("an unexpected failure")],
+    ids=["store", "other"],
+)
+def test_a_sweep_that_fails_is_logged_and_run_again_at_the_next_interval(
+    failure: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     runs: list[datetime] = []
     swept_again = threading.Event()
@@ -26,7 +30,7 @@ def test_a_sweep_that_hits_a_store_error_is_logged_and_run_again_at_the_next_int
     def sweep(now: datetime) -> int:
         runs.append(now)
         if len(runs) == 1:
-            raise StoreUnavailableError("the store is out")
+            raise failure
         swept_again.set()
         return 3
 
