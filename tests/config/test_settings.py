@@ -7,6 +7,8 @@ from webauth.proxies import TrustedProxies
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
+    DATABASE_PASSWORD_FILE_SETTING,
+    DATABASE_URL_SETTING,
     LOGIN_GROUP_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
@@ -27,8 +29,6 @@ README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
 # What the refusal tests put where a password or a secret value would stand; no line may repeat it.
 SENTINEL = "sentinel-value"
-URL_SETTING = setting_name("database_url")
-PASSWORD_FILE_SETTING = setting_name("database_password_file")
 
 
 @pytest.fixture
@@ -55,26 +55,32 @@ def test_the_settings_name_the_database_and_the_file_that_holds_its_password(pas
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
-        pytest.param(URL_SETTING, f"postgresql://board:{SENTINEL}@database.example/board", id="with-a-password"),
-        pytest.param(URL_SETTING, "postgresql://board:@database.example/board", id="with-an-empty-password"),
         pytest.param(
-            URL_SETTING, "postgresql://board@database.example/board?host=elsewhere.example", id="with-a-query-parameter"
+            DATABASE_URL_SETTING, f"postgresql://board:{SENTINEL}@database.example/board", id="with-a-password"
         ),
-        pytest.param(URL_SETTING, "postgresql://board@database.example/board?", id="with-an-empty-query"),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://board:@database.example/board", id="with-an-empty-password"),
         pytest.param(
-            URL_SETTING,
+            DATABASE_URL_SETTING,
+            "postgresql://board@database.example/board?host=elsewhere.example",
+            id="with-a-query-parameter",
+        ),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://board@database.example/board?", id="with-an-empty-query"),
+        pytest.param(
+            DATABASE_URL_SETTING,
             "postgresql://board@database.example/board#?host=elsewhere.example",
             id="with-a-query-in-a-fragment",
         ),
-        pytest.param(URL_SETTING, "postgresql+psycopg://board@database.example/board", id="with-a-driver"),
-        pytest.param(URL_SETTING, "mysql://board@database.example/board", id="of-another-database"),
-        pytest.param(URL_SETTING, "postgresql://database.example/board", id="without-a-user"),
-        pytest.param(URL_SETTING, "postgresql://board@/board", id="without-a-host"),
-        pytest.param(URL_SETTING, "postgresql://board@database.example", id="without-a-database"),
-        pytest.param(URL_SETTING, "postgresql://board@database.example:port/board", id="with-a-port-that-is-no-number"),
-        pytest.param(URL_SETTING, "postgresql://board@database.example:/board", id="with-an-empty-port"),
-        pytest.param(URL_SETTING, SENTINEL, id="no-url"),
-        pytest.param(PASSWORD_FILE_SETTING, f"{SENTINEL}/password", id="a-relative-password-file"),
+        pytest.param(DATABASE_URL_SETTING, "postgresql+psycopg://board@database.example/board", id="with-a-driver"),
+        pytest.param(DATABASE_URL_SETTING, "mysql://board@database.example/board", id="of-another-database"),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://database.example/board", id="without-a-user"),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://board@/board", id="without-a-host"),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://board@database.example", id="without-a-database"),
+        pytest.param(
+            DATABASE_URL_SETTING, "postgresql://board@database.example:port/board", id="with-a-port-that-is-no-number"
+        ),
+        pytest.param(DATABASE_URL_SETTING, "postgresql://board@database.example:/board", id="with-an-empty-port"),
+        pytest.param(DATABASE_URL_SETTING, SENTINEL, id="no-url"),
+        pytest.param(DATABASE_PASSWORD_FILE_SETTING, f"{SENTINEL}/password", id="a-relative-password-file"),
     ],
 )
 def test_a_malformed_setting_refuses_the_start_naming_it(
@@ -202,27 +208,28 @@ def test_a_missing_sign_in_setting_refuses_the_start_naming_it(monkeypatch: pyte
     assert str(refusal.value) == f"{setting} is missing"
 
 
+def every_setting() -> set[str]:
+    return {
+        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
+        *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
+    }
+
+
 def test_the_readme_table_names_every_setting_and_only_them() -> None:
     section = README.read_text().partition("## Configuration")[2].partition("\n## ")[0]
     table_settings = set(re.findall(r"^\| `((?:BOARD|REALM)_[A-Z_]+)` \|", section, flags=re.MULTILINE))
 
-    assert table_settings == {
-        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
-        *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
-    }
+    assert table_settings == every_setting()
 
 
 def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> None:
-    settings = {
-        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
-        *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
-    }
-
     assert {
+        DATABASE_URL_SETTING,
+        DATABASE_PASSWORD_FILE_SETTING,
         OIDC_ISSUER_SETTING,
         PUBLIC_ORIGIN_SETTING,
         SESSION_SECRET_FILE_SETTING,
         OIDC_CLIENT_SECRET_FILE_SETTING,
         LOGIN_GROUP_SETTING,
         ADMIN_GROUP_SETTING,
-    } <= settings
+    } <= every_setting()

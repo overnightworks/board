@@ -115,6 +115,8 @@ def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
     return setting_name(field, str(settings_class.model_config.get("env_prefix", "")))
 
 
+DATABASE_URL_SETTING = _setting_of(DatabaseSettings, "database_url")
+DATABASE_PASSWORD_FILE_SETTING = _setting_of(DatabaseSettings, "database_password_file")
 OIDC_ISSUER_SETTING = _setting_of(SignInSettings, "oidc_issuer")
 PUBLIC_ORIGIN_SETTING = _setting_of(SignInSettings, "public_origin")
 SESSION_SECRET_FILE_SETTING = _setting_of(SignInSettings, "session_secret_file")

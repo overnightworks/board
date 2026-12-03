@@ -11,7 +11,7 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from board.config.settings import setting_name
+from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -34,7 +34,7 @@ WAITING_FOR_ADVISORY_LOCK: Final = """
 
 def database_environment(url: str, password_file: Path) -> dict[str, str]:
     """The environment `board` reads that names the database and the file holding its password."""
-    return {setting_name("database_url"): url, setting_name("database_password_file"): str(password_file)}
+    return {DATABASE_URL_SETTING: url, DATABASE_PASSWORD_FILE_SETTING: str(password_file)}
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, sign_in_entry
 
 from board.config.secret_files import StartRefusedError, read_secret_file
-from board.config.settings import setting_name
+from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
 from board.store.accounts import PostgresSubjectUserStore
 from board.store.schema import sessions
 
@@ -59,7 +59,7 @@ DATABASE_CHECK_DEADLINE_SECONDS = 2
 
 def create_database_engine(settings: DatabaseSettings) -> Engine:
     """The engine on the settings' URL with the password from its file; it connects on first use."""
-    password = read_secret_file(settings.database_password_file, setting_name("database_password_file"))
+    password = read_secret_file(settings.database_password_file, DATABASE_PASSWORD_FILE_SETTING)
     url = make_url(settings.database_url).set(drivername=POSTGRES_DRIVER, password=password.get_secret_value())
     return create_engine(
         url,
@@ -112,8 +112,8 @@ def _connection_to_an_answering_database(engine: Engine) -> Generator[Connection
         connection = engine.connect()
     except SQLAlchemyError:
         raise StartRefusedError(
-            f"the database does not answer or refuses the login; check {setting_name('database_url')}"
-            f" and {setting_name('database_password_file')}"
+            f"the database does not answer or refuses the login; check {DATABASE_URL_SETTING}"
+            f" and {DATABASE_PASSWORD_FILE_SETTING}"
         ) from None
     with connection:
         yield connection
