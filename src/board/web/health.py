@@ -31,7 +31,8 @@ def serve_health(app: FastAPI, database_answers: Callable[[], Awaitable[bool]]) 
             return JSONResponse({"status": "unavailable"}, status_code=HTTPStatus.SERVICE_UNAVAILABLE)
         return JSONResponse({"status": "ok"})
 
-    async def live() -> JSONResponse:
+    # A liveness answer must not wait for a thread of the pool, so the handler stays async without awaiting.
+    async def live() -> JSONResponse:  # NOSONAR(python:S7503)
         return JSONResponse({"status": "ok"})
 
     # A client that adds a slash or probes with HEAD gets the answer too, not a redirect or a 405.

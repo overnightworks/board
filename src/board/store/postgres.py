@@ -173,7 +173,7 @@ class DatabaseReadiness:
             finally:
                 # Not `async with`: its exit rolls back first, which a stalled connection never answers.
                 await connection.close()
-        except psycopg.Error, OSError, TimeoutError:
+        except psycopg.Error, OSError:  # TimeoutError is an OSError
             return False
 
     @staticmethod
