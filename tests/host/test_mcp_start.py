@@ -49,5 +49,8 @@ def test_a_public_origin_over_plain_http_serves_the_app_without_an_mcp_endpoint(
     assert build_mcp(configuration.settings, configuration.realm) is None
     with TestClient(composed_app(build_directory, issuer).app, base_url=LOCAL_ORIGIN) as client:
         assert client.get("/health/live").status_code == HTTPStatus.OK
-        challenges = [client.get(METADATA_PATH).headers, client.post(MCP_ENDPOINT_PATH).headers]
-        assert all("resource_metadata" not in headers.get("www-authenticate", "") for headers in challenges)
+        metadata = client.get(METADATA_PATH)
+        refusal = client.post(MCP_ENDPOINT_PATH)
+
+    assert metadata.status_code != HTTPStatus.OK
+    assert "resource_metadata" not in refusal.headers.get("www-authenticate", "")
