@@ -7,7 +7,7 @@ import pytest
 
 from board.host.main import main
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
-from tests.support.mcp import post_to_loopback, resource_token, tools_declared_to
+from tests.support.mcp import AGENT_SUBJECT, post_to_loopback, resource_token, tools_declared_to
 from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID, issuer_arguments
 
 if TYPE_CHECKING:
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
-AGENT_SUBJECT = "agent-subject"
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]

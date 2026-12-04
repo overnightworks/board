@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 TOKEN_LIFETIME_SECONDS = 300
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
 AGENT_CLIENT_ID = "agent-mozart"
+AGENT_SUBJECT = "agent-subject"
+METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 
 
 def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[str, object] | None = None) -> str:
@@ -47,16 +49,26 @@ def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[s
     )
 
 
+def request_to_loopback(
+    method: str, port: int, path: str, token: str | None = None, *, content: str | bytes | None = None, **headers: str
+) -> httpx2.Response:
+    """A request to Board, which listens on loopback `port` and answers to its public origin's host."""
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    return httpx2.request(
+        method,
+        f"http://{LOOPBACK_HOST}:{port}{path}",
+        content=content,
+        headers={"Host": urlsplit(PUBLIC_ORIGIN).netloc, **headers},
+    )
+
+
 def post_to_loopback(
     port: int, token: str | None = None, *, body: str | bytes = DISCOVER, **headers: str
 ) -> httpx2.Response:
-    """A POST to Board's MCP endpoint, which listens on loopback `port` and answers to its public origin's host."""
-    if token is not None:
-        headers["Authorization"] = f"Bearer {token}"
-    return httpx2.post(
-        f"http://{LOOPBACK_HOST}:{port}{MCP_ENDPOINT_PATH}",
-        content=body,
-        headers={"Host": urlsplit(PUBLIC_ORIGIN).netloc, "Content-Type": "application/json", **headers},
+    """A POST of `body` to Board's MCP endpoint."""
+    return request_to_loopback(
+        "POST", port, MCP_ENDPOINT_PATH, token, content=body, **{"Content-Type": "application/json", **headers}
     )
 
 

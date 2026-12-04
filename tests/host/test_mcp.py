@@ -4,23 +4,28 @@ the realm's MCP group and refuses everyone else before any tool runs."""
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-import httpx2
 import pytest
+from agents.mcp_wire import MCP_ENDPOINT_PATH
 
-from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
-from tests.support.mcp import post_to_loopback, resource_token, tools_declared_to
+from tests.support.loopback import bound_loopback_socket, serving_on_loopback
+from tests.support.mcp import (
+    AGENT_SUBJECT,
+    METADATA_PATH,
+    post_to_loopback,
+    request_to_loopback,
+    resource_token,
+    tools_declared_to,
+)
 from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID, PUBLIC_ORIGIN, composed_app
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
+    import httpx2
     from webauth_testing import FakeIssuer
 
-AGENT_SUBJECT = "agent-subject"
-METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 MEBIBYTE = 1024 * 1024
-HOST = PUBLIC_ORIGIN.removeprefix("https://")
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +40,7 @@ def an_origin_is_sent(port: int, token: str) -> httpx2.Response:
 
 
 def a_get_is_sent(port: int, token: str) -> httpx2.Response:
-    return httpx2.get(f"http://{LOOPBACK_HOST}:{port}/mcp", headers={"Host": HOST, "Authorization": f"Bearer {token}"})
+    return request_to_loopback("GET", port, MCP_ENDPOINT_PATH, token)
 
 
 def over_a_mebibyte_is_sent(port: int, token: str) -> httpx2.Response:
@@ -113,7 +118,7 @@ def test_an_admitted_agent_is_refused_a_request_the_endpoint_does_not_take(
 def test_the_metadata_document_names_the_resource_and_is_served_without_a_credential(
     board_port: int, mcp_url: str
 ) -> None:
-    document = httpx2.get(f"http://{LOOPBACK_HOST}:{board_port}{METADATA_PATH}", headers={"Host": HOST})
+    document = request_to_loopback("GET", board_port, METADATA_PATH)
 
     assert document.status_code == HTTPStatus.OK
     assert document.json()["resource"] == mcp_url

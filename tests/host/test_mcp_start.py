@@ -5,10 +5,12 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from agents.mcp_wire import MCP_ENDPOINT_PATH
 from fastapi.testclient import TestClient
 
 from board.config.secret_files import StartRefusedError
 from board.host.mcp import build_mcp
+from tests.support.mcp import METADATA_PATH
 from tests.support.sign_in import composed_app, sign_in_configuration
 
 if TYPE_CHECKING:
@@ -21,13 +23,20 @@ LOCAL_ORIGIN = "http://127.0.0.1:8000"
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
 
 
-def test_a_scope_that_is_not_one_token_ends_the_start_naming_the_scope_setting(
-    issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        pytest.param("REALM_MCP_SCOPE", "two scopes", id="a-scope-that-is-not-one-token"),
+        pytest.param("BOARD_PUBLIC_ORIGIN", "https://board_test", id="a-host-webauth-takes-for-no-resource"),
+    ],
+)
+def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
+    issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch, setting: str, value: str
 ) -> None:
-    monkeypatch.setenv("REALM_MCP_SCOPE", "two scopes")
+    monkeypatch.setenv(setting, value)
     configuration = sign_in_configuration(issuer)
 
-    with pytest.raises(StartRefusedError, match=r"^REALM_MCP_SCOPE is refused: "):
+    with pytest.raises(StartRefusedError, match=rf"^{setting} is refused: "):
         build_mcp(configuration.settings, configuration.realm)
 
 
@@ -40,3 +49,5 @@ def test_a_public_origin_over_plain_http_serves_the_app_without_an_mcp_endpoint(
     assert build_mcp(configuration.settings, configuration.realm) is None
     with TestClient(composed_app(build_directory, issuer).app, base_url=LOCAL_ORIGIN) as client:
         assert client.get("/health/live").status_code == HTTPStatus.OK
+        challenges = [client.get(METADATA_PATH).headers, client.post(MCP_ENDPOINT_PATH).headers]
+        assert all("resource_metadata" not in headers.get("www-authenticate", "") for headers in challenges)
