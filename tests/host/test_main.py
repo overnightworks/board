@@ -48,6 +48,10 @@ def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
         "REALM_CLIENT_ID is missing",
         "REALM_LOGIN_GROUP is missing",
         "REALM_ADMIN_GROUP is missing",
+        "REALM_MCP_GROUP is missing",
+        "REALM_MCP_SCOPE is missing",
+        "REALM_AGENT_GROUP is missing",
+        "REALM_MCP_CLIENT_ID is missing",
     ]
 
 
@@ -58,12 +62,13 @@ def test_unset_realm_names_end_the_start_with_a_line_for_each(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name in ("REALM_CLIENT_ID", "REALM_LOGIN_GROUP", "REALM_ADMIN_GROUP"):
+    names = ("REALM_CLIENT_ID", "REALM_ADMIN_GROUP", "REALM_MCP_SCOPE", "REALM_AGENT_GROUP")
+    for name in names:
         monkeypatch.delenv(name)
 
     lines = refusal_of("serve", build_directory, capsys)
 
-    assert lines == ["REALM_CLIENT_ID is missing", "REALM_LOGIN_GROUP is missing", "REALM_ADMIN_GROUP is missing"]
+    assert lines == [f"{name} is missing" for name in names]
 
 
 @pytest.mark.usefixtures("sign_in_settings")

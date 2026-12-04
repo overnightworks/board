@@ -1,0 +1,119 @@
+"""Board's `/mcp` over the app on a loopback socket, against the issuer that runs in the test: it admits an agent of
+the realm's MCP group and refuses everyone else before any tool runs."""
+
+from http import HTTPStatus
+from typing import TYPE_CHECKING
+
+import httpx2
+import pytest
+
+from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
+from tests.support.mcp import post_to_loopback, resource_token, tools_declared_to
+from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID, PUBLIC_ORIGIN, composed_app
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
+
+    from webauth_testing import FakeIssuer
+
+AGENT_SUBJECT = "agent-subject"
+METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
+MEBIBYTE = 1024 * 1024
+HOST = PUBLIC_ORIGIN.removeprefix("https://")
+
+
+@pytest.fixture(autouse=True)
+def board_port(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]) -> Iterator[int]:
+    """The loopback port the composed app serves on, its lifespan running."""
+    with bound_loopback_socket() as listener, serving_on_loopback(composed_app(build_directory, issuer).app, listener):
+        yield listener.getsockname()[1]
+
+
+def an_origin_is_sent(port: int, token: str) -> httpx2.Response:
+    return post_to_loopback(port, token, Origin="https://elsewhere.example")
+
+
+def a_get_is_sent(port: int, token: str) -> httpx2.Response:
+    return httpx2.get(f"http://{LOOPBACK_HOST}:{port}/mcp", headers={"Host": HOST, "Authorization": f"Bearer {token}"})
+
+
+def over_a_mebibyte_is_sent(port: int, token: str) -> httpx2.Response:
+    return post_to_loopback(port, token, body=b" " * (MEBIBYTE + 1))
+
+
+def test_an_agent_of_the_mcp_group_discovers_the_endpoint_and_finds_no_tool(
+    board_port: int, mcp_url: str, issuer: FakeIssuer
+) -> None:
+    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+
+    assert tools_declared_to(board_port, mcp_url, token) == ()
+
+
+def test_a_request_without_a_credential_gets_the_challenge_that_names_the_metadata_and_the_scope(
+    board_port: int, mcp_url: str
+) -> None:
+    refusal = post_to_loopback(board_port)
+
+    assert refusal.status_code == HTTPStatus.UNAUTHORIZED
+    challenge = refusal.headers["www-authenticate"]
+    assert challenge.startswith("Bearer ")
+    assert f'resource_metadata="{PUBLIC_ORIGIN}{METADATA_PATH}"' in challenge
+
+
+def test_a_token_that_is_no_token_of_the_issuer_gets_401(board_port: int) -> None:
+    assert post_to_loopback(board_port, "not-a-token").status_code == HTTPStatus.UNAUTHORIZED
+
+
+def test_a_token_without_the_scope_gets_403_insufficient_scope(
+    board_port: int, mcp_url: str, issuer: FakeIssuer
+) -> None:
+    refusal = post_to_loopback(board_port, resource_token(issuer, mcp_url, AGENT_SUBJECT, {"scope": "openid"}))
+
+    assert refusal.status_code == HTTPStatus.FORBIDDEN
+    assert "insufficient_scope" in refusal.headers["www-authenticate"]
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        pytest.param({"azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP]}, id="a-person-of-the-login-group"),
+        pytest.param({"groups": [AGENT_GROUP]}, id="an-agent-of-no-mcp-group"),
+    ],
+)
+def test_an_account_outside_the_mcp_group_gets_a_plain_403(
+    board_port: int, mcp_url: str, issuer: FakeIssuer, claims: dict[str, object]
+) -> None:
+    refusal = post_to_loopback(board_port, resource_token(issuer, mcp_url, AGENT_SUBJECT, claims))
+
+    assert refusal.status_code == HTTPStatus.FORBIDDEN
+    assert "www-authenticate" not in refusal.headers
+
+
+@pytest.mark.parametrize(
+    ("request_of", "status"),
+    [
+        pytest.param(an_origin_is_sent, HTTPStatus.FORBIDDEN, id="with-an-origin"),
+        pytest.param(a_get_is_sent, HTTPStatus.METHOD_NOT_ALLOWED, id="not-a-post"),
+        pytest.param(over_a_mebibyte_is_sent, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, id="over-a-mebibyte"),
+    ],
+)
+def test_an_admitted_agent_is_refused_a_request_the_endpoint_does_not_take(
+    board_port: int,
+    mcp_url: str,
+    issuer: FakeIssuer,
+    request_of: Callable[[int, str], httpx2.Response],
+    status: HTTPStatus,
+) -> None:
+    refusal = request_of(board_port, resource_token(issuer, mcp_url, AGENT_SUBJECT))
+
+    assert refusal.status_code == status
+
+
+def test_the_metadata_document_names_the_resource_and_is_served_without_a_credential(
+    board_port: int, mcp_url: str
+) -> None:
+    document = httpx2.get(f"http://{LOOPBACK_HOST}:{board_port}{METADATA_PATH}", headers={"Host": HOST})
+
+    assert document.status_code == HTTPStatus.OK
+    assert document.json()["resource"] == mcp_url

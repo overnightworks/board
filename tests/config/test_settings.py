@@ -7,9 +7,13 @@ from webauth.proxies import TrustedProxies
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
+    AGENT_GROUP_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     LOGIN_GROUP_SETTING,
+    MCP_CLIENT_ID_SETTING,
+    MCP_GROUP_SETTING,
+    MCP_SCOPE_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
     PUBLIC_ORIGIN_SETTING,
@@ -23,7 +27,16 @@ from board.config.settings import (
     read_sign_in_settings,
     setting_name,
 )
-from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID, LOGIN_GROUP, PUBLIC_ORIGIN
+from tests.support.sign_in import (
+    ADMIN_GROUP,
+    AGENT_GROUP,
+    CLIENT_ID,
+    LOGIN_GROUP,
+    MCP_CLIENT_ID,
+    MCP_GROUP,
+    MCP_SCOPE,
+    PUBLIC_ORIGIN,
+)
 
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
@@ -139,10 +152,16 @@ def test_the_sign_in_settings_name_the_issuer_the_origin_the_proxies_and_the_sec
 
 
 @pytest.mark.usefixtures("sign_in_settings")
-def test_the_realm_names_are_the_client_and_the_two_groups() -> None:
+def test_the_realm_names_are_the_client_the_groups_and_what_the_mcp_endpoint_admits() -> None:
     realm = read_realm_settings()
 
     assert (realm.client_id, str(realm.login_group), str(realm.admin_group)) == (CLIENT_ID, LOGIN_GROUP, ADMIN_GROUP)
+    assert (str(realm.mcp_group), realm.mcp_scope, str(realm.agent_group), realm.mcp_client_id) == (
+        MCP_GROUP,
+        MCP_SCOPE,
+        AGENT_GROUP,
+        MCP_CLIENT_ID,
+    )
 
 
 @pytest.mark.parametrize(
@@ -173,6 +192,8 @@ def test_a_malformed_sign_in_setting_refuses_the_start_naming_it(
     [
         pytest.param("REALM_LOGIN_GROUP", SENTINEL, id="a-login-group-that-is-no-path"),
         pytest.param("REALM_ADMIN_GROUP", "/apps/board/", id="an-admin-group-with-an-empty-segment"),
+        pytest.param("REALM_MCP_GROUP", SENTINEL, id="an-mcp-group-that-is-no-path"),
+        pytest.param("REALM_AGENT_GROUP", SENTINEL, id="an-agent-group-that-is-no-path"),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -232,4 +253,8 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
         OIDC_CLIENT_SECRET_FILE_SETTING,
         LOGIN_GROUP_SETTING,
         ADMIN_GROUP_SETTING,
+        MCP_GROUP_SETTING,
+        MCP_SCOPE_SETTING,
+        AGENT_GROUP_SETTING,
+        MCP_CLIENT_ID_SETTING,
     } <= every_setting()

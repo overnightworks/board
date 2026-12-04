@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 import pytest
 from webauth.admission import AdmissionConfig
 from webauth.config import WebAuthConfig, WebAuthSettingError
+from webauth.middleware.bearer_gate import ProtectedResource
 from webauth.oidc import OidcClientConfig
+from webauth.policies import AuthorizedParties
 
 from board.config.secret_files import StartRefusedError
 from board.host import sign_in
@@ -144,7 +146,7 @@ def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_n
 def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config() -> None:
     webauth_fields = {
         field.name
-        for config in (OidcClientConfig, WebAuthConfig, AdmissionConfig)
+        for config in (OidcClientConfig, WebAuthConfig, AdmissionConfig, ProtectedResource, AuthorizedParties)
         for field in dataclasses.fields(config)
     }
 

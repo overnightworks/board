@@ -2,8 +2,16 @@
 
 import socket
 import threading
+from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
+import httpx2
 import uvicorn
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from fastapi import FastAPI
 
 LOOPBACK_HOST = "127.0.0.1"
 SERVER_START_DEADLINE_SECONDS = 20
@@ -48,3 +56,30 @@ class SignalingServer(uvicorn.Server):
         """Whether the server listens, once its startup has ended or the deadline has passed."""
         self.settled.wait(SERVER_START_DEADLINE_SECONDS)
         return self.started
+
+
+class ToLoopback(httpx2.AsyncBaseTransport):
+    """Sends a request, whatever address it names, to a port on loopback, with the Host header it was made with."""
+
+    def __init__(self, port: int) -> None:
+        self._port = port
+        self._transport = httpx2.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        request.url = request.url.copy_with(scheme="http", host=LOOPBACK_HOST, port=self._port)
+        return await self._transport.handle_async_request(request)
+
+
+@contextmanager
+def serving_on_loopback(app: FastAPI, listener: socket.socket) -> Generator[None]:
+    """`app` served, lifespan included, on the port `listener` holds, until the block ends."""
+    server = SignalingServer(uvicorn.Config(app, log_config=None, proxy_headers=False))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    try:
+        if not server.wait_until_started():
+            raise RuntimeError("the app did not start serving")
+        yield
+    finally:
+        server.should_exit = True
+        thread.join(SERVER_STOP_TIMEOUT_SECONDS)

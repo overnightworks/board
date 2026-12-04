@@ -27,15 +27,19 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
 | `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |
-| `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
+| `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run, which serves no `/mcp`; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
 | `BOARD_TRUSTED_PROXIES` | The addresses and CIDR blocks of the proxies whose forwarding headers name the client, comma-separated. |
 | `BOARD_SESSION_SECRET_FILE` | The absolute path of the file that holds the secret that signs the session cookie, at least 32 characters. |
 | `BOARD_OIDC_CLIENT_SECRET_FILE` | The absolute path of the file that holds the client's secret at the issuer. |
 | `REALM_CLIENT_ID` | The client Board signs people in as. |
 | `REALM_LOGIN_GROUP` | The realm group whose members sign in, as a path such as `/apps/board`. |
 | `REALM_ADMIN_GROUP` | The group of those who administer, a path below the login group. |
+| `REALM_MCP_GROUP` | The group whose members' tokens `/mcp` admits, as a path. |
+| `REALM_MCP_SCOPE` | The one scope a token needs at `/mcp`, which the challenge asks for. |
+| `REALM_AGENT_GROUP` | The group of agent accounts, whose tokens `/mcp` admits and whose account Board creates at the first admission. |
+| `REALM_MCP_CLIENT_ID` | The client whose tokens, besides an agent's own, `/mcp` admits. |
 
-`board serve` reads the three `REALM_` names the platform gives every app of the realm and no other `REALM_` name; `board migrate` reads only the two database settings.
+`board serve` reads the seven `REALM_` names the platform gives every app of the realm and no other `REALM_` name; `board migrate` reads only the two database settings.
 
 ## Read on
 

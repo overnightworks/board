@@ -1,8 +1,8 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
-`/health` and `/health/live` once the database is at this image's schema; webauth serves `/auth/start`,
-`/auth/callback`, `/logout` and `/auth/backchannel-logout`. `board migrate` brings the database to that schema and
-reads only the database settings. A start refused for a known reason ends in one stderr line per refused setting or
-cause and a nonzero exit."""
+`/health`, `/health/live` and the agents' `/mcp` once the database is at this image's schema; webauth serves
+`/auth/start`, `/auth/callback`, `/logout` and `/auth/backchannel-logout`. `board migrate` brings the database to that
+schema and reads only the database settings. A start refused for a known reason ends in one stderr line per refused
+setting or cause and a nonzero exit."""
 
 import argparse
 from functools import partial
@@ -16,6 +16,7 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
 from board.host.app import create_app
+from board.host.mcp import build_mcp
 from board.host.session_language import session_account_language
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in
@@ -90,8 +91,9 @@ def serve_on_migrated_database(
             language_of=language_of,
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
+        mcp = build_mcp(sign_in.settings, sign_in.realm)
         sweep = sweeping_while_serving(partial(delete_expired_sessions, engine), SESSION_SWEEP_INTERVAL_SECONDS)
-        run_server(create_app(pages, DatabaseReadiness(engine), auth, sweep), host=host, port=port)
+        run_server(create_app(pages, DatabaseReadiness(engine), auth, mcp, sweep), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:

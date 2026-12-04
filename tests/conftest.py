@@ -3,13 +3,14 @@ from uuid import uuid4
 
 import logline.testing
 import pytest
+from agents.mcp_wire import MCP_ENDPOINT_PATH
 
 from board.host.main import main
 from board.web.words import LANGUAGES
 from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.page_build import page_of
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
-from tests.support.sign_in import fake_issuer, new_secret, sign_in_environment
+from tests.support.sign_in import PUBLIC_ORIGIN, fake_issuer, new_secret, sign_in_environment
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -59,6 +60,12 @@ def sign_in_settings(tmp_path: Path, client_secret: str, monkeypatch: pytest.Mon
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     return environment
+
+
+@pytest.fixture
+def mcp_url() -> str:
+    """The address of Board's MCP endpoint, which is the resource a token names as its audience."""
+    return f"{PUBLIC_ORIGIN}{MCP_ENDPOINT_PATH}"
 
 
 @pytest.fixture
