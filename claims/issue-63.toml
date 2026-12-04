@@ -1,8 +1,0 @@
-claim_id = "2f9565781e494f83a70b81439423069a"
-agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
-role = "builder"
-base = "6c46e527e73d1c055b717e7126702c7260a64222"
-branch = "claude/issue-63-board-s-mcp-admits-the-mcp-group-and-ref"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "src/board/config/settings.py", "src/board/host", "tests", "uv.lock"]
-opened_commit = "d108d78785da480771d2c7bba6eaf7ae9962f763"
-whole_reason = "One admission boundary: the pin, the settings it reads, the mount, its proof and the documents that name it change together or the start refuses."
