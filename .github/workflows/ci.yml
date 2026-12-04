@@ -76,14 +76,14 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.unit
           BOARD_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
-        run: pytest -n auto -m "not e2e"
+        run: coverage run -m pytest -n auto -m "not e2e"
 
       - name: Upload the unit coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-unit
-          path: .coverage.unit
+          path: .coverage.unit.*
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -189,14 +189,14 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.e2e
           BOARD_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
-        run: pytest -m e2e -n 2 --tracing retain-on-failure --screenshot only-on-failure --output test-results
+        run: coverage run -m pytest -m e2e -n 2 --tracing retain-on-failure --screenshot only-on-failure --output test-results
 
       - name: Upload the end-to-end coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-e2e
-          path: .coverage.e2e
+          path: .coverage.e2e.*
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -237,12 +237,13 @@ jobs:
           pattern: coverage-data-*
           merge-multiple: true
 
-      # The branch contract: 100 % over the unit and end-to-end runs together.
+      # The branch contract: fail_under (pyproject.toml) over the unit and
+      # end-to-end runs together.
       # The xml is the report the quality gate reads.
       - name: Judge the combined coverage
         run: |
-          coverage combine .coverage.unit .coverage.e2e
-          coverage report --fail-under=100
+          coverage combine .coverage.unit.* .coverage.e2e.*
+          coverage report
           coverage xml -o coverage.xml
 
       - name: Upload the coverage report
@@ -322,7 +323,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@e1c07a1a9fc3bec8c7b06276d99e9422dcff78bf # v0.31.0
     with:
       coverage-artifact: coverage
     secrets:

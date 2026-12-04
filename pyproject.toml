@@ -113,8 +113,6 @@ addopts = [
     "--import-mode=importlib",
     "--strict-markers",
     "--strict-config",
-    "--cov",
-    "--cov-report=term-missing",
     "--durations=0",
     "--durations-min=1",
 ]
@@ -126,15 +124,17 @@ markers = [
 # --- Coverage ---
 
 [tool.coverage.run]
-# The measured set has one owner, here: `--cov` in addopts turns measurement
-# on and takes its sources from this key, so every way of running the suite
-# measures the same files.
+# The measured set has one owner, here: `coverage run -m pytest` takes its
+# sources from this key, so every measured run measures the same files. Plain
+# pytest measures nothing and judges no floor.
 source = ["src"]
 branch = true
 # The unit and end-to-end runs happen on different runners; relative paths
 # let their data combine.
 relative_files = true
 parallel = true
+# The xdist workers and the end-to-end server are subprocesses.
+patch = ["subprocess"]
 # The generated words module is written by design-catalogs, whose `--check`
 # runs in `make lint` and in CI and fails on a stale module. Its sentence and
 # plural paths are proven by design-catalogs' own tests.
@@ -147,6 +147,9 @@ exclude_lines = [
     "if __name__ == .__main__.",
 ]
 show_missing = true
+# Judged where the unit and end-to-end data are combined; a run of part of
+# the code runs under plain pytest, which judges no floor.
+fail_under = 100
 
 # --- Vulture ---
 
@@ -173,6 +176,7 @@ layers = ["host", "web | store", "config"]
 
 [dependency-groups]
 dev = [
+    "coverage>=7.10",
     "cryptography>=50.0.2",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
@@ -180,7 +184,6 @@ dev = [
     "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.51.0#subdirectory=packages/testing",
     "pyright>=1.1.414",
     "pytest>=9.0.2",
-    "pytest-cov>=7.0.0",
     "pytest-playwright>=0.10.0",
     "pytest-randomly>=5.1.0",
     "pytest-xdist>=3.8.0",

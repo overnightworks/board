@@ -27,10 +27,10 @@ test:
 	uv run pytest -n auto -m "not e2e and not integration"
 
 test-stores:
-	scripts/test_stores.sh uv run pytest -n 4 -m integration --no-cov
+	scripts/test_stores.sh uv run pytest -n 4 -m integration
 
 e2e: frontend
-	scripts/test_stores.sh probe-run uv run pytest -m e2e -n 2 --no-cov
+	scripts/test_stores.sh probe-run uv run pytest -m e2e -n 2
 
 dead:
 	uv run vulture src/board

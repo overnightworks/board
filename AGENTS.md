@@ -7,9 +7,9 @@
 - `make install`: the Python dependencies; run it once.
 - `make lint`: ruff, pyright, the import contract and the catalog check; the static check to run locally.
 - `uv run pytest -n 4 <test paths or -k selection>`: the named unit tests with `PYTHONPATH=src`; the full suite runs in CI.
-- `scripts/test_stores.sh uv run pytest -n 4 --no-cov <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres service.
+- `scripts/test_stores.sh uv run pytest -n 4 <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres service.
 - `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.
-- `scripts/test_stores.sh probe-run uv run pytest tests/e2e --no-cov`: the render pass in Chromium over a migrated database; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
+- `scripts/test_stores.sh probe-run uv run pytest tests/e2e`: the render pass in Chromium over a migrated database; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
 - `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
 - `make dead`: vulture over `src/board`, which CI runs.
