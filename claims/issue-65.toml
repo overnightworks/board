@@ -1,0 +1,8 @@
+claim_id = "67f7cb2b859e442fa5e76105f4ffffa6"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
+role = "builder"
+base = "928647dbd4722b1b11368a0ec19b3d78af7566bb"
+branch = "claude/issue-65-board-answers-the-people-routes"
+scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/board/config/settings.py", "src/board/host", "src/board/store/accounts.py", "src/board/store/people.py", "tests", "uv.lock"]
+opened_commit = "da025719b6f75775682fc16073cbeb0ed224fa57"
+whole_reason = "webauth registers both routes in one call over a four-method port, so export cannot land without erase; the setting, gate, holdings and documents change together or the start or the documents lie."
