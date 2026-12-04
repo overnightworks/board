@@ -86,19 +86,22 @@ def counted(subject: str, *, dry_run: bool, sessions: int, accounts: int) -> dic
 
 
 @pytest.fixture
-def stored(migrated_database: ScratchDatabase) -> ScratchDatabase:
-    """The person with two sessions, and a bystander with one."""
-    seed_account(migrated_database, PERSON, sessions=2)
+def kind() -> AccountKind:
+    return AccountKind.PERSON
+
+
+@pytest.fixture
+def stored(migrated_database: ScratchDatabase, kind: AccountKind) -> ScratchDatabase:
+    """The person, of `kind`, with two sessions, and a bystander with one."""
+    seed_account(migrated_database, PERSON, kind=kind, sessions=2)
     seed_account(migrated_database, BYSTANDER, sessions=1)
     return migrated_database
 
 
 @pytest.mark.parametrize("kind", list(AccountKind), ids=lambda kind: kind.value)
 def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_and_a_second_dry_run_reads_zero(
-    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, kind: AccountKind
+    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
-    with stored.connect() as connection:
-        connection.execute("UPDATE accounts SET kind = %s WHERE id = %s", [kind.value, PERSON])
     token = people_token(issuer)
     before = held(stored)
     answers: list[Response] = []
@@ -184,6 +187,7 @@ def not_a_token(_issuer: FakeIssuer) -> str:
         pytest.param(not_a_token, 401, id="a-wrong-token"),
         pytest.param(partial(people_token, claims={"azp": MCP_CLIENT_ID}), 401, id="another-client"),
         pytest.param(partial(people_token, claims={"aud": "account"}), 401, id="another-audience"),
+        pytest.param(partial(people_token, claims={"iss": "https://other.example/realms/x"}), 401, id="another-issuer"),
         pytest.param(partial(people_token, claims={"exp": 1}), 401, id="an-expired-token"),
         pytest.param(partial(people_token, header={"typ": "JWT"}), 401, id="not-an-access-token-type"),
         pytest.param(
