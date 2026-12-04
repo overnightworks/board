@@ -4,6 +4,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
+from webauth.admission import AdmissionConfig
 from webauth.config import WebAuthConfig, WebAuthSettingError
 from webauth.oidc import OidcClientConfig
 
@@ -132,17 +133,19 @@ def test_an_address_webauth_refuses_ends_the_start_naming_the_setting_at_fault_w
     assert forbidden not in refusal
 
 
-def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_both(
+def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_the_admin_group_setting(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
 
-    assert refusal_of(build_directory, issuer) == "REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP"
+    assert refusal_of(build_directory, issuer).startswith("REALM_ADMIN_GROUP is refused: ")
 
 
 def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config() -> None:
     webauth_fields = {
-        field.name for config in (OidcClientConfig, WebAuthConfig) for field in dataclasses.fields(config)
+        field.name
+        for config in (OidcClientConfig, WebAuthConfig, AdmissionConfig)
+        for field in dataclasses.fields(config)
     }
 
     assert set(SETTING_OF_REFUSED_FIELD) <= webauth_fields

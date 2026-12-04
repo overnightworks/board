@@ -27,7 +27,6 @@ from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     CLIENT_ID_SETTING,
-    LOGIN_GROUP_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
     PUBLIC_ORIGIN_SETTING,
@@ -64,6 +63,7 @@ SETTING_OF_REFUSED_FIELD = {
     "post_logout_redirect_uri": PUBLIC_ORIGIN_SETTING,
     "allowed_hosts_exact": PUBLIC_ORIGIN_SETTING,
     "session_secret": SESSION_SECRET_FILE_SETTING,
+    "admin_group": ADMIN_GROUP_SETTING,
 }
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
@@ -131,8 +131,8 @@ def _web_auth_config(settings: SignInSettings, session_secret: SecretStr) -> Web
 def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfig:
     try:
         return AdmissionConfig(bound_issuer=client.issuer, login_group=realm.login_group, admin_group=realm.admin_group)
-    except ValueError:
-        raise StartRefusedError(f"{ADMIN_GROUP_SETTING} must lie below {LOGIN_GROUP_SETTING}") from None
+    except WebAuthSettingError as refusal:
+        raise _refused_setting(refusal) from None
 
 
 def _logout_page_text(language_of: LanguageOf) -> Callable[[Request], LogoutPageText]:
