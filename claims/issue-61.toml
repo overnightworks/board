@@ -1,7 +1,0 @@
-claim_id = "0f2ef7c86ea741708f3e3aee600eaf2c"
-agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
-role = "builder"
-base = "a5b6d7b6fb16447a743461a8d1d95cbec572f81e"
-branch = "claude/issue-61-pin-the-quality-workflows-to-v0-33-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
-opened_commit = "390d24fc0972c6e896aa01e57982d87db356aad3"
