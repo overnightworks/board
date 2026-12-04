@@ -1,5 +1,5 @@
 claim_id = "6d9012c2385d426da78a2c749e8322b9"
-agent = "Claude 6ed9ab90-704e-4c68-ab0d-bbd1a35440c3"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
 role = "builder"
 base = "b3a500ed826a08960976217b26169e5fda9feb56"
 branch = "claude/issue-51-take-webauth-v0-52-0"
