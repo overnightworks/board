@@ -5,12 +5,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from agents.mcp_wire import MCP_ENDPOINT_PATH
+from agents.turn import MAX_EVENT_BYTES
 from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
 from webauth.middleware import SessionGate
 from webauth.oidc import discover_oidc_client_config
 from webauth.policies import (
+    BodySizePolicy,
+    BodySizeRule,
     CspDirective,
     CsrfPolicy,
     PathRules,
@@ -73,6 +77,10 @@ SETTING_OF_REFUSED_FIELD = {
 }
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
+# The front reads a body up to `MAX_EVENT_BYTES` and refuses more itself; webauth's smaller default would answer first.
+MCP_BODY_SIZE = BodySizePolicy(
+    rules=(BodySizeRule(PathRules(exact=frozenset({MCP_ENDPOINT_PATH})), MAX_EVENT_BYTES, methods=frozenset({"POST"})),)
+)
 
 
 @dataclass(frozen=True)
@@ -170,6 +178,7 @@ def build_sign_in(
                 )
             ),
             csrf_origin=CsrfPolicy(),
+            body_size=MCP_BODY_SIZE,
             rate_limit=RateLimitPolicy(exempt=HEALTH_PATH_RULES),
         ),
         oidc=OidcSignIn(

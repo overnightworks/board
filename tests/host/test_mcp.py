@@ -10,6 +10,7 @@ from agents.mcp_wire import MCP_ENDPOINT_PATH
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import (
     AGENT_SUBJECT,
+    DISCOVER,
     METADATA_PATH,
     post_to_loopback,
     request_to_loopback,
@@ -113,6 +114,17 @@ def test_an_admitted_agent_is_refused_a_request_the_endpoint_does_not_take(
     refusal = request_of(board_port, resource_token(issuer, mcp_url, AGENT_SUBJECT))
 
     assert refusal.status_code == status
+
+
+@pytest.mark.parametrize("size", [100 * 1024, MEBIBYTE], ids=["a-hundred-kibibytes", "a-mebibyte"])
+def test_an_admitted_agents_post_up_to_a_mebibyte_is_not_refused_as_too_large(
+    board_port: int, mcp_url: str, issuer: FakeIssuer, size: int
+) -> None:
+    body = DISCOVER.encode() + b" " * (size - len(DISCOVER))
+
+    answer = post_to_loopback(board_port, resource_token(issuer, mcp_url, AGENT_SUBJECT), body=body)
+
+    assert answer.status_code != HTTPStatus.REQUEST_ENTITY_TOO_LARGE
 
 
 def test_the_metadata_document_names_the_resource_and_is_served_without_a_credential(
