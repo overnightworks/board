@@ -34,17 +34,19 @@ from board.config.settings import (
     SESSION_SECRET_FILE_SETTING,
 )
 from board.web.health import HEALTH_PATHS
-from board.web.languages import language_of_request
 from board.web.pages import SIGN_IN_ADDRESSES
 from board.web.words import text
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastapi import Request
     from pydantic import SecretStr
     from webauth.oidc import OidcClientConfig, ProviderMetadataFetch
     from webauth.web_auth import WebAuthStores
 
     from board.config.settings import RealmSettings, SignInSettings
+    from board.web.languages import LanguageOf
     from board.web.pages import Pages
 
 SIGN_IN_PATHS = SignInPaths(
@@ -133,15 +135,21 @@ def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfi
         raise StartRefusedError(f"{ADMIN_GROUP_SETTING} must lie below {LOGIN_GROUP_SETTING}") from None
 
 
-def _logout_page_text(request: Request) -> LogoutPageText:
-    language = language_of_request(request)
-    return LogoutPageText(language=language, button_label=text(language, "logout.button"))
+def _logout_page_text(language_of: LanguageOf) -> Callable[[Request], LogoutPageText]:
+    def logout_page_text(request: Request) -> LogoutPageText:
+        language = language_of(request)
+        return LogoutPageText(language=language, button_label=text(language, "logout.button"))
+
+    return logout_page_text
 
 
-def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuthStores) -> WebAuth:
+def build_sign_in(
+    sign_in: SignInConfiguration, *, pages: Pages, language_of: LanguageOf, stores: WebAuthStores
+) -> WebAuth:
     """Board's auth, built before its routes: webauth serves the sign-in routes and the gate once `install` puts them
     on the app. Raises `StartRefusedError` for a secret file that cannot be read, a setting webauth refuses and a
-    discovery that fails."""
+    discovery that fails. `language_of` is the language decision the pages were loaded with; the issuer's `ui_locales`
+    and the log-out page follow it."""
     settings, realm = sign_in.settings, sign_in.realm
     client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
     session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
@@ -165,8 +173,8 @@ def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuth
             groups=_admission(realm, client),
             pages=SignInPages(
                 refused=pages.sign_in_pages.refused,
-                logout_page_text=_logout_page_text,
-                ui_language=language_of_request,
+                logout_page_text=_logout_page_text(language_of),
+                ui_language=language_of,
             ),
             issuer_calls=sign_in.issuer_calls,
         ),

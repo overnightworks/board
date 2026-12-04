@@ -1,5 +1,4 @@
 import logging
-import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Final
 
@@ -13,10 +12,9 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, require_head
 from board.store.schema import metadata
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.integration
@@ -27,15 +25,6 @@ INSERT_ROBOT_ACCOUNT: Final = (
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
 FOREIGN_REVISION = "foreign-revision"
-WAIT_SECONDS = 20
-POLL_SECONDS = 0.05
-
-
-def wait_for(condition: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + WAIT_SECONDS
-    while not condition():
-        assert time.monotonic() < deadline, "the condition did not come about"
-        time.sleep(POLL_SECONDS)
 
 
 def migrate_to_head() -> None:

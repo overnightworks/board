@@ -1,5 +1,5 @@
 """The Postgres Board's processes share: the engine, `board migrate`, the start's check that the schema is the image's
-head, the readiness check and the sign-in's two transactions.
+head, the readiness check and the sign-in's two transactions and the sweep of expired sessions.
 
 The URL names no password and the password file holds only it; neither value reaches a log or an error line: the engine
 hides statement parameters and never sets `echo`, which keeps `sqlalchemy.engine` at SQLAlchemy's default WARNING (its
@@ -22,7 +22,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
-from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, sign_in_entry
+from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, delete_expired, sign_in_entry
 
 from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
@@ -31,6 +31,7 @@ from board.store.schema import sessions
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from datetime import datetime
 
     from sqlalchemy import Connection
     from webauth.ports import AuditSink, SessionRecordStore, SignInStores
@@ -225,3 +226,10 @@ class PostgresSignIn:
     def session_transaction(self) -> Generator[SessionRecordStore]:
         with database_errors_as_store_errors(), self.engine.begin() as connection:
             yield PostgresSessionStore(connection, PostgresSubjectUserStore(connection), sessions)
+
+
+def delete_expired_sessions(engine: Engine, now: datetime) -> int:
+    """Deletes every session that ended before `now`, a timezone-aware instant, in a transaction of its own, and answers
+    how many went. A database that fails raises `StoreUnavailableError` or `SessionStoreError`."""
+    with database_errors_as_store_errors(), engine.begin() as connection:
+        return delete_expired(connection, sessions, now)

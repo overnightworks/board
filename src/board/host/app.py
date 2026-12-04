@@ -11,14 +11,20 @@ if TYPE_CHECKING:
 
     from webauth.web_auth import WebAuth
 
+    from board.host.session_sweep import Lifespan
     from board.web.pages import Pages
 
 
-def create_app(pages: Pages, database_answers: Callable[[], Awaitable[bool]], auth: WebAuth) -> FastAPI:
+def create_app(
+    pages: Pages,
+    database_answers: Callable[[], Awaitable[bool]],
+    auth: WebAuth,
+    lifespan: Lifespan | None = None,
+) -> FastAPI:
     """The composition root: the app with its pages, its account and readiness paths, and webauth's sign-in routes and
-    gate, installed after the last route."""
+    gate, installed after the last route. `lifespan` runs while the app serves."""
     # The pages are the whole surface; no schema or documentation routes.
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     serve_pages(app, pages)
     serve_health(app, database_answers)
     serve_account(app)

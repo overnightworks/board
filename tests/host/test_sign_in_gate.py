@@ -7,7 +7,7 @@ import pytest
 
 from board.web.health import HEALTH_PATHS
 from board.web.pages import load_pages
-from tests.support.sign_in import composed_app
+from tests.support.sign_in import composed_app, language_of_the_browser
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,7 +51,7 @@ def test_a_page_is_answered_under_a_policy_that_admits_the_shells_styles_without
     policy = signed_out.get("/login").headers["content-security-policy"]
     style_directive = next(part for part in policy.split(";") if part.strip().startswith("style-src"))
 
-    style_sources = load_pages(build_directory).shell.style_sources
+    style_sources = load_pages(build_directory, language_of_the_browser).shell.style_sources
     assert style_sources
     assert all(source in style_directive for source in style_sources)
     assert "'unsafe-inline'" not in policy

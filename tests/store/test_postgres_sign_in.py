@@ -6,27 +6,18 @@ import pytest
 from webauth.postgres import PostgresSessionStore
 from webauth_testing.store_contract import STORE_CHECKS, StoreAdapter
 
-from board.config.settings import read_database_settings
 from board.store.accounts import LoggingAuditSink, PostgresSubjectUserStore
-from board.store.postgres import PostgresSignIn, database_engine
+from board.store.postgres import PostgresSignIn
 from board.store.schema import sessions
 from tests.support.sign_in_stores import SignInTransactionOver
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from sqlalchemy import Engine
     from webauth_testing.store_contract import StoreCheck
 
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture
-def engine(migrated_database: ScratchDatabase) -> Iterator[Engine]:
-    with database_engine(read_database_settings()) as engine:
-        yield engine
 
 
 @pytest.mark.parametrize("check", STORE_CHECKS, ids=lambda check: check.name)
