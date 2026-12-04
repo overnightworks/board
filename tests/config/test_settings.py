@@ -165,6 +165,24 @@ def test_the_realm_names_are_the_client_the_groups_and_what_the_mcp_endpoint_adm
 
 
 @pytest.mark.parametrize(
+    ("people_client", "expected"),
+    [
+        pytest.param(None, None, id="unset"),
+        pytest.param("", None, id="empty"),
+        pytest.param("platform-people", "platform-people", id="set"),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_the_people_client_is_optional_and_an_empty_one_counts_as_unset(
+    monkeypatch: pytest.MonkeyPatch, people_client: str | None, expected: str | None
+) -> None:
+    if people_client is not None:
+        monkeypatch.setenv("REALM_PEOPLE_CLIENT_ID", people_client)
+
+    assert read_realm_settings().people_client_id == expected
+
+
+@pytest.mark.parametrize(
     ("setting", "value"),
     [
         pytest.param("BOARD_PUBLIC_ORIGIN", f"{PUBLIC_ORIGIN}/path", id="an-origin-with-a-path"),

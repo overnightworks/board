@@ -124,7 +124,7 @@ def composed_app(
     configuration = sign_in_configuration(issuer)
     auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
     mcp = build_mcp(configuration.settings, configuration.realm)
-    return SignedOutApp(create_app(pages, database_answers, auth, mcp), auth.config)
+    return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
 
 
 def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "anna") -> Mapping[str, object]:

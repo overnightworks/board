@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fastapi.testclient import TestClient
-    from httpx import Response
+    from httpx2 import Response
     from psycopg.rows import TupleRow
     from webauth_testing import FakeIssuer
 
@@ -111,7 +111,10 @@ def seed_account(
             )
 
 
-def held(database: ScratchDatabase) -> tuple[list[TupleRow], list[TupleRow]]:
+type Held = tuple[list[TupleRow], list[TupleRow]]
+
+
+def held(database: ScratchDatabase) -> Held:
     """The accounts and the sessions the database holds, as rows."""
     return (
         database.rows("SELECT id, username, role, kind FROM accounts ORDER BY id"),

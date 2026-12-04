@@ -31,6 +31,7 @@ from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     CLIENT_ID_SETTING,
+    LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_SCOPE_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
@@ -70,6 +71,8 @@ SETTING_OF_REFUSED_FIELD = {
     "allowed_hosts_exact": PUBLIC_ORIGIN_SETTING,
     "session_secret": SESSION_SECRET_FILE_SETTING,
     "admin_group": ADMIN_GROUP_SETTING,
+    # What `install_people_routes` refuses: the app's name is the login group's.
+    "oidc.groups.login_group": LOGIN_GROUP_SETTING,
     # What `ProtectedResource` refuses: the endpoint URL is the public origin's, the party is the MCP client's.
     "url": PUBLIC_ORIGIN_SETTING,
     "scope": MCP_SCOPE_SETTING,

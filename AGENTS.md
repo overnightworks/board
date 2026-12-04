@@ -37,3 +37,4 @@
 - `README.md`: read to install Board, serve the page and release it.
 - `docs/VISION.md`: read when judging whether a change fits what Board is for.
 - `docs/ARCHITECTURE.md`: read when a change moves a part, a boundary or a dependency direction.
+- `docs/person-data.md`: read when a change adds data about a person, since the people routes must export and erase it.

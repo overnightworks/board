@@ -18,6 +18,7 @@ from tests.support.people import (
     ID_TOKEN,
     PEOPLE_CLIENT_ID,
     REFRESH_TOKEN,
+    Held,
     ask,
     erase,
     held,
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastapi import FastAPI
-    from httpx import Response
+    from httpx2 import Response
     from webauth_testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
@@ -101,7 +102,7 @@ def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_an
     token = people_token(issuer)
     before = held(stored)
     answers: list[Response] = []
-    held_after_the_dry_run: list[tuple[list, list]] = []
+    held_after_the_dry_run: list[Held] = []
 
     def erasing(client: TestClient) -> None:
         answers.append(erase(client, PERSON, token, dry_run=True))
@@ -168,17 +169,25 @@ def test_an_unknown_subject_exports_nothing_counts_zero_and_creates_no_account(
     assert held(stored) == before
 
 
+def no_credential(_issuer: FakeIssuer) -> None:
+    return None
+
+
+def not_a_token(_issuer: FakeIssuer) -> str:
+    return "not-a-token"
+
+
 @pytest.mark.parametrize(
     ("token_of", "status"),
     [
-        pytest.param(lambda _issuer: None, 401, id="no-credential"),
-        pytest.param(lambda _issuer: "not-a-token", 401, id="a-wrong-token"),
-        pytest.param(lambda issuer: people_token(issuer, {"azp": MCP_CLIENT_ID}), 401, id="another-client"),
-        pytest.param(lambda issuer: people_token(issuer, {"aud": "account"}), 401, id="another-audience"),
-        pytest.param(lambda issuer: people_token(issuer, {"exp": 1}), 401, id="an-expired-token"),
-        pytest.param(lambda issuer: people_token(issuer, header={"typ": "JWT"}), 401, id="not-an-access-token-type"),
+        pytest.param(no_credential, 401, id="no-credential"),
+        pytest.param(not_a_token, 401, id="a-wrong-token"),
+        pytest.param(partial(people_token, claims={"azp": MCP_CLIENT_ID}), 401, id="another-client"),
+        pytest.param(partial(people_token, claims={"aud": "account"}), 401, id="another-audience"),
+        pytest.param(partial(people_token, claims={"exp": 1}), 401, id="an-expired-token"),
+        pytest.param(partial(people_token, header={"typ": "JWT"}), 401, id="not-an-access-token-type"),
         pytest.param(
-            lambda issuer: people_token(issuer, {"groups": [LOGIN_GROUP]}), 403, id="a-member-outside-the-admin-group"
+            partial(people_token, claims={"groups": [LOGIN_GROUP]}), 403, id="a-member-outside-the-admin-group"
         ),
     ],
 )
@@ -219,7 +228,7 @@ def test_an_admins_browser_session_without_a_token_is_refused_and_leaves_the_sto
     stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
     answers: list[Response] = []
-    held_after_the_sign_in: list[tuple[list, list]] = []
+    held_after_the_sign_in: list[Held] = []
 
     def asking(client: TestClient) -> None:
         sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
