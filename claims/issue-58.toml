@@ -1,0 +1,7 @@
+claim_id = "23bbc705141e4e79a22f4e849e7f0a98"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
+role = "builder"
+base = "2eab10d992afbf8ee4504e097e1d246404703329"
+branch = "claude/issue-58-board-pins-quality-v0-32-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
+opened_commit = "66d28f149c7feaa6650ab33f695a64158fdcd5c5"
