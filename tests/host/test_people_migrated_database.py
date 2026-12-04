@@ -263,7 +263,8 @@ def test_without_the_people_client_neither_route_exists(
 
     asked(build_directory, issuer, asking)
 
-    assert [answer.status_code for answer in answers] == [401, 401]
+    # The export is refused by the session gate, the erasure by the origin check that precedes it.
+    assert [answer.status_code for answer in answers] == [401, 403]
     assert held(stored) == before
 
 
