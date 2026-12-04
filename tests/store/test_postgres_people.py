@@ -1,4 +1,4 @@
-"""Board's person holdings against the sign-in lock that every sign-in, logout and token admission of every pod takes."""
+"""Board's person holdings against the sign-in lock that every sign-in, logout and token admission takes."""
 
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
