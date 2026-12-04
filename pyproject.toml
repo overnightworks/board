@@ -7,6 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.16",
     "fastapi>=0.123.7",
+    "overnightworks-agents[mcp-server] @ git+https://github.com/overnightworks/agents@v0.94.0",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
     "overnightworks-webauth[postgres] @ git+https://github.com/overnightworks/webauth@v0.52.0",
     "psycopg[binary]>=3.2",
@@ -27,6 +28,7 @@ build-backend = "hatchling.build"
 # The overnightworks libraries are built from their git tags; a named package
 # overrides a global --no-build, so every other package still installs as a wheel.
 no-binary-package = [
+    "overnightworks-agents",
     "overnightworks-design",
     "overnightworks-logline",
     "overnightworks-webauth",
@@ -180,6 +182,7 @@ dev = [
     "cryptography>=50.0.2",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
+    "overnightworks-agents[mcp-client] @ git+https://github.com/overnightworks/agents@v0.94.0",
     "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
     "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.52.0#subdirectory=packages/testing",
     "pyright>=1.1.414",

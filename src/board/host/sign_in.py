@@ -5,12 +5,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from agents.mcp_wire import MCP_ENDPOINT_PATH
+from agents.turn import MAX_EVENT_BYTES
 from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
 from webauth.middleware import SessionGate
 from webauth.oidc import discover_oidc_client_config
 from webauth.policies import (
+    BodySizePolicy,
+    BodySizeRule,
     CspDirective,
     CsrfPolicy,
     PathRules,
@@ -27,6 +31,8 @@ from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     CLIENT_ID_SETTING,
+    MCP_CLIENT_ID_SETTING,
+    MCP_SCOPE_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
     PUBLIC_ORIGIN_SETTING,
@@ -64,9 +70,17 @@ SETTING_OF_REFUSED_FIELD = {
     "allowed_hosts_exact": PUBLIC_ORIGIN_SETTING,
     "session_secret": SESSION_SECRET_FILE_SETTING,
     "admin_group": ADMIN_GROUP_SETTING,
+    # What `ProtectedResource` refuses: the endpoint URL is the public origin's, the party is the MCP client's.
+    "url": PUBLIC_ORIGIN_SETTING,
+    "scope": MCP_SCOPE_SETTING,
+    "client_ids": MCP_CLIENT_ID_SETTING,
 }
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
+# The front reads a body up to `MAX_EVENT_BYTES` and refuses more itself; webauth's smaller default would answer first.
+MCP_BODY_SIZE = BodySizePolicy(
+    rules=(BodySizeRule(PathRules(exact=frozenset({MCP_ENDPOINT_PATH})), MAX_EVENT_BYTES, methods=frozenset({"POST"})),)
+)
 
 
 @dataclass(frozen=True)
@@ -80,7 +94,7 @@ class SignInConfiguration:
     fetch_provider_metadata: ProviderMetadataFetch
 
 
-def _refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
+def refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
     """The start's refusal naming the setting behind `refusal`; a field the map lacks is Board's own defect."""
     if refusal.field not in SETTING_OF_REFUSED_FIELD:
         raise refusal
@@ -106,7 +120,7 @@ def _discovered_client(
             leeway_seconds=OIDC_LEEWAY_SECONDS,
         )
     except WebAuthSettingError as refusal:
-        raise _refused_setting(refusal) from None
+        raise refused_setting(refusal) from None
     except WebAuthError as failure:
         raise StartRefusedError(f"{OIDC_ISSUER_SETTING} names an issuer whose discovery failed: {failure}") from None
 
@@ -125,14 +139,14 @@ def _web_auth_config(settings: SignInSettings, session_secret: SecretStr) -> Web
             cookie_secure=True,
         )
     except WebAuthSettingError as refusal:
-        raise _refused_setting(refusal) from None
+        raise refused_setting(refusal) from None
 
 
 def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfig:
     try:
         return AdmissionConfig(bound_issuer=client.issuer, login_group=realm.login_group, admin_group=realm.admin_group)
     except WebAuthSettingError as refusal:
-        raise _refused_setting(refusal) from None
+        raise refused_setting(refusal) from None
 
 
 def _logout_page_text(language_of: LanguageOf) -> Callable[[Request], LogoutPageText]:
@@ -164,6 +178,7 @@ def build_sign_in(
                 )
             ),
             csrf_origin=CsrfPolicy(),
+            body_size=MCP_BODY_SIZE,
             rate_limit=RateLimitPolicy(exempt=HEALTH_PATH_RULES),
         ),
         oidc=OidcSignIn(

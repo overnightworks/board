@@ -108,6 +108,11 @@ class RealmSettings(BaseSettings):
     # The group whose members sign in, and the group of those who administer.
     login_group: RealmGroup
     admin_group: RealmGroup
+    # What `/mcp` admits: the group, the scope and the client of an agent's token, and the group of agent accounts.
+    mcp_group: RealmGroup
+    mcp_scope: str = Field(min_length=1)
+    agent_group: RealmGroup
+    mcp_client_id: str = Field(min_length=1)
 
 
 def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
@@ -124,6 +129,10 @@ OIDC_CLIENT_SECRET_FILE_SETTING = _setting_of(SignInSettings, "oidc_client_secre
 CLIENT_ID_SETTING = _setting_of(RealmSettings, "client_id")
 LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
 ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
+MCP_GROUP_SETTING = _setting_of(RealmSettings, "mcp_group")
+MCP_SCOPE_SETTING = _setting_of(RealmSettings, "mcp_scope")
+AGENT_GROUP_SETTING = _setting_of(RealmSettings, "agent_group")
+MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
 
 
 def _cause_of(error_type: str) -> str:

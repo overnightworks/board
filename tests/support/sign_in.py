@@ -13,6 +13,7 @@ from webauth_testing import FakeIssuer
 
 from board.config.settings import read_realm_settings, read_sign_in_settings
 from board.host.app import create_app
+from board.host.mcp import build_mcp
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
 from board.web.languages import language_decision
@@ -33,6 +34,10 @@ ISSUER_URL = f"https://issuer.example{REALM_PATH}"
 CLIENT_ID = "board"
 LOGIN_GROUP = "/apps/board"
 ADMIN_GROUP = "/apps/board/admin"
+MCP_GROUP = "/apps/board/mcp"
+AGENT_GROUP = "/agents"
+MCP_SCOPE = "board:mcp"
+MCP_CLIENT_ID = "board-mcp"
 PUBLIC_ORIGIN = "https://board.test"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
@@ -63,6 +68,10 @@ def sign_in_environment(
         "REALM_CLIENT_ID": CLIENT_ID,
         "REALM_LOGIN_GROUP": LOGIN_GROUP,
         "REALM_ADMIN_GROUP": ADMIN_GROUP,
+        "REALM_MCP_GROUP": MCP_GROUP,
+        "REALM_MCP_SCOPE": MCP_SCOPE,
+        "REALM_AGENT_GROUP": AGENT_GROUP,
+        "REALM_MCP_CLIENT_ID": MCP_CLIENT_ID,
     }
 
 
@@ -112,10 +121,10 @@ def composed_app(
     language_of: LanguageOf = language_of_the_browser,
 ) -> SignedOutApp:
     pages = load_pages(build_directory, language_of)
-    auth = build_sign_in(
-        sign_in_configuration(issuer), pages=pages, language_of=language_of, stores=single_process_stores()
-    )
-    return SignedOutApp(create_app(pages, database_answers, auth), auth.config)
+    configuration = sign_in_configuration(issuer)
+    auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
+    mcp = build_mcp(configuration.settings, configuration.realm)
+    return SignedOutApp(create_app(pages, database_answers, auth, mcp), auth.config)
 
 
 def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "anna") -> Mapping[str, object]:

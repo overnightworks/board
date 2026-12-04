@@ -4,8 +4,6 @@ server on loopback that answers the redirects the real issuer would send."""
 
 import datetime
 import json
-import threading
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
@@ -20,12 +18,13 @@ from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
 from board.host.sign_in import SIGN_IN_PATHS
-from tests.support.loopback import SERVER_STOP_TIMEOUT_SECONDS, SignalingServer
+from tests.support.loopback import serving
 from tests.support.sign_in import LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Generator, Mapping
+    from collections.abc import Mapping
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from starlette.requests import Request
@@ -119,19 +118,8 @@ def write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
     return key_file, certificate_file
 
 
-@contextmanager
-def serving_over_https(app: Starlette, listener: socket.socket, directory: Path) -> Generator[None]:
+def serving_over_https(app: Starlette, listener: socket.socket, directory: Path) -> AbstractContextManager[None]:
     """Serves `app` on `listener` over https until the block ends."""
     key_file, certificate_file = write_self_signed_certificate(directory)
-    server = SignalingServer(
-        uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
-    )
-    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
-    thread.start()
-    if not server.wait_until_started():
-        raise RuntimeError("the issuer's pages did not start")
-    try:
-        yield
-    finally:
-        server.should_exit = True
-        thread.join(timeout=SERVER_STOP_TIMEOUT_SECONDS)
+    config = uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
+    return serving(config, listener)
