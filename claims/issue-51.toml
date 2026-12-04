@@ -1,8 +1,0 @@
-claim_id = "6d9012c2385d426da78a2c749e8322b9"
-agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
-role = "builder"
-base = "b3a500ed826a08960976217b26169e5fda9feb56"
-branch = "claude/issue-51-take-webauth-v0-52-0"
-scope = ["pyproject.toml", "src/board/host/sign_in.py", "tests/host/test_sign_in.py", "uv.lock"]
-opened_commit = "245adcd36d24047d575902262f6295511316ff46"
-whole_reason = "One pin raise and the one refusal map it changes, with the tests that prove the map."
