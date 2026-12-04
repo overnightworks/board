@@ -1,0 +1,7 @@
+claim_id = "1c09dae676d14341aa5b375ab3799cd6"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
+role = "builder"
+base = "b3a500ed826a08960976217b26169e5fda9feb56"
+branch = "claude/issue-46-he-blesses-board-s-vision"
+scope = ["AGENTS.md", "README.md", "docs/VISION.md"]
+opened_commit = "543cab7bff0c0647f43627f18c5193eac77096e5"
