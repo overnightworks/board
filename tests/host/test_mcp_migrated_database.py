@@ -1,14 +1,14 @@
 """Board's `/mcp` composed by `board serve` over a migrated database: an admitted agent has an account of the kind
 agent afterwards, and a refused caller leaves the store as it was."""
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
-from board.host.main import main
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, post_to_loopback, resource_token, tools_declared_to
-from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID, issuer_arguments
+from tests.support.serve import serve_and_run
+from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,14 +24,14 @@ ACCOUNTS = "SELECT id, role, kind FROM accounts"
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-def serve_and_run(build_directory: Path, issuer: FakeIssuer, body: Callable[[int], None]) -> None:
+def serve_on_loopback(build_directory: Path, issuer: FakeIssuer, body: Callable[[int], None]) -> None:
     """`board serve` over the environment, its app on a loopback port while `body` runs with the port."""
 
-    def run_the_app(app: FastAPI, **_options: Any) -> None:
+    def run_on_loopback(app: FastAPI) -> None:
         with bound_loopback_socket() as listener, serving_on_loopback(app, listener):
             body(listener.getsockname()[1])
 
-    main(["serve"], run_server=run_the_app, build_directory=build_directory, **issuer_arguments(issuer))
+    serve_and_run(build_directory, issuer, run_on_loopback)
 
 
 def test_an_agent_of_the_mcp_group_finds_no_tool_and_has_one_account_of_the_kind_agent_afterwards(
@@ -41,7 +41,7 @@ def test_an_agent_of_the_mcp_group_finds_no_tool_and_has_one_account_of_the_kind
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
         assert [tools_declared_to(port, mcp_url, token) for _ in range(2)] == [(), ()]
 
-    serve_and_run(build_directory, issuer, discover)
+    serve_on_loopback(build_directory, issuer, discover)
 
     assert migrated_database.rows(ACCOUNTS) == [(AGENT_SUBJECT, "user", "agent")]
 
@@ -71,7 +71,7 @@ def test_a_refused_caller_leaves_the_store_untouched(
     def refuse(port: int) -> None:
         statuses.append(post_to_loopback(port, token).status_code)
 
-    serve_and_run(build_directory, issuer, refuse)
+    serve_on_loopback(build_directory, issuer, refuse)
 
     assert statuses == [status]
     assert migrated_database.rows(ACCOUNTS) == []
