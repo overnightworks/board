@@ -2,7 +2,7 @@
 
 import socket
 import threading
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -71,15 +71,20 @@ class ToLoopback(httpx2.AsyncBaseTransport):
 
 
 @contextmanager
-def serving_on_loopback(app: FastAPI, listener: socket.socket) -> Generator[None]:
-    """`app` served, lifespan included, on the port `listener` holds, until the block ends."""
-    server = SignalingServer(uvicorn.Config(app, log_config=None, proxy_headers=False))
+def serving(config: uvicorn.Config, listener: socket.socket) -> Generator[None]:
+    """An app served as `config` says on the port `listener` holds, until the block ends."""
+    server = SignalingServer(config)
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
     try:
         if not server.wait_until_started():
-            raise RuntimeError("the app did not start serving")
+            raise RuntimeError("the server did not start")
         yield
     finally:
         server.should_exit = True
         thread.join(SERVER_STOP_TIMEOUT_SECONDS)
+
+
+def serving_on_loopback(app: FastAPI, listener: socket.socket) -> AbstractContextManager[None]:
+    """`app` served, lifespan included, on the port `listener` holds, until the block ends."""
+    return serving(uvicorn.Config(app, log_config=None, proxy_headers=False), listener)
