@@ -39,7 +39,7 @@ Settings come from the environment, and a secret only as a file whose absolute p
 
 ## Read on
 
-- [`docs/VISION.md`](docs/VISION.md): what Board is for; a draft until the operator blesses it.
+- [`docs/VISION.md`](docs/VISION.md): what Board is for.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the parts and how a request is answered.
 - [`AGENTS.md`](AGENTS.md): the commands and rules for an agent that changes Board.
 - `make -n <target>` prints a command; the targets are the `.PHONY` line of the `Makefile`.

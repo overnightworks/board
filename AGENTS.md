@@ -35,5 +35,5 @@
 ## Documents
 
 - `README.md`: read to install Board, serve the page and release it.
-- `docs/VISION.md`: read when judging whether a change fits what Board is for; a draft until blessed.
+- `docs/VISION.md`: read when judging whether a change fits what Board is for.
 - `docs/ARCHITECTURE.md`: read when a change moves a part, a boundary or a dependency direction.

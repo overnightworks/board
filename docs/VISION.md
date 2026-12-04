@@ -1,12 +1,10 @@
 # Board vision
 
-This is a draft until the operator blesses it.
-
 ## What it does
 
 Board is the one place where the operator of many agent sessions sees who needs him and acts, with as few moves as possible. Every decision and every command his agents need from him waits there, and he gets through them quickly, behind his sign-in; he decides from any device.
 
-A rail at the side holds three views and a console. Agents shows his company as the hierarchy of its roles, read from his organisation, whatever their names, however many stand at the top and however deep it goes. Each role shows one state: running, standing since a given time, not started, or ended in error. It also shows how many decisions and commands it has open, and it marks when one of them waits on him. Decisions and Commands hold what waits, each kind in its own list. The Console is where he talks to a session. Every act has one place, always the same way, and the page explains itself; nothing is shown twice.
+A rail at the side holds four views and a console. Agents shows his company as the hierarchy of its roles, read from his organisation, whatever their names, however many stand at the top and however deep it goes. Each role shows one state: running, standing since a given time, not started, or ended in error. It also shows how many decisions and commands it has open, and it marks when one of them waits on him. Decisions and Commands hold what waits, each kind in its own list. Progress shows where each theme stands, how much agent work is likely left as a range and never a date, and his priorities; his priority switch writes through aco on his machine, because Board holds no forge credential. The Console is where he talks to a session. Every act has one place, always the same way, and the page explains itself; nothing is shown twice.
 
 He is asked once about a thing, first what frees the most work: what a standing role waits on comes first, then what has waited longest. His earlier rulings on the matter stand beside the question. A decision card says which role asks, gives each option with what he will notice, what it costs and whether it can be undone, and names the recommended one with its reason. A question can carry a picture or a recording of what the agent means. His answer reaches the role that asked at once, even one that is not running at that moment. His word is never lost or invented, each decision shows how he gave it, and no default decides a final choice for him. The steps only he can take wait among the commands, with what he must run.
 
@@ -22,7 +20,6 @@ Nobody yet; it is built for one operator and the agent sessions that work for hi
 
 ## Deliberate non-goals
 
-- No view beyond the three and the console: no project list or progress page beside them.
 - It holds no credential for the forge and keeps no ruling and no work; items and ruled sentences stay on the forge.
 - No terminal byte travels the public tunnel: the console reaches a session only over his private network, and sessions run on his own machine.
 - It is not a second interface that agents call beside the one they already have.
