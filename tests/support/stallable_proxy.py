@@ -43,6 +43,9 @@ class StallableProxy:
         self._closed.set()
         for held in [self._listener, *self._sockets]:
             with suppress(OSError):
+                # Closing alone leaves a connection open while a pump thread waits in `recv` on it.
+                held.shutdown(socket.SHUT_RDWR)
+            with suppress(OSError):
                 held.close()
 
     def _run(self, target: Callable[[], None]) -> None:

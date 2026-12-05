@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import time
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -11,15 +10,15 @@ from agents.mcp_client import open_member_session
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from pydantic import SecretStr
 
+from tests.support.access_token import access_token
 from tests.support.loopback import LOOPBACK_HOST, ToLoopback
-from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
+from tests.support.sign_in import AGENT_GROUP, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from webauth_testing import FakeIssuer
 
-TOKEN_LIFETIME_SECONDS = 300
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
 AGENT_CLIENT_ID = "agent-mozart"
 AGENT_SUBJECT = "agent-subject"
@@ -29,23 +28,18 @@ METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[str, object] | None = None) -> str:
     """The access token of an agent's own client for the resource at `url`, as the realm signs it; `claims` replace its
     members."""
-    now = int(time.time())
-    return issuer.sign(
+    return access_token(
+        issuer,
         {
-            "iss": ISSUER_URL,
             "aud": url,
             "sub": subject,
             "azp": AGENT_CLIENT_ID,
-            "iat": now,
-            "exp": now + TOKEN_LIFETIME_SECONDS,
-            "jti": f"token-of-{subject}",
             "scope": MCP_SCOPE,
             "groups": [AGENT_GROUP, MCP_GROUP],
             "agent_owner": "owner-account",
             "agent_name": "Mozart",
             **(claims or {}),
         },
-        header={"typ": "at+jwt"},
     )
 
 

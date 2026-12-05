@@ -99,7 +99,7 @@ class SignInSettings(BaseSettings):
 
 
 class RealmSettings(BaseSettings):
-    """The names of Board's objects in the realm; an empty value counts as missing."""
+    """The names of Board's objects in the realm, all required but the people client; an empty value is missing."""
 
     model_config = SettingsConfigDict(env_prefix=REALM_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
@@ -113,6 +113,8 @@ class RealmSettings(BaseSettings):
     mcp_scope: str = Field(min_length=1)
     agent_group: RealmGroup
     mcp_client_id: str = Field(min_length=1)
+    # The client whose access token reaches the people routes; without it neither route exists.
+    people_client_id: str | None = Field(default=None, min_length=1)
 
 
 def _setting_of(settings_class: type[BaseSettings], field: str) -> str:

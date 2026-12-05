@@ -38,8 +38,9 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `REALM_MCP_SCOPE` | The one scope a token needs at `/mcp`, which the challenge asks for. |
 | `REALM_AGENT_GROUP` | The group of agent accounts, whose tokens `/mcp` admits and whose account Board creates at the first admission. |
 | `REALM_MCP_CLIENT_ID` | The client whose tokens, besides an agent's own, `/mcp` admits. |
+| `REALM_PEOPLE_CLIENT_ID` | Optional. The client whose access token from an admin reaches platform's people routes, which export and erase one person (see [`docs/person-data.md`](docs/person-data.md)); unset or empty, neither route exists. With it set, `REALM_LOGIN_GROUP` must be an `/apps/<name>` path, whose `<name>` the routes answer as the app. |
 
-`board serve` reads the seven `REALM_` names the platform gives every app of the realm and no other `REALM_` name; `board migrate` reads only the two database settings.
+`board serve` reads the seven `REALM_` names the platform gives every app of the realm, the optional `REALM_PEOPLE_CLIENT_ID` and no other `REALM_` name; `board migrate` reads only the two database settings.
 
 ## Read on
 

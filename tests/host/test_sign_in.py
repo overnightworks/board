@@ -150,7 +150,8 @@ def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config()
         for field in dataclasses.fields(config)
     }
 
-    assert set(SETTING_OF_REFUSED_FIELD) <= webauth_fields
+    # A dotted field is a parameter path of the people routes' install, whose last segment names the config's field.
+    assert {field.rpartition(".")[2] for field in SETTING_OF_REFUSED_FIELD} <= webauth_fields
 
 
 def test_a_refused_field_the_map_lacks_ends_the_start_as_boards_own_defect(

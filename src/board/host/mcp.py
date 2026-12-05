@@ -1,6 +1,6 @@
 """Board's MCP endpoint at `/mcp`, for the agent accounts of the realm: the resource webauth guards, the front that
-serves it and the lifespan that keeps the front running. Webauth's bearer gate decides who gets in, before any route;
-the front answers only those it admitted, and it offers no tool yet."""
+serves it and the lifespan that keeps the front running. Webauth's bearer gate, which `create_app` builds from this
+resource, decides who gets in, before any route; the front answers only those it admitted, and it offers no tool yet."""
 
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ from agents.turn import Principal
 from starlette.requests import HTTPConnection
 from starlette.routing import Route
 from webauth.config import WebAuthSettingError
-from webauth.middleware.bearer_gate import BearerGate, ProtectedResource, resource_person
+from webauth.middleware.bearer_gate import ProtectedResource, resource_person
 from webauth.policies import AuthorizedParties
 from webauth.ports import AccountKind
 
@@ -33,11 +33,11 @@ HTTPS_SCHEME_PREFIX = "https://"
 
 @dataclass(frozen=True)
 class McpMount:
-    """The front, and the gate that admits its callers; the gate is installed with webauth, and the front serves only
-    while the lifespan of `serving_while` runs."""
+    """The front, and the resource whose callers the bearer gate admits; the front serves only while the lifespan of
+    `serving_while` runs."""
 
     front: McpPersonFront
-    bearer: BearerGate
+    resource: ProtectedResource
 
     def add_route(self, app: FastAPI) -> None:
         """The exact route of the endpoint; the gate has decided before the app routes."""
@@ -82,4 +82,4 @@ def build_mcp(settings: SignInSettings, realm: RealmSettings) -> McpMount | None
     except WebAuthSettingError as refusal:
         raise refused_setting(refusal) from None
     front = McpPersonFront([], resolve_person=_resolve_caller(settings.oidc_issuer))
-    return McpMount(front, BearerGate(resource=resource))
+    return McpMount(front, resource)
