@@ -28,6 +28,10 @@ pytestmark = pytest.mark.usefixtures("sign_in_settings")
 
 
 def refusal_of(build_directory: Path, issuer: FakeIssuer) -> str:
+    return str(refusal_error_of(build_directory, issuer))
+
+
+def refusal_error_of(build_directory: Path, issuer: FakeIssuer) -> StartRefusedError:
     with pytest.raises(StartRefusedError) as refusal:
         build_sign_in(
             sign_in_configuration(issuer),
@@ -35,7 +39,7 @@ def refusal_of(build_directory: Path, issuer: FakeIssuer) -> str:
             language_of=language_of_the_browser,
             stores=single_process_stores(),
         )
-    return str(refusal.value)
+    return refusal.value
 
 
 def a_missing_file(directory: Path) -> Path:
@@ -140,7 +144,12 @@ def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_n
 ) -> None:
     monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
 
-    assert refusal_of(build_directory, issuer).startswith("REALM_ADMIN_GROUP is refused: ")
+    refusal = refusal_error_of(build_directory, issuer)
+
+    webauth_refusal = refusal.__context__
+    assert isinstance(webauth_refusal, WebAuthSettingError)
+    assert str(refusal) == f"REALM_ADMIN_GROUP is refused: {webauth_refusal.rule}"
+    assert webauth_refusal.field not in str(refusal)
 
 
 def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config() -> None:

@@ -101,7 +101,7 @@ def refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
     """The start's refusal naming the setting behind `refusal`; a field the map lacks is Board's own defect."""
     if refusal.field not in SETTING_OF_REFUSED_FIELD:
         raise refusal
-    return StartRefusedError(f"{SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {refusal}")
+    return StartRefusedError(f"{SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {refusal.rule}")
 
 
 def _discovered_client(
