@@ -74,6 +74,12 @@ def asked(
     serve_and_run(build_directory, issuer, ask_the_app)
 
 
+def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatabase) -> Held:
+    """The store as the admin's browser sign-in leaves it."""
+    sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
+    return held(stored)
+
+
 def counted(subject: str, *, dry_run: bool, sessions: int, accounts: int) -> dict[str, object]:
     return {
         "people_erasure": 1,
@@ -235,8 +241,7 @@ def test_an_admins_browser_session_without_a_token_is_refused_and_leaves_the_sto
     held_after_the_sign_in: list[Held] = []
 
     def asking(client: TestClient) -> None:
-        sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
-        held_after_the_sign_in.append(held(stored))
+        held_after_the_sign_in.append(signed_in_admin(client, issuer, stored))
         answers.extend([ask(client, PERSON, headers=BROWSER), erase(client, PERSON, headers=BROWSER)])
 
     asked(build_directory, issuer, asking)
@@ -262,8 +267,7 @@ def test_without_the_people_client_neither_route_exists_for_a_signed_in_admin(
     held_after_the_sign_in: list[Held] = []
 
     def asking(client: TestClient) -> None:
-        sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
-        held_after_the_sign_in.append(held(stored))
+        held_after_the_sign_in.append(signed_in_admin(client, issuer, stored))
         from_the_page = {**BROWSER, "Origin": PUBLIC_ORIGIN}
         answers.extend(
             [
