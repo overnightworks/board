@@ -2,12 +2,15 @@
 
 import asyncio
 import json
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import httpx2
 from agents.mcp_client import open_member_session
-from agents.mcp_wire import MCP_ENDPOINT_PATH
+from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
+from mcp.shared.inbound import MCP_METHOD_HEADER
+from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
 from pydantic import SecretStr
 
 from tests.support.access_token import access_token
@@ -16,7 +19,10 @@ from tests.support.sign_in import AGENT_GROUP, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIG
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from contextlib import AbstractAsyncContextManager
 
+    from agents.mcp_client import MemberSession
+    from agents.member import PlaceRef, PlaceWindow
     from webauth_testing import FakeIssuer
 
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
@@ -66,11 +72,39 @@ def post_to_loopback(
     )
 
 
+def member_session_on_loopback(port: int, url: str, token: str) -> AbstractAsyncContextManager[MemberSession]:
+    """A member session that discovers the endpoint at `url` with `token`, over Board's loopback `port`."""
+    return open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port))
+
+
 def tools_declared_to(port: int, url: str, token: str) -> tuple[object, ...]:
     """The tools the endpoint declares to a member session that discovered it with `token`."""
 
     async def declared() -> tuple[object, ...]:
-        async with open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port)) as session:
+        async with member_session_on_loopback(port, url, token) as session:
             return await session.declared_tools()
 
     return asyncio.run(declared())
+
+
+def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWindow | None:
+    """The window of `place` as a member session that discovered the endpoint with `token` reads it, or none when the
+    app shows it to that member no more."""
+
+    async def read() -> PlaceWindow | None:
+        async with member_session_on_loopback(port, url, token) as session:
+            return await session.read_place(place)
+
+    return asyncio.run(read())
+
+
+def resources_listed_to(port: int, token: str) -> list[str]:
+    """The addresses `resources/list` answers `token`'s bearer with."""
+    method = "resources/list"
+    meta: dict[str, object] = {PROTOCOL_VERSION_META_KEY: PROTOCOL_VERSION, CLIENT_CAPABILITIES_META_KEY: {}}
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": meta}}
+    answer = post_to_loopback(
+        port, token, body=json.dumps(body), **{PROTOCOL_VERSION_HEADER: PROTOCOL_VERSION, MCP_METHOD_HEADER: method}
+    )
+    assert answer.status_code == HTTPStatus.OK, answer.text
+    return [resource["uri"] for resource in answer.json()["result"]["resources"]]
