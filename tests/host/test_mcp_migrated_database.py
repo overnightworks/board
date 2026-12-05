@@ -4,9 +4,10 @@ refused caller or ask leaves the store as it was."""
 
 import json
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
+from aco.card_contract import ask_arguments_schema
 from agents.mcp_client.results import Relayed
 from agents.member import AnswerParties, CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal, place_window_uri
 from agents.tools import ToolOutcome
@@ -67,6 +68,12 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
         declared = [tools_declared_to(port, mcp_url, token) for _ in range(2)]
         assert [[tool.name for tool in tools] for tools in declared] == [["ask"], ["ask"]]
+        [ask] = declared[0]
+        aco_arguments = ask_arguments_schema()
+        assert set(ask.parameters["properties"]) == {"place", *cast("dict[str, object]", aco_arguments["properties"])}
+        assert ask.parameters["properties"]["place"]["const"] == CENTRE.id
+        assert set(ask.parameters["required"]) == {"place", *cast("list[str]", aco_arguments["required"])}
+        assert ask.parameters["additionalProperties"] is False
 
     serve_on_loopback(build_directory, issuer, discover)
 
