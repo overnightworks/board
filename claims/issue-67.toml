@@ -1,0 +1,8 @@
+claim_id = "712814a46d174af793c41560bdd5e962"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
+role = "builder"
+base = "a9b69bb4eeb06dbe3c585e280a13431c6792f4d5"
+branch = "claude/issue-67-2a-the-centre-s-seat-and-its-window"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/store/centre.py", "src/board/store/migrations/versions", "src/board/store/schema.py", "src/board/web/centre.py", "tests", "uv.lock"]
+opened_commit = "df2614c767ee944f88d10421ba711a5c155e62b8"
+whole_reason = "The seat table, its reader, the window over it and the front's composition change together, or the front serves a window no store backs."
