@@ -118,6 +118,10 @@ def no_seat(_account_id: str) -> None:
     return None
 
 
+def keeps_no_card(**_card: object) -> bool:
+    return False
+
+
 def composed_app(
     build_directory: Path,
     issuer: FakeIssuer,
@@ -127,7 +131,7 @@ def composed_app(
     pages = load_pages(build_directory, language_of)
     configuration = sign_in_configuration(issuer)
     auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
-    mcp = build_mcp(configuration.settings, configuration.realm, no_seat)
+    mcp = build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card)
     return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
 
 

@@ -15,7 +15,6 @@ from tests.support.mcp import (
     post_to_loopback,
     request_to_loopback,
     resource_token,
-    tools_declared_to,
 )
 from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID, PUBLIC_ORIGIN, composed_app
 
@@ -46,14 +45,6 @@ def a_get_is_sent(port: int, token: str) -> httpx2.Response:
 
 def over_a_mebibyte_is_sent(port: int, token: str) -> httpx2.Response:
     return post_to_loopback(port, token, body=b" " * (MEBIBYTE + 1))
-
-
-def test_an_agent_of_the_mcp_group_discovers_the_endpoint_and_finds_no_tool(
-    board_port: int, mcp_url: str, issuer: FakeIssuer
-) -> None:
-    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-
-    assert tools_declared_to(board_port, mcp_url, token) == ()
 
 
 def test_a_request_without_a_credential_gets_the_challenge_that_names_the_metadata_and_the_scope(

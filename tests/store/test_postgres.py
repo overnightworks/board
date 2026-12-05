@@ -24,7 +24,10 @@ pytestmark = pytest.mark.integration
 INSERT_ROBOT_ACCOUNT: Final = (
     "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 )
-STAMP_AS_THE_FIRST_RELEASE: Final = "DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
+STAMP_AS_THE_FIRST_RELEASE: Final = (
+    "DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
+)
+STAMP_AS_THE_SEATS_RELEASE: Final = "DROP TABLE cards; UPDATE alembic_version SET version_num = '0002'"
 ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
@@ -50,7 +53,7 @@ def test_two_migrations_at_once_run_one_after_the_other(empty_database: ScratchD
     assert tables_while_waiting == []
     assert results == [None, None]
     assert len(empty_database.versions()) == 1
-    assert len(empty_database.tables()) == 4
+    assert set(empty_database.tables()) == {*metadata.tables, "alembic_version"}
 
 
 def test_the_migration_leaves_the_schema_the_metadata_describes(migrated_database: ScratchDatabase) -> None:
@@ -72,8 +75,36 @@ def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accou
 
     with database_engine(read_database_settings()) as engine:
         require_head(engine)
-    assert "centre_seats" in migrated_database.tables()
+    assert {"centre_seats", "cards"} <= set(migrated_database.tables())
     assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
+
+
+def test_the_migration_lifts_the_seats_release_s_database_to_head_with_its_seats_kept(
+    migrated_database: ScratchDatabase,
+) -> None:
+    with migrated_database.connect() as connection:
+        connection.execute(STAMP_AS_THE_SEATS_RELEASE)
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    seat_account(migrated_database, "agent", "stay-1")
+    assert migrated_database.versions() == ["0002"]
+
+    migrate_to_head()
+
+    with database_engine(read_database_settings()) as engine:
+        require_head(engine)
+    assert "cards" in migrated_database.tables()
+    assert migrated_database.rows("SELECT account_id, generation FROM centre_seats") == [("agent", "stay-1")]
+
+
+def test_an_account_that_asked_a_card_is_not_erased_while_the_card_is_kept(migrated_database: ScratchDatabase) -> None:
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection:
+        connection.execute(
+            "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
+            " concerned) VALUES ('owner/a', 1, 'sha256:x', 'head', '2026-12-01', '{}', 'agent', '{}', '{}')"
+        )
+        with pytest.raises(psycopg.errors.RestrictViolation):
+            connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
 
 def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> None:
