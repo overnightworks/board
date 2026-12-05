@@ -7,11 +7,13 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy.exc import DBAPIError
+from webauth.ports import AccountKind
 
 from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, require_head
 from board.store.schema import metadata
+from tests.support.people import seed_account
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -22,6 +24,8 @@ pytestmark = pytest.mark.integration
 INSERT_ROBOT_ACCOUNT: Final = (
     "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 )
+STAMP_AS_THE_FIRST_RELEASE: Final = "DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
+ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
 FOREIGN_REVISION = "foreign-revision"
@@ -46,7 +50,7 @@ def test_two_migrations_at_once_run_one_after_the_other(empty_database: ScratchD
     assert tables_while_waiting == []
     assert results == [None, None]
     assert len(empty_database.versions()) == 1
-    assert len(empty_database.tables()) == 3
+    assert len(empty_database.tables()) == 4
 
 
 def test_the_migration_leaves_the_schema_the_metadata_describes(migrated_database: ScratchDatabase) -> None:
@@ -54,6 +58,30 @@ def test_the_migration_leaves_the_schema_the_metadata_describes(migrated_databas
         difference = compare_metadata(MigrationContext.configure(connection), metadata)
 
     assert difference == []
+
+
+def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accounts_and_sessions_kept(
+    migrated_database: ScratchDatabase,
+) -> None:
+    with migrated_database.connect() as connection:
+        connection.execute(STAMP_AS_THE_FIRST_RELEASE)
+    seed_account(migrated_database, "subject", sessions=1)
+    assert migrated_database.versions() == ["0001"]
+
+    migrate_to_head()
+
+    assert migrated_database.versions() != ["0001"]
+    assert "centre_seats" in migrated_database.tables()
+    assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
+
+
+def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> None:
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection:
+        connection.execute("INSERT INTO centre_seats (account_id, generation) VALUES ('agent', 'stay-1')")
+        connection.execute("DELETE FROM accounts WHERE id = 'agent'")
+
+    assert migrated_database.rows("SELECT count(*) FROM centre_seats") == [(0,)]
 
 
 def test_the_accounts_table_refuses_a_kind_that_is_neither_person_nor_agent(

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from board.config.secret_files import StartRefusedError
 from board.host.mcp import build_mcp
 from tests.support.mcp import METADATA_PATH
-from tests.support.sign_in import composed_app, sign_in_configuration
+from tests.support.sign_in import composed_app, no_seat, sign_in_configuration
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +37,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
     configuration = sign_in_configuration(issuer)
 
     with pytest.raises(StartRefusedError, match=rf"^{setting} is refused: "):
-        build_mcp(configuration.settings, configuration.realm)
+        build_mcp(configuration.settings, configuration.realm, no_seat)
 
 
 def test_a_public_origin_over_plain_http_serves_the_app_without_an_mcp_endpoint(
@@ -46,7 +46,7 @@ def test_a_public_origin_over_plain_http_serves_the_app_without_an_mcp_endpoint(
     monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", LOCAL_ORIGIN)
     configuration = sign_in_configuration(issuer)
 
-    assert build_mcp(configuration.settings, configuration.realm) is None
+    assert build_mcp(configuration.settings, configuration.realm, no_seat) is None
     with TestClient(composed_app(build_directory, issuer).app, base_url=LOCAL_ORIGIN) as client:
         assert client.get("/health/live").status_code == HTTPStatus.OK
         metadata = client.get(METADATA_PATH)

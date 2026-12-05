@@ -22,6 +22,7 @@ from board.host.session_language import session_account_language
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
+from board.store.centre import centre_seat_generation
 from board.store.people import PostgresPersonHoldings
 from board.store.postgres import (
     DatabaseReadiness,
@@ -93,7 +94,7 @@ def serve_on_migrated_database(
             language_of=language_of,
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
-        mcp = build_mcp(sign_in.settings, sign_in.realm)
+        mcp = build_mcp(sign_in.settings, sign_in.realm, partial(centre_seat_generation, engine))
         people = build_people(sign_in.realm, PostgresPersonHoldings(transactions))
         sweep = sweeping_while_serving(partial(delete_expired_sessions, engine), SESSION_SWEEP_INTERVAL_SECONDS)
         run_server(create_app(pages, DatabaseReadiness(engine), auth, mcp, people, sweep), host=host, port=port)

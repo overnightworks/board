@@ -127,7 +127,7 @@ def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_secon
 
     main(["migrate"])
 
-    assert tables_after_the_first == ["accounts", "alembic_version", "sessions"]
+    assert tables_after_the_first == ["accounts", "alembic_version", "centre_seats", "sessions"]
     assert empty_database.tables() == tables_after_the_first
     assert empty_database.versions() == versions_after_the_first
 
