@@ -247,7 +247,7 @@ def test_an_admins_browser_session_without_a_token_is_refused_and_leaves_the_sto
 
 
 @pytest.mark.parametrize("setting", [None, ""], ids=["unset", "empty"])
-def test_without_the_people_client_neither_route_exists(
+def test_without_the_people_client_neither_route_exists_for_a_signed_in_admin(
     stored: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
@@ -258,18 +258,25 @@ def test_without_the_people_client_neither_route_exists(
         monkeypatch.delenv(PEOPLE_CLIENT_SETTING)
     else:
         monkeypatch.setenv(PEOPLE_CLIENT_SETTING, setting)
-    token = people_token(issuer)
-    before = held(stored)
     answers: list[Response] = []
+    held_after_the_sign_in: list[Held] = []
 
     def asking(client: TestClient) -> None:
-        answers.extend([ask(client, PERSON, token), erase(client, PERSON, token)])
+        sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
+        held_after_the_sign_in.append(held(stored))
+        from_the_page = {**BROWSER, "Origin": PUBLIC_ORIGIN}
+        answers.extend(
+            [
+                ask(client, PERSON, headers=from_the_page),
+                erase(client, PERSON, headers=from_the_page, dry_run=True),
+                erase(client, PERSON, headers=from_the_page),
+            ]
+        )
 
     asked(build_directory, issuer, asking)
 
-    # The export is refused by the session gate, the erasure by the origin check that precedes it.
-    assert [answer.status_code for answer in answers] == [401, 403]
-    assert held(stored) == before
+    assert [answer.status_code for answer in answers] == [404] * 3
+    assert held(stored) == held_after_the_sign_in[0]
 
 
 def test_the_routes_answer_over_a_plain_http_origin_that_serves_no_mcp_endpoint(
