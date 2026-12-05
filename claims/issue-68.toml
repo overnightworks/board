@@ -3,6 +3,6 @@ agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
 role = "builder"
 base = "4faaf65d52a9a401539dd26aa29bb8672c8caee5"
 branch = "claude/issue-68-webauth-0-55-0-serves-mcp-on-loopback"
-scope = ["README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "src/board/host/mcp.py", "tests", "uv.lock"]
+scope = ["README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "src/board/host/app.py", "src/board/host/mcp.py", "tests", "uv.lock"]
 opened_commit = "a2f517973e71644eeebae282f9bb1e0519ed9834"
 whole_reason = "The pin, the dropped branch, its tests and the documents that name the http case change together."
