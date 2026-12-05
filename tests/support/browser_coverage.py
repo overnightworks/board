@@ -1,9 +1,8 @@
 """Chromium's precise V8 coverage of every page an end-to-end test opens, written for the CI report.
 
 Collecting is off unless the environment names a directory, so local runs pay nothing.
-A page-started document navigation would drop its page's counters, so the collector cancels a GET
-navigation with a 204, takes the page's coverage and re-issues the URL; a non-GET navigation takes
-the page's coverage before letting the request continue.
+A page-started GET document navigation would drop its page's counters, so the collector cancels it
+with a 204, takes the page's coverage and re-issues the URL; the re-issue goes to the server.
 """
 
 import json
@@ -71,12 +70,8 @@ class BrowserCoverage:
             self._reissue_pending.discard(reissue)
             self._with_app_code.discard(page)
             return False
-        if page not in self._with_app_code or page not in self._sessions:
+        if page not in self._with_app_code or request.method != "GET" or page not in self._sessions:
             self._with_app_code.discard(page)
-            return False
-        if request.method != "GET":
-            self._with_app_code.discard(page)
-            self._take(page)
             return False
         route.fulfill(status=NO_CONTENT)
         self._take(page)

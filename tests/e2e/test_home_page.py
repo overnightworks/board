@@ -54,9 +54,10 @@ def test_the_account_menu_switches_theme_and_closes_on_escape_outside_click_and_
 
 
 def test_a_failing_account_lookup_surfaces_the_error_status(context: BrowserContext, board: RunningBoard) -> None:
-    page = open_home_page(context, board)
+    open_home_page(context, board)
+    page = context.new_page()
     page.route("**/api/account", lambda route: route.fulfill(status=503))
 
-    page.reload()
+    page.goto(board.origin)
 
     expect(page.get_by_role("heading", level=1)).to_have_text("503")
