@@ -35,7 +35,7 @@ FOREIGN_REVISION = "foreign-revision"
 
 
 def migrate_to_head() -> None:
-    with database_engine(read_database_settings()) as engine:
+    with database_engine(read_database_settings(), statement_timeout=None, lock_timeout=None) as engine:
         migrate(engine)
 
 

@@ -104,7 +104,8 @@ def serve_on_migrated_database(
 
 
 def migrate_database(settings: DatabaseSettings) -> None:
-    with database_engine(settings) as engine:
+    # A migration, and its wait for another on the advisory lock, run as long as they take.
+    with database_engine(settings, statement_timeout=None, lock_timeout=None) as engine:
         migrate(engine)
 
 
