@@ -248,8 +248,9 @@ def test_the_same_card_again_answers_written_false_and_adds_no_row(
 
 def refusal_of(arguments: JsonObject) -> CardContractError:
     """The refusal aco's contract raises for the `arguments` of an ask taken without their place."""
+    placeless = {name: value for name, value in arguments.items() if name != "place"}
     with pytest.raises(CardContractError) as refused:
-        AskArguments.from_json({name: value for name, value in arguments.items() if name != "place"})
+        AskArguments.from_json(placeless)
     return refused.value
 
 
