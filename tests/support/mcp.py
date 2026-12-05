@@ -22,7 +22,10 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import MemberSession
-    from agents.member import PlaceRef, PlaceWindow
+    from agents.mcp_client.results import Relayed
+    from agents.member import CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal
+    from agents.tools import ToolDeclaration, ToolOutcome
+    from agents.turn import JsonObject
     from webauth_testing import FakeIssuer
 
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
@@ -77,14 +80,29 @@ def member_session_on_loopback(port: int, url: str, token: str) -> AbstractAsync
     return open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port))
 
 
-def tools_declared_to(port: int, url: str, token: str) -> tuple[object, ...]:
+def tools_declared_to(port: int, url: str, token: str) -> tuple[ToolDeclaration, ...]:
     """The tools the endpoint declares to a member session that discovered it with `token`."""
 
-    async def declared() -> tuple[object, ...]:
+    async def declared() -> tuple[ToolDeclaration, ...]:
         async with member_session_on_loopback(port, url, token) as session:
             return await session.declared_tools()
 
     return asyncio.run(declared())
+
+
+def tool_called_by(
+    port: int, url: str, token: str, name: str, arguments: JsonObject, meta: CallMeta | None
+) -> ToolOutcome | Relayed[ToolOutcome] | RelayedCallRefusal:
+    """The answer to the call of tool `name` from a member session that discovered the endpoint with `token`: the
+    tool's outcome for a call without a meta, else what the front relayed or refused."""
+
+    async def call() -> ToolOutcome | Relayed[ToolOutcome] | RelayedCallRefusal:
+        async with member_session_on_loopback(port, url, token) as session:
+            if meta is None:
+                return await session.invoke(name, arguments)
+            return await session.invoke(name, arguments, meta=meta)
+
+    return asyncio.run(call())
 
 
 def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWindow | None:

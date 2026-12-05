@@ -4,6 +4,7 @@ requires-python = ">=3.14"
 
 [manifest]
 build-constraints = [
+    { name = "hatchling", specifier = "==1.33.0" },
     { name = "setuptools", specifier = "==84.2.1" },
     { name = "wheel", specifier = "==0.48.0" },
 ]
@@ -693,6 +694,11 @@ wheels = [
 ]
 
 [[package]]
+name = "overnightworks-aco"
+version = "11.0.1"
+source = { git = "https://github.com/overnightworks/aco?rev=v11.0.1#c015c3a8cdafa9327ef9e108d3a0e92630d2e93b" }
+
+[[package]]
 name = "overnightworks-agents"
 version = "0.95.0"
 source = { git = "https://github.com/overnightworks/agents?rev=v0.95.0#af527a85016321d05127e2036f517a64dbf1b1ca" }
@@ -721,6 +727,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
+    { name = "overnightworks-aco" },
     { name = "overnightworks-agents", extra = ["mcp-server"] },
     { name = "overnightworks-logline" },
     { name = "overnightworks-webauth", extra = ["postgres"] },
@@ -753,6 +760,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
+    { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?rev=v11.0.1" },
     { name = "overnightworks-agents", extras = ["mcp-server"], git = "https://github.com/overnightworks/agents?rev=v0.95.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.16.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.55.0" },

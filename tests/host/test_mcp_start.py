@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from board.config.secret_files import StartRefusedError
 from board.host.mcp import build_mcp
 from tests.support.mcp import METADATA_PATH
-from tests.support.sign_in import composed_app, no_seat, sign_in_configuration
+from tests.support.sign_in import composed_app, keeps_no_card, no_seat, sign_in_configuration
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
     configuration = sign_in_configuration(issuer)
 
     with pytest.raises(StartRefusedError, match=rf"^{setting} is refused: "):
-        build_mcp(configuration.settings, configuration.realm, no_seat)
+        build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card)
 
 
 def test_a_public_origin_over_http_on_loopback_serves_the_mcp_endpoint(
