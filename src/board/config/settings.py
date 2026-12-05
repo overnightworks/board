@@ -31,7 +31,7 @@ def _require_absolute_path(path: Path) -> Path:
 def _require_postgres_url_without_password(url: str) -> str:
     try:
         parsed = urlsplit(url)
-        parsed.port  # noqa: B018 - reading it raises for a malformed port
+        _ = parsed.port
     except ValueError:
         # The parser's messages quote parts of the URL, which may hold the password.
         raise ValueError("must be a postgresql URL") from None
