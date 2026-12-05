@@ -70,7 +70,10 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
         assert [[tool.name for tool in tools] for tools in declared] == [["ask"], ["ask"]]
         [ask] = declared[0]
         aco_arguments = ask_arguments_schema()
-        assert set(ask.parameters["properties"]) == {"place", *cast("dict[str, object]", aco_arguments["properties"])}
+        declared_properties = cast("dict[str, object]", ask.parameters["properties"])
+        without_place = {name: schema for name, schema in declared_properties.items() if name != "place"}
+        assert "place" in declared_properties
+        assert without_place == aco_arguments["properties"]
         assert ask.parameters["properties"]["place"]["const"] == CENTRE.id
         assert set(ask.parameters["required"]) == {"place", *cast("list[str]", aco_arguments["required"])}
         assert ask.parameters["additionalProperties"] is False
