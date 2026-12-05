@@ -150,6 +150,11 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.",
 ]
+# A Protocol class declares a port; its method bodies are `...` and never run, and coverage.py excludes the whole
+# block that an excluded line introduces.
+exclude_also = [
+    'class .*\bProtocol\):',
+]
 show_missing = true
 # Judged where the unit and end-to-end data are combined; a run of part of
 # the code runs under plain pytest, which judges no floor.
