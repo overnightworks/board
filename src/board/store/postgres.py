@@ -10,6 +10,7 @@ by the driver's text, which quotes the host and the parameters.
 import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -53,15 +54,51 @@ DATABASE_POOL_OVERFLOW = 4
 DATABASE_POOL_TIMEOUT_SECONDS = 10
 # Bounds a connection attempt to a database that is down or silent; libpq takes whole seconds.
 DATABASE_CONNECT_TIMEOUT_SECONDS = 5
+# Bounds any single SQL statement or lock wait on a served connection; `board migrate` leaves both unbounded.
+DATABASE_STATEMENT_TIMEOUT = timedelta(seconds=10)
+DATABASE_LOCK_TIMEOUT = timedelta(seconds=5)
+# TCP keepalives on every pooled connection so a half-open or silent server drops it instead of pinning a pool slot;
+# libpq takes whole seconds.
+DATABASE_KEEPALIVES_IDLE_SECONDS = 10
+DATABASE_KEEPALIVES_INTERVAL_SECONDS = 5
+DATABASE_KEEPALIVES_COUNT = 3
 # Bounds the whole readiness check, connect and query: a healthy database answers in milliseconds, and a stalled one
 # would hold the check for good.
 DATABASE_CHECK_DEADLINE_SECONDS = 2
 
 
-def create_database_engine(settings: DatabaseSettings) -> Engine:
-    """The engine on the settings' URL with the password from its file; it connects on first use."""
+def _milliseconds_of(bound: timedelta) -> int:
+    """A bound in the whole milliseconds a Postgres timeout takes, at least one."""
+    return max(1, (bound + timedelta(microseconds=999)) // timedelta(milliseconds=1))
+
+
+def create_database_engine(
+    settings: DatabaseSettings,
+    *,
+    statement_timeout: timedelta | None = DATABASE_STATEMENT_TIMEOUT,
+    lock_timeout: timedelta | None = DATABASE_LOCK_TIMEOUT,
+) -> Engine:
+    """The engine on the settings' URL with the password from its file; it connects on first use.
+
+    Each session cancels a statement past `statement_timeout` and a lock wait past `lock_timeout`; passing `None`
+    leaves that bound off, as `board migrate` does so a migration and its wait for another run as long as they take.
+    """
     password = read_secret_file(settings.database_password_file, DATABASE_PASSWORD_FILE_SETTING)
     url = make_url(settings.database_url).set(drivername=POSTGRES_DRIVER, password=password.get_secret_value())
+    connect_args: dict[str, object] = {
+        "connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS,
+        "keepalives": 1,
+        "keepalives_idle": DATABASE_KEEPALIVES_IDLE_SECONDS,
+        "keepalives_interval": DATABASE_KEEPALIVES_INTERVAL_SECONDS,
+        "keepalives_count": DATABASE_KEEPALIVES_COUNT,
+    }
+    server_options = [
+        f"-c {name}={_milliseconds_of(bound)}"
+        for name, bound in (("statement_timeout", statement_timeout), ("lock_timeout", lock_timeout))
+        if bound is not None
+    ]
+    if server_options:
+        connect_args["options"] = " ".join(server_options)
     return create_engine(
         url,
         pool_size=DATABASE_POOL_SIZE,
@@ -69,14 +106,19 @@ def create_database_engine(settings: DatabaseSettings) -> Engine:
         pool_timeout=DATABASE_POOL_TIMEOUT_SECONDS,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"connect_timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
+        connect_args=connect_args,
     )
 
 
 @contextmanager
-def database_engine(settings: DatabaseSettings) -> Generator[Engine]:
+def database_engine(
+    settings: DatabaseSettings,
+    *,
+    statement_timeout: timedelta | None = DATABASE_STATEMENT_TIMEOUT,
+    lock_timeout: timedelta | None = DATABASE_LOCK_TIMEOUT,
+) -> Generator[Engine]:
     """The engine of `create_database_engine`, which ends with the block."""
-    engine = create_database_engine(settings)
+    engine = create_database_engine(settings, statement_timeout=statement_timeout, lock_timeout=lock_timeout)
     try:
         yield engine
     finally:
