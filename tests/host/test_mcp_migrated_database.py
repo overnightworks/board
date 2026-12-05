@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from aco.card_contract import ask_arguments_schema
+from aco.card_contract import AskArguments, CardContractError, ask_arguments_schema
 from agents.mcp_client.results import Relayed
 from agents.member import AnswerParties, CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal, place_window_uri
 from agents.tools import ToolOutcome
@@ -243,17 +243,18 @@ def test_the_same_card_again_answers_written_false_and_adds_no_row(
     assert len(migrated_database.rows(CARDS)) == 1
 
 
+def refusal_of(arguments: JsonObject) -> CardContractError:
+    """The refusal aco's contract raises for the `arguments` of an ask taken without their place."""
+    with pytest.raises(CardContractError) as refused:
+        AskArguments.from_json({name: value for name, value in arguments.items() if name != "place"})
+    return refused.value
+
+
 @pytest.mark.parametrize(
-    ("arguments", "defect"),
+    "arguments",
     [
-        pytest.param(
-            {name: value for name, value in ask_arguments().items() if name != "asked_by"},
-            "asked_by is required",
-            id="no-asked-by",
-        ),
-        pytest.param(
-            ask_arguments(card={**card(), "ruling": "A"}), "unknown key card.ruling", id="a-card-with-a-ruling"
-        ),
+        pytest.param({name: value for name, value in ask_arguments().items() if name != "asked_by"}, id="no-asked-by"),
+        pytest.param(ask_arguments(card={**card(), "ruling": "A"}), id="a-card-with-a-ruling"),
     ],
 )
 def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no_card(
@@ -262,7 +263,6 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
     issuer: FakeIssuer,
     mcp_url: str,
     arguments: JsonObject,
-    defect: str,
 ) -> None:
     answers: list[Relayed[ToolOutcome]] = []
 
@@ -274,7 +274,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
 
     [answer] = answers
     assert answer.answer.is_error
-    assert defect in answer.answer.content
+    assert answer.answer.content == str(refusal_of(arguments))
     assert migrated_database.rows(CARDS) == []
 
 
@@ -301,7 +301,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
         pytest.param(True, None, None, ToolOutcome(NO_CALL_META_TEXT, is_error=True), id="no-call-meta"),
     ],
 )
-def test_a_refused_ask_keeps_no_card_though_the_asking_account_exists_from_its_admission(
+def test_a_refused_ask_keeps_no_card_and_the_unseeded_asking_account_exists_from_its_admission(
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
@@ -325,8 +325,8 @@ def test_a_refused_ask_keeps_no_card_though_the_asking_account_exists_from_its_a
 
     assert answers == [refusal]
     assert migrated_database.rows(CARDS) == []
-    asking = (token_claims or {}).get("sub", AGENT_SUBJECT)
-    assert asking in [account for (account, _, _) in migrated_database.rows(ACCOUNTS)]
+    if not seated:
+        assert [account for (account, _, _) in migrated_database.rows(ACCOUNTS)] == [AGENT_SUBJECT]
 
 
 def test_no_log_line_carries_a_cards_text_at_the_default_level(
