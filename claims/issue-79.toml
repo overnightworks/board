@@ -1,7 +1,0 @@
-claim_id = "030b497eb02049bfab5147c5ec4b3795"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "517ee70bc1dace76e9e9afff1eae1a6ebc661aa2"
-branch = "claude/issue-79-strict-coverage-join"
-scope = [".github/workflows/ci.yml"]
-opened_commit = "146f003da376f1517b8ce0e3ea107a469c9428d7"
