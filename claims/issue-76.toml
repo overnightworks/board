@@ -1,0 +1,7 @@
+claim_id = "b7cfa342590b4430917c804dbc060d2d"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "28373fc3f94ae5a39bd4e2cf202e3cdcdd3bfd49"
+branch = "claude/issue-76-port-check-without-noqa"
+scope = ["src/board/config/settings.py"]
+opened_commit = "3d16dbdc79ec01b7c74a1384798d40d6ff5361e5"
