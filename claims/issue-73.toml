@@ -1,0 +1,7 @@
+claim_id = "9ba0ccf0f71b4487afe7b7101a04b7ca"
+agent = "Claude dc213f4e-d9f8-4ab9-af04-4c394fd96120"
+role = "builder"
+base = "57826478bd67b0b9ae8a3c79ef37d2ee4c5e44f8"
+branch = "claude/issue-73-refusal-names-the-rule"
+scope = ["src/board/host/sign_in.py", "tests/host/test_sign_in.py"]
+opened_commit = "4f2f1b690acf65cd79097b6adb4708d63dfb47c1"
