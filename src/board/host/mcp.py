@@ -32,9 +32,6 @@ if TYPE_CHECKING:
     from board.host.session_sweep import Lifespan
 
 
-HTTPS_SCHEME_PREFIX = "https://"
-
-
 @dataclass(frozen=True)
 class McpMount:
     """The front, and the resource whose callers the bearer gate admits; the front serves only while the lifespan of
@@ -69,15 +66,9 @@ def _resolve_caller(issuer: str) -> ResolvePerson:
     return resolve_caller
 
 
-def build_mcp(
-    settings: SignInSettings, realm: RealmSettings, seat_generation: Callable[[str], str | None]
-) -> McpMount | None:
-    """The mount for the realm's names, or none for a public origin over plain http: webauth takes a resource only at
-    an https address, and that origin names a local run, which no client of the realm reaches. The front reads a seat
-    through `seat_generation` on a worker thread, since the store is synchronous. Raises `StartRefusedError` naming the
-    setting webauth refuses."""
-    if not settings.public_origin.startswith(HTTPS_SCHEME_PREFIX):
-        return None
+def build_mcp(settings: SignInSettings, realm: RealmSettings, seat_generation: Callable[[str], str | None]) -> McpMount:
+    """The mount for the realm's names. The front reads a seat through `seat_generation` on a worker thread, since the
+    store is synchronous. Raises `StartRefusedError` naming the setting webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
