@@ -7,6 +7,7 @@ import pytest
 from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
+from tests.support.browser_coverage import BrowserCoverage
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
 from tests.support.loopback import (
     LOOPBACK_HOST,
@@ -140,10 +141,25 @@ def browser_language() -> str:
 
 
 @pytest.fixture
-def context(browser: Browser, browser_language: str, person: PersonAtTheIssuer) -> Iterator[BrowserContext]:
+def browser_coverage() -> BrowserCoverage:
+    """The one collector of this test; with collection off it routes nothing and records nothing."""
+    return BrowserCoverage.from_environment()
+
+
+@pytest.fixture
+def context(
+    browser: Browser,
+    browser_language: str,
+    person: PersonAtTheIssuer,
+    browser_coverage: BrowserCoverage,
+) -> Iterator[BrowserContext]:
     # The issuer's pages answer over a certificate the test made.
     with browser.new_context(locale=browser_language, ignore_https_errors=True) as context:
-        yield context
+        browser_coverage.watch(context)
+        try:
+            yield context
+        finally:
+            browser_coverage.write()
 
 
 @pytest.fixture

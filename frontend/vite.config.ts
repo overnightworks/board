@@ -3,6 +3,10 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ mode }) => ({
+    build: {
+        // The maps feed the browser coverage report; the bundle carries no pointer to them and the image ships none.
+        sourcemap: "hidden",
+    },
     // Svelte's mount needs its browser build under Vitest; the page build resolves as before.
     resolve: mode === "test" ? { conditions: ["browser"] } : undefined,
     test: {
@@ -15,7 +19,10 @@ export default defineConfig(({ mode }) => ({
             // The words loader and the per-language word modules are generated; wire.ts holds the wire paths and
             // types the pages read, which the render pass proves.
             exclude: ["src/lib/words/*.ts", "src/lib/wire.ts", "**/*.test.ts"],
-            reporter: ["text", ["lcov", { projectRoot: ".." }]],
+            reporter: [
+                ["text", { skipFull: false }],
+                ["lcov", { projectRoot: ".." }],
+            ],
             thresholds: { branches: 100, lines: 100, functions: 100, statements: 100 },
         },
     },

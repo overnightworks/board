@@ -9,6 +9,7 @@
 
     let menuOpen = $state(false);
     let themeChoice: ThemeChoice = $state("follow-system");
+    let account: HTMLDivElement;
 
     onMount(() => {
         themeChoice = storedThemeChoice();
@@ -25,7 +26,7 @@
     }
 
     function closeOnOutsideClick(event: MouseEvent): void {
-        if (event.target instanceof Element && !event.target.closest(".account")) menuOpen = false;
+        if (!event.composedPath().includes(account)) menuOpen = false;
     }
 </script>
 
@@ -35,7 +36,7 @@
 <svelte:window onkeydown={closeOnEscape} onclick={closeOnOutsideClick} />
 
 <div class="rail">
-    <div class="account">
+    <div class="account" bind:this={account}>
         {#if menuOpen}
             <div class="popover">
                 <AccountMenu
