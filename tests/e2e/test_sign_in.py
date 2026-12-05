@@ -10,10 +10,11 @@ from design.words import text as kit_text  # pyright: ignore[reportMissingTypeSt
 from playwright.sync_api import expect
 
 from board.web.words import LANGUAGES, text
+from tests.support.issuer_in_browser import sign_in_as_a_member
 from tests.support.sign_in import ADMIN_GROUP, LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
-    from playwright.sync_api import APIRequestContext, BrowserContext, Page
+    from playwright.sync_api import APIRequestContext, BrowserContext
 
     from board.web.words import Language
     from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard
@@ -29,13 +30,6 @@ def session_cookie_names(context: BrowserContext) -> set[str]:
 
 def account_status(context: BrowserContext, board: RunningBoard) -> int:
     return context.request.get(f"{board.origin}/api/account").status
-
-
-def sign_in_as_a_member(context: BrowserContext, board: RunningBoard) -> Page:
-    page = context.new_page()
-    page.goto(board.origin)
-    expect(page).to_have_url(f"{board.origin}/")
-    return page
 
 
 @in_each_language

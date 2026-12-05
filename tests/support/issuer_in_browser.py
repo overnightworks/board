@@ -13,6 +13,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from playwright.sync_api import expect
 from starlette.applications import Starlette
 from starlette.responses import RedirectResponse
 from starlette.routing import Route
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
+    from playwright.sync_api import BrowserContext, Page
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth_testing import FakeIssuer
@@ -123,3 +125,10 @@ def serving_over_https(app: Starlette, listener: socket.socket, directory: Path)
     key_file, certificate_file = write_self_signed_certificate(directory)
     config = uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
     return serving(config, listener)
+
+
+def sign_in_as_a_member(context: BrowserContext, board: RunningBoard) -> Page:
+    page = context.new_page()
+    page.goto(board.origin)
+    expect(page).to_have_url(f"{board.origin}/")
+    return page

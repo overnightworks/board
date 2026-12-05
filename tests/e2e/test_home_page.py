@@ -7,25 +7,20 @@ import pytest
 from design.words import text as kit_text  # pyright: ignore[reportMissingTypeStubs]
 from playwright.sync_api import expect
 
+from tests.support.issuer_in_browser import sign_in_as_a_member
+
 if TYPE_CHECKING:
-    from playwright.sync_api import BrowserContext, Page
+    from playwright.sync_api import BrowserContext
 
     from tests.support.issuer_in_browser import RunningBoard
 
 pytestmark = pytest.mark.e2e
 
 
-def open_home_page(context: BrowserContext, board: RunningBoard) -> Page:
-    page = context.new_page()
-    page.goto(board.origin)
-    expect(page).to_have_url(f"{board.origin}/")
-    return page
-
-
 def test_the_account_menu_switches_theme_and_closes_on_escape_outside_click_and_account_link(
     context: BrowserContext, board: RunningBoard
 ) -> None:
-    page = open_home_page(context, board)
+    page = sign_in_as_a_member(context, board)
     trigger = page.get_by_role("button", name="anna")
     dark = page.get_by_role("radio", name=kit_text("en", "account.dark"))
 
@@ -54,7 +49,7 @@ def test_the_account_menu_switches_theme_and_closes_on_escape_outside_click_and_
 
 
 def test_a_failing_account_lookup_surfaces_the_error_status(context: BrowserContext, board: RunningBoard) -> None:
-    open_home_page(context, board)
+    sign_in_as_a_member(context, board)
     page = context.new_page()
     page.route("**/api/account", lambda route: route.fulfill(status=503))
 

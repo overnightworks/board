@@ -11,6 +11,10 @@
     let themeChoice: ThemeChoice = $state("follow-system");
     let account: HTMLDivElement;
 
+    $effect(() => {
+        document.title = data.words["home.title"];
+    });
+
     onMount(() => {
         themeChoice = storedThemeChoice();
         applyThemeChoice(themeChoice);
@@ -30,9 +34,6 @@
     }
 </script>
 
-<svelte:head>
-    <title>{data.words["home.title"]}</title>
-</svelte:head>
 <svelte:window onkeydown={closeOnEscape} onclick={closeOnOutsideClick} />
 
 <div class="rail">
