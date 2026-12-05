@@ -19,7 +19,9 @@ from tests.support.sign_in import AGENT_GROUP, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIG
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from contextlib import AbstractAsyncContextManager
 
+    from agents.mcp_client import MemberSession
     from agents.member import PlaceRef, PlaceWindow
     from webauth_testing import FakeIssuer
 
@@ -70,11 +72,16 @@ def post_to_loopback(
     )
 
 
+def member_session_on_loopback(port: int, url: str, token: str) -> AbstractAsyncContextManager[MemberSession]:
+    """A member session that discovers the endpoint at `url` with `token`, over Board's loopback `port`."""
+    return open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port))
+
+
 def tools_declared_to(port: int, url: str, token: str) -> tuple[object, ...]:
     """The tools the endpoint declares to a member session that discovered it with `token`."""
 
     async def declared() -> tuple[object, ...]:
-        async with open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port)) as session:
+        async with member_session_on_loopback(port, url, token) as session:
             return await session.declared_tools()
 
     return asyncio.run(declared())
@@ -85,7 +92,7 @@ def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWin
     app shows it to that member no more."""
 
     async def read() -> PlaceWindow | None:
-        async with open_member_session(url, lambda: SecretStr(token), transport=ToLoopback(port)) as session:
+        async with member_session_on_loopback(port, url, token) as session:
             return await session.read_place(place)
 
     return asyncio.run(read())

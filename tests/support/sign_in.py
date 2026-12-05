@@ -123,12 +123,11 @@ def composed_app(
     issuer: FakeIssuer,
     database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
     language_of: LanguageOf = language_of_the_browser,
-    seat_generation: Callable[[str], str | None] = no_seat,
 ) -> SignedOutApp:
     pages = load_pages(build_directory, language_of)
     configuration = sign_in_configuration(issuer)
     auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
-    mcp = build_mcp(configuration.settings, configuration.realm, seat_generation)
+    mcp = build_mcp(configuration.settings, configuration.realm, no_seat)
     return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
 
 

@@ -111,6 +111,14 @@ def seed_account(
             )
 
 
+def seat_account(database: ScratchDatabase, account_id: str, generation: str) -> None:
+    """The seat at the centre of the account `account_id`, for the stay of `generation`."""
+    with database.connect() as connection:
+        connection.execute(
+            "INSERT INTO centre_seats (account_id, generation) VALUES (%s, %s)", [account_id, generation]
+        )
+
+
 type Held = tuple[list[TupleRow], list[TupleRow]]
 
 

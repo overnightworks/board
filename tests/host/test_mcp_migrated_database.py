@@ -17,7 +17,7 @@ from tests.support.mcp import (
     tools_declared_to,
     window_read_by,
 )
-from tests.support.people import seed_account
+from tests.support.people import seat_account, seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import AGENT_GROUP, LOGIN_GROUP, MCP_CLIENT_ID
 
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
-SEAT_THE_AGENT = "INSERT INTO centre_seats (account_id, generation) VALUES (%s, %s)"
 SEAT_GENERATION = "stay-1"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -60,10 +59,9 @@ def test_an_agent_of_the_mcp_group_finds_no_tool_and_has_one_account_of_the_kind
 
 
 def seat_the_agent(database: ScratchDatabase) -> None:
-    """The agent's account, with the row slice 3 will write when the agent takes its seat."""
+    """The agent's account and its seat at the centre."""
     seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
-    with database.connect() as connection:
-        connection.execute(SEAT_THE_AGENT, [AGENT_SUBJECT, SEAT_GENERATION])
+    seat_account(database, AGENT_SUBJECT, SEAT_GENERATION)
 
 
 def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its_address(

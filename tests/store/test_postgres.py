@@ -13,7 +13,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, require_head
 from board.store.schema import metadata
-from tests.support.people import seed_account
+from tests.support.people import seat_account, seed_account
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -70,15 +70,16 @@ def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accou
 
     migrate_to_head()
 
-    assert migrated_database.versions() != ["0001"]
+    with database_engine(read_database_settings()) as engine:
+        require_head(engine)
     assert "centre_seats" in migrated_database.tables()
     assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
 
 
 def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> None:
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    seat_account(migrated_database, "agent", "stay-1")
     with migrated_database.connect() as connection:
-        connection.execute("INSERT INTO centre_seats (account_id, generation) VALUES ('agent', 'stay-1')")
         connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
     assert migrated_database.rows("SELECT count(*) FROM centre_seats") == [(0,)]
