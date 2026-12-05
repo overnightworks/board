@@ -1,5 +1,5 @@
-"""The start composes `/mcp` from the realm's names, or refuses the one that webauth refuses, or serves none over a
-public origin that is plain http."""
+"""The start composes `/mcp` from the realm's names, over https or http on loopback, or refuses the one that webauth
+refuses."""
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -28,6 +28,7 @@ pytestmark = pytest.mark.usefixtures("sign_in_settings")
     [
         pytest.param("REALM_MCP_SCOPE", "two scopes", id="a-scope-that-is-not-one-token"),
         pytest.param("BOARD_PUBLIC_ORIGIN", "https://board_test", id="a-host-webauth-takes-for-no-resource"),
+        pytest.param("BOARD_PUBLIC_ORIGIN", "http://board.example", id="plain-http-off-loopback"),
     ],
 )
 def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
@@ -40,17 +41,15 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
         build_mcp(configuration.settings, configuration.realm, no_seat)
 
 
-def test_a_public_origin_over_plain_http_serves_the_app_without_an_mcp_endpoint(
+def test_a_public_origin_over_http_on_loopback_serves_the_mcp_endpoint(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", LOCAL_ORIGIN)
-    configuration = sign_in_configuration(issuer)
 
-    assert build_mcp(configuration.settings, configuration.realm, no_seat) is None
     with TestClient(composed_app(build_directory, issuer).app, base_url=LOCAL_ORIGIN) as client:
-        assert client.get("/health/live").status_code == HTTPStatus.OK
         metadata = client.get(METADATA_PATH)
         refusal = client.post(MCP_ENDPOINT_PATH)
 
-    assert metadata.status_code != HTTPStatus.OK
-    assert "resource_metadata" not in refusal.headers.get("www-authenticate", "")
+    assert metadata.status_code == HTTPStatus.OK
+    assert refusal.status_code == HTTPStatus.UNAUTHORIZED
+    assert "resource_metadata" in refusal.headers["www-authenticate"]

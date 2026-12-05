@@ -283,7 +283,7 @@ def test_without_the_people_client_neither_route_exists_for_a_signed_in_admin(
     assert held(stored) == held_after_the_sign_in[0]
 
 
-def test_the_routes_answer_over_a_plain_http_origin_that_serves_no_mcp_endpoint(
+def test_the_routes_answer_over_a_plain_http_loopback_origin(
     stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", LOCAL_ORIGIN)

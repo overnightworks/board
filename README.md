@@ -27,7 +27,7 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
 | `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |
-| `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run, which serves no `/mcp`; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
+| `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run, which serves `/mcp` too; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
 | `BOARD_TRUSTED_PROXIES` | The addresses and CIDR blocks of the proxies whose forwarding headers name the client, comma-separated. |
 | `BOARD_SESSION_SECRET_FILE` | The absolute path of the file that holds the secret that signs the session cookie, at least 32 characters. |
 | `BOARD_OIDC_CLIENT_SECRET_FILE` | The absolute path of the file that holds the client's secret at the issuer. |
