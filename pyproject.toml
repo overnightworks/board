@@ -107,7 +107,7 @@ python = "src/board/web/words.py"
 # --- Pyright ---
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 typeCheckingMode = "strict"
 pythonVersion = "3.14"
 
