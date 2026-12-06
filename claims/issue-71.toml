@@ -1,8 +1,0 @@
-claim_id = "41372c24e2ef40208b1b86c305a164ce"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "65bddd7f34ff3703950c3031fd432ae2a06f65f0"
-branch = "claude/issue-71-cards-join-people-routes"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "src/board/store/cards.py", "src/board/store/people.py", "src/board/store/postgres.py", "tests/host/test_main_migrated_database.py", "tests/host/test_people_migrated_database.py", "tests/store", "tests/support"]
-opened_commit = "299248276bd780c154945b2b8ca57a73c71f83bd"
-whole_reason = "The cards' count, export and delete only hold with the holdings that call them, their tests and the document that names the kind."
