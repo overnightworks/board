@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from board.host.main import DEFAULT_HOST, DEFAULT_PORT, main
 from board.store.schema import metadata
+from tests.support.people import seed_account
 from tests.support.sign_in import issuer_arguments
 from tests.support.waiting import wait_for
 
@@ -153,10 +154,8 @@ def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
 def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
+    seed_account(migrated_database, "subject")
     with migrated_database.connect() as connection:
-        connection.execute(
-            "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'anna', 'user', 'person')"
-        )
         connection.execute(
             "INSERT INTO sessions (id_hash, account_id, created_at, expires_at)"
             " VALUES ('ended', 'subject', now() - interval '2 days', now() - interval '1 day')"

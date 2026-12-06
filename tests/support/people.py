@@ -6,14 +6,16 @@ import json
 import zipfile
 from typing import TYPE_CHECKING
 
+from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
 
 from tests.support.access_token import access_token
+from tests.support.card import ASKED_BY, card
 from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from fastapi.testclient import TestClient
     from httpx2 import Response
@@ -111,6 +113,24 @@ def seed_account(
             )
 
 
+def seed_card(
+    database: ScratchDatabase,
+    account_id: str,
+    *,
+    item: int,
+    listeners: Sequence[str] = (),
+    concerned: Sequence[str] = (),
+) -> None:
+    """The card `card()` of the repository's item `item`, asked by the account `account_id`, naming `listeners` and
+    `concerned`; the item makes its key."""
+    with database.connect() as connection:
+        connection.execute(
+            "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
+            " concerned) VALUES ('owner/a', %s, %s, %s, '2026-12-01', %s, %s, %s, %s)",
+            [item, f"sha256:{item}", ASKED_BY, Jsonb(card()), account_id, list(listeners), list(concerned)],
+        )
+
+
 def seat_account(database: ScratchDatabase, account_id: str, generation: str) -> None:
     """The seat at the centre of the account `account_id`, for the stay of `generation`."""
     with database.connect() as connection:
@@ -119,12 +139,13 @@ def seat_account(database: ScratchDatabase, account_id: str, generation: str) ->
         )
 
 
-type Held = tuple[list[TupleRow], list[TupleRow]]
+type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow]]
 
 
 def held(database: ScratchDatabase) -> Held:
-    """The accounts and the sessions the database holds, as rows."""
+    """The accounts, the sessions and the cards (by item and asking account) the database holds, as rows."""
     return (
         database.rows("SELECT id, username, role, kind FROM accounts ORDER BY id"),
         database.rows("SELECT id_hash, account_id FROM sessions ORDER BY id_hash"),
+        database.rows("SELECT item, account_id FROM cards ORDER BY item"),
     )
