@@ -63,7 +63,7 @@ class McpMount:
         """Whether the front still hears changes; a front that does not is restarted, not waited for."""
         return not self.changes.dead
 
-    def serving_while(self, lifespan: Lifespan | None) -> Lifespan:
+    def serving_while(self, lifespan: Lifespan) -> Lifespan:
         """`lifespan`, with the front running for as long as it runs. The start is refused when the place store
         refuses the front's subscription or does not confirm it in time, and the refusal stays on the app for
         `start_refusal`."""
@@ -71,8 +71,7 @@ class McpMount:
         @asynccontextmanager
         async def serving(app: FastAPI) -> AsyncGenerator[None]:
             async with AsyncExitStack() as stack:
-                if lifespan is not None:
-                    await stack.enter_async_context(lifespan(app))
+                await stack.enter_async_context(lifespan(app))
                 try:
                     await stack.enter_async_context(self.front.running())
                 except PlaceStoreError:
