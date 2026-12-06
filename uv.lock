@@ -778,7 +778,7 @@ dev = [
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
     { name = "overnightworks-agents", extras = ["mcp-client"], git = "https://github.com/overnightworks/agents?rev=v0.95.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.43.1" },
+    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.45.0" },
     { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.55.0" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.0.2" },
@@ -791,8 +791,8 @@ dev = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.43.1"
-source = { git = "https://github.com/overnightworks/design?rev=v0.43.1#a7fb454cc2c8291696f65eb7a99c61a92ada2456" }
+version = "0.45.0"
+source = { git = "https://github.com/overnightworks/design?rev=v0.45.0#e592c006efdade8a81b60419a9ec3db032b5cf5e" }
 
 [package.optional-dependencies]
 catalogs = [

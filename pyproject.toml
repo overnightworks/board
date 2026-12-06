@@ -199,7 +199,7 @@ dev = [
     "httpx2>=2.13.1",
     "import-linter>=2.3",
     "overnightworks-agents[mcp-client] @ git+https://github.com/overnightworks/agents@v0.95.0",
-    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
+    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.45.0",
     "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.55.0#subdirectory=packages/testing",
     "pyright>=1.1.414",
     "pytest>=9.0.2",

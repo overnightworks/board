@@ -4,13 +4,13 @@ language."""
 from typing import TYPE_CHECKING
 
 import pytest
-from design.words import text as kit_text  # pyright: ignore[reportMissingTypeStubs]
+from design.words import text as kit_text
 from playwright.sync_api import expect
 
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
 
 if TYPE_CHECKING:
-    from design.words import Key  # pyright: ignore[reportMissingTypeStubs]
+    from design.words import Key
     from playwright.sync_api import BrowserContext
 
     from board.web.words import Language
