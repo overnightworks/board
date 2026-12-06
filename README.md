@@ -27,7 +27,7 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_HOST` | Optional. The IP address or host name `board serve` listens on, `127.0.0.1` without it; the pod sets `0.0.0.0` so that its probes reach it, and a local run needs nothing. |
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
-| `BOARD_REDIS_URL` | The Redis that holds the front's listens and its wake channel, as `redis://<host>:<port>/<database>` or `rediss://`; the port and the database number are optional, and it carries no user, no password and no query. `board serve` refuses a start where the Redis does not confirm the front's subscription. |
+| `BOARD_REDIS_URL` | The Redis that holds the front's listens and its wake channel, as `redis://<host>:<port>/<database>` or `rediss://`; the host is required, the port and the database number are optional, and it carries no user, no password, no query and no fragment. `board serve` refuses a start where the Redis does not confirm the front's subscription. |
 | `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |
 | `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run, which serves `/mcp` too; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
 | `BOARD_TRUSTED_PROXIES` | The addresses and CIDR blocks of the proxies whose forwarding headers name the client, comma-separated. |

@@ -308,9 +308,9 @@ jobs:
           --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro"
           board-image board migrate
 
-      # The sign-in settings are the pod's to set and Discovery needs the realm, so the image is not served here: the
-      # signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
-      - name: Refuse a start without sign-in settings by name
+      # The sign-in settings and the Redis URL are the pod's to set and Discovery needs the realm, so the image is not
+      # served here: the signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
+      - name: Refuse a start without the serve settings by name
         run: |
           set +e
           docker run --name board --read-only --network host \
