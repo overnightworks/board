@@ -3,6 +3,6 @@ agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
 role = "builder"
 base = "33f705621422fbc1b1c48656fbaee9e7136c01e6"
 branch = "claude/issue-99-design-v0-45-typed"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "tests/e2e", "uv.lock"]
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words", "pyproject.toml", "src/board/web/words.py", "tests/e2e", "uv.lock"]
 opened_commit = "47997d75ddda2f7836d8c6e9ad243b5bbff13d4b"
 whole_reason = "One design release moves both pins and their locks, and only its typed wheel lets the e2e tests drop their ignores."
