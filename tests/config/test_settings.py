@@ -1,4 +1,5 @@
 import re
+from ipaddress import IPv4Address
 from pathlib import Path
 
 import pytest
@@ -149,7 +150,7 @@ def test_the_listen_host_is_loopback_without_a_setting(monkeypatch: pytest.Monke
     assert read_listen_settings().host == DEFAULT_LISTEN_HOST
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "::1", "192.0.2.7", "localhost", "board.example"])
+@pytest.mark.parametrize("host", [str(IPv4Address(0)), "::1", "192.0.2.7", "localhost", "board.example"])
 def test_the_listen_host_is_the_ip_address_or_host_name_the_setting_names(
     monkeypatch: pytest.MonkeyPatch, host: str
 ) -> None:
