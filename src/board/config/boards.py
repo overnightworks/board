@@ -8,7 +8,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeGuard, cast
+from typing import cast
 
 BOARDS_FILE = Path(__file__).parent / "boards.toml"
 _BOARD_NAME = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", re.ASCII)
@@ -28,19 +28,23 @@ class Board:
 def read_boards(path: Path = BOARDS_FILE) -> tuple[Board, ...]:
     try:
         document = tomllib.loads(path.read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
-        raise BoardsFileError(f"{path}: cannot be read as TOML") from None
+    except OSError, UnicodeDecodeError:
+        raise BoardsFileError(f"{path}: cannot be read") from None
+    except tomllib.TOMLDecodeError as error:
+        raise BoardsFileError(f"{path}: is not valid TOML: {error}") from None
     if unknown := document.keys() - _TOP_LEVEL_KEYS:
         raise BoardsFileError(f"{path}: the key {min(unknown)!r} is not known")
     entries = document.get("board")
-    if not _is_table_list(entries):
+    if not isinstance(entries, list) or not entries:
         raise BoardsFileError(f"{path}: must hold at least one [[board]] table")
     boards: dict[str, Board] = {}
-    for position, entry in enumerate(entries, start=1):
-        board = _read_entry(f"{path}: board entry {position}", entry)
-        if board.name in boards:
+    for position, entry in enumerate(cast("list[object]", entries), start=1):
+        if not isinstance(entry, dict):
+            raise BoardsFileError(f"{path}: board entry {position} must be a [[board]] table")
+        board = _read_entry(f"{path}: board entry {position}", cast("dict[str, object]", entry))
+        if board.name.casefold() in boards:
             raise BoardsFileError(f"{path}: board entry {position} ({board.name}) is listed twice")
-        boards[board.name] = board
+        boards[board.name.casefold()] = board
     return tuple(boards.values())
 
 
@@ -53,10 +57,3 @@ def _read_entry(label: str, entry: dict[str, object]) -> Board:
     if not isinstance(name, str) or not _BOARD_NAME.fullmatch(name):
         raise BoardsFileError(f"{label}: the name must be owner/name")
     return Board(name)
-
-
-def _is_table_list(value: object) -> TypeGuard[list[dict[str, object]]]:
-    if not isinstance(value, list):
-        return False
-    items = cast("list[object]", value)
-    return bool(items) and all(isinstance(item, dict) for item in items)
