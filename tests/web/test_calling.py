@@ -99,7 +99,7 @@ def centre_of(
     )
     viewer = served.client()
     sign_in(viewer, issuer, VIEWER, member_claims(groups=scene.groups))
-    token = resource_token(issuer, mcp_url, AGENT_SUBJECT, {"agent_name": AGENT_NAME})
+    token = resource_token(issuer, mcp_url, AGENT_SUBJECT, {"agent_owner": OWNER, "agent_name": AGENT_NAME})
     with bound_loopback_socket() as listener, serving_on_loopback(served.app, listener):
         port = listener.getsockname()[1]
         if scene.agent is Agent.LISTENS:
@@ -131,6 +131,24 @@ def centre_of(
         ),
         pytest.param(Scene(agent=Agent.HOLDS_A_LEASE_ONLY), [], True, id="no-row-for-an-agent-that-does-not-listen"),
         pytest.param(Scene(groups=(LOGIN_GROUP,)), [], False, id="no-row-for-a-viewer-outside-the-calling-group"),
+        pytest.param(
+            Scene(groups=(LOGIN_GROUP, f"{CALLING_GROUP}/sub")),
+            [],
+            False,
+            id="no-row-for-a-subgroup-of-the-calling-group",
+        ),
+        pytest.param(
+            Scene(groups=(LOGIN_GROUP, f"{CALLING_GROUP}-old")),
+            [],
+            False,
+            id="no-row-for-a-group-named-like-the-calling-group",
+        ),
+        pytest.param(
+            Scene(groups=(LOGIN_GROUP, f"/other{CALLING_GROUP}")),
+            [],
+            False,
+            id="no-row-for-a-group-below-another-parent",
+        ),
         pytest.param(Scene(seated=True), [], True, id="no-row-for-an-agent-that-sits"),
     ],
 )
