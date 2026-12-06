@@ -1,8 +1,0 @@
-claim_id = "86144b474cdc46b4a94c3c5d048977c2"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "212aa3b604aabd046eb75b8469facd3c9ce0b837"
-branch = "claude/issue-115-test-tidy-2-the-follow-ups-routed-to-the"
-scope = ["pyproject.toml", "tests", "uv.lock"]
-opened_commit = "9a835dbe05bbf7cce1bc8f50ef9937ebf1846f16"
-whole_reason = "One sweep of small test-tree follow-ups across support modules and their users; each alone is a few lines."
