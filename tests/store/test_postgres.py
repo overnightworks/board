@@ -1,6 +1,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, LiteralString
 
 import psycopg
 import pytest
@@ -25,9 +25,16 @@ INSERT_ROBOT_ACCOUNT: Final = (
     "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 )
 STAMP_AS_THE_FIRST_RELEASE: Final = (
-    "DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
+    "DROP TABLE centre_book; DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
 )
-STAMP_AS_THE_SEATS_RELEASE: Final = "DROP TABLE cards; UPDATE alembic_version SET version_num = '0002'"
+STAMP_AS_THE_SEATS_RELEASE: Final = (
+    "DROP TABLE centre_book; DROP TABLE cards; UPDATE alembic_version SET version_num = '0002'"
+)
+STAMP_AS_THE_CARDS_RELEASE: Final = "DROP TABLE centre_book; UPDATE alembic_version SET version_num = '0003'"
+AN_INVITATION: Final = (
+    "invitation_id, invitation_expires_at, invitation_owner_id, invitation_bound_to, invitation_inviter_id"
+)
+AN_ENDED_CALL: Final = "ended_inviter_id, ended_outcome, ended_at"
 ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
@@ -75,7 +82,7 @@ def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accou
 
     with database_engine(read_database_settings()) as engine:
         require_head(engine)
-    assert {"centre_seats", "cards"} <= set(migrated_database.tables())
+    assert {"centre_seats", "cards", "centre_book"} <= set(migrated_database.tables())
     assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
 
 
@@ -92,8 +99,25 @@ def test_the_migration_lifts_the_seats_release_s_database_to_head_with_its_seats
 
     with database_engine(read_database_settings()) as engine:
         require_head(engine)
-    assert "cards" in migrated_database.tables()
+    assert {"cards", "centre_book"} <= set(migrated_database.tables())
     assert migrated_database.rows("SELECT account_id, generation FROM centre_seats") == [("agent", "stay-1")]
+
+
+def test_the_migration_lifts_the_cards_release_s_database_to_head_with_its_cards_kept(
+    migrated_database: ScratchDatabase,
+) -> None:
+    with migrated_database.connect() as connection:
+        connection.execute(STAMP_AS_THE_CARDS_RELEASE)
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    seed_card(migrated_database, "agent", item=1)
+    assert migrated_database.versions() == ["0003"]
+
+    migrate_to_head()
+
+    with database_engine(read_database_settings()) as engine:
+        require_head(engine)
+    assert "centre_book" in migrated_database.tables()
+    assert migrated_database.rows("SELECT item, account_id FROM cards") == [(1, "agent")]
 
 
 def test_an_account_that_asked_a_card_is_not_erased_while_the_card_is_kept(migrated_database: ScratchDatabase) -> None:
@@ -110,6 +134,72 @@ def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> Non
         connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
     assert migrated_database.rows("SELECT count(*) FROM centre_seats") == [(0,)]
+
+
+def test_a_book_row_ends_with_its_agent_account(migrated_database: ScratchDatabase) -> None:
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection:
+        connection.execute("INSERT INTO centre_book (agent_account_id) VALUES ('agent')")
+        connection.execute("DELETE FROM accounts WHERE id = 'agent'")
+
+    assert migrated_database.rows("SELECT count(*) FROM centre_book") == [(0,)]
+
+
+@pytest.mark.parametrize(
+    "insert_row",
+    [
+        pytest.param(
+            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION})"
+            " VALUES ('agent', 'invitation', now(), 'person', 'centre', 'agent')",
+            id="the-owner-of-an-invitation",
+        ),
+        pytest.param(
+            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION})"
+            " VALUES ('agent', 'invitation', now(), 'agent', 'centre', 'person')",
+            id="the-inviter-of-an-invitation",
+        ),
+        pytest.param(
+            f"INSERT INTO centre_book (agent_account_id, {AN_ENDED_CALL}) VALUES ('agent', 'person', 'busy', now())",
+            id="the-inviter-of-an-ended-call",
+        ),
+    ],
+)
+def test_an_account_that_a_book_row_names_is_not_erased_while_the_row_keeps_it(
+    migrated_database: ScratchDatabase, insert_row: LiteralString
+) -> None:
+    seed_account(migrated_database, "person")
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection:
+        connection.execute(insert_row)
+        with pytest.raises(psycopg.errors.RestrictViolation):
+            connection.execute("DELETE FROM accounts WHERE id = 'person'")
+
+
+@pytest.mark.parametrize(
+    "insert_row",
+    [
+        pytest.param("INSERT INTO centre_book (agent_account_id, epoch) VALUES ('agent', -1)", id="a-negative-epoch"),
+        pytest.param(
+            "INSERT INTO centre_book (agent_account_id, invitation_id) VALUES ('agent', 'invitation')",
+            id="an-invitation-with-only-its-id",
+        ),
+        pytest.param(
+            "INSERT INTO centre_book (agent_account_id, ended_outcome) VALUES ('agent', 'busy')",
+            id="an-ended-call-with-only-its-outcome",
+        ),
+        pytest.param(
+            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION}, {AN_ENDED_CALL})"
+            " VALUES ('agent', 'invitation', now(), 'agent', 'centre', 'agent', 'agent', 'busy', now())",
+            id="an-invitation-together-with-an-ended-call",
+        ),
+    ],
+)
+def test_the_book_refuses_a_row_that_is_no_epoch_alone_invitation_or_ended_call(
+    migrated_database: ScratchDatabase, insert_row: LiteralString
+) -> None:
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection, pytest.raises(psycopg.errors.CheckViolation):
+        connection.execute(insert_row)
 
 
 def test_the_accounts_table_refuses_a_kind_that_is_neither_person_nor_agent(

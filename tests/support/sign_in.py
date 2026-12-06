@@ -2,10 +2,11 @@
 app composed from them over webauth's single-process stores."""
 
 import secrets
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NoReturn, override
 
+from agents.calling import BookEntry
 from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
 from fastapi.testclient import TestClient
 from webauth.single_process_stores import SingleProcessStores
@@ -35,11 +36,12 @@ from board.web.calling import no_sharing_list
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
     from contextlib import AbstractContextManager
     from datetime import datetime, timedelta
     from pathlib import Path
 
+    import httpx2
     from agents.mcp_server import AgentPlaceStore
     from agents.mcp_server.place_store import ListeningTurn, PlaceSignal
     from agents.sharing import SharingList
@@ -49,6 +51,7 @@ if TYPE_CHECKING:
     from webauth.ports import ErasureIncomplete, HeldExport, KindCount, PersonCounts
 
     from board.config.settings import RedisSettings
+    from board.web.centre import CentreBook
 
 REALM_PATH = "/realms/board"
 ISSUER_URL = f"https://issuer.example{REALM_PATH}"
@@ -196,6 +199,33 @@ def these_accounts_are_live(*accounts: str) -> Callable[[datetime, SessionLifeti
 NOBODY_IS_LIVE = these_accounts_are_live()
 
 
+async def nobody_is_present(_at: datetime) -> frozenset[str]:
+    return frozenset()
+
+
+class HoldsNoCall:
+    """A book that holds no call and takes none: it reads every agent at epoch 0, and a write fails the test."""
+
+    def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
+        return {agent: BookEntry(epoch=0) for agent in agents}
+
+    def entry_unlocked(self, agent: str) -> BookEntry:
+        return BookEntry(epoch=0)
+
+    def save(self, agent: str, entry: BookEntry) -> None:
+        raise AssertionError((agent, entry))
+
+
+@contextmanager
+def a_book_that_holds_no_call() -> Generator[CentreBook]:
+    yield HoldsNoCall()
+
+
+async def on_a_book_that_holds_no_call[Result](act: Callable[[CentreBook], Result], /) -> Result:
+    """The runner of the book that holds no call, for what composes the front without an app."""
+    return act(HoldsNoCall())
+
+
 def keeps_no_card(**_card: object) -> bool:
     return False
 
@@ -229,9 +259,11 @@ def composed_app(
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
     seated: Collection[str] = (),
     sharing_list: Callable[[], SharingList | None] = no_sharing_list,
+    open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
 ) -> SignedOutApp:
     """The app over single-process stores, in which `live_accounts` answers who holds a live session, the accounts of
-    `seated` hold the seat at the centre and `sharing_list` answers the list."""
+    `seated` hold the seat at the centre, `sharing_list` answers the list and `open_centre_book` opens the book of
+    calls, which by default holds none."""
     stores = AppStores(
         require_schema=lambda: None,
         web_auth=single_process_stores(),
@@ -243,6 +275,7 @@ def composed_app(
         places=InMemoryPlaceStore() if place_store is None else place_store,
         live_accounts=live_accounts,
         sharing_list=sharing_list,
+        open_centre_book=open_centre_book,
     )
     return SignedOutApp(create_app(sign_in_configuration(issuer), build_directory, stores))
 
@@ -251,7 +284,7 @@ def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "
     return {"groups": list(groups), "preferred_username": username}
 
 
-def sign_in(client: TestClient, issuer: FakeIssuer, subject: str, claims: Mapping[str, object]) -> None:
+def sign_in(client: httpx2.Client, issuer: FakeIssuer, subject: str, claims: Mapping[str, object]) -> None:
     """Walks the browser's way through the issuer for `subject`: the start route, the issuer's answer, the callback."""
     authorization_url = client.get(SIGN_IN_PATHS.start).headers["location"]
     callback_query = issuer.authorize(authorization_url, subject=subject, claims=claims)

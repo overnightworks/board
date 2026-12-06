@@ -1,10 +1,10 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
-`/api/centre/agents`, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's people client, the people
-routes once the database is at this image's schema; the front follows the Redis `BOARD_REDIS_URL` names, and the start
-ends where that Redis does not confirm its subscription. Webauth serves `/auth/start`, `/auth/callback`, `/logout`,
-`/auth/backchannel-logout` and the gated session probe `GET /auth/session`. `board migrate` brings the database to that
-schema and reads only the database settings. A start refused for a known reason ends in one stderr line per refused
-setting or cause and a nonzero exit."""
+`/api/centre/agents` with its call, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's people client,
+the people routes once the database is at this image's schema; the front follows the Redis `BOARD_REDIS_URL` names, and
+the start ends where that Redis does not confirm its subscription. Webauth serves `/auth/start`, `/auth/callback`,
+`/logout`, `/auth/backchannel-logout` and the gated session probe `GET /auth/session`. `board migrate` brings the
+database to that schema and reads only the database settings. A start refused for a known reason ends in one stderr
+line per refused setting or cause and a nonzero exit."""
 
 import argparse
 from functools import partial
@@ -28,7 +28,7 @@ from board.host.mcp import start_refusal
 from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.cards import keep_card
-from board.store.centre import accounts_with_a_live_session, centre_seat_generation
+from board.store.centre import accounts_with_a_live_session, centre_seat_generation, open_centre_book
 from board.store.people import PostgresPersonHoldings
 from board.store.postgres import (
     DatabaseReadiness,
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
+    from agents.sharing import SharingList
     from fastapi import FastAPI
     from sqlalchemy import Engine
     from webauth.oidc import ProviderMetadataFetch
@@ -88,8 +89,11 @@ def command_line_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _outside_stores(engine: Engine, place_store: AgentPlaceStore) -> AppStores:
-    """What the app keeps outside the process: Postgres through `engine`, and the place store."""
+def _outside_stores(
+    engine: Engine, place_store: AgentPlaceStore, sharing_list: Callable[[], SharingList | None]
+) -> AppStores:
+    """What the app keeps outside the process: Postgres through `engine`, the place store and the list of who shares
+    places with agents."""
     transactions = PostgresSignIn(engine, LoggingAuditSink())
     return AppStores(
         require_schema=partial(require_head, engine),
@@ -101,7 +105,8 @@ def _outside_stores(engine: Engine, place_store: AgentPlaceStore) -> AppStores:
         sweep_sessions=partial(delete_expired_sessions, engine),
         places=place_store,
         live_accounts=partial(accounts_with_a_live_session, engine),
-        sharing_list=no_sharing_list,
+        sharing_list=sharing_list,
+        open_centre_book=partial(open_centre_book, engine),
     )
 
 
@@ -109,6 +114,7 @@ def serve_on_migrated_database(
     settings: DatabaseSettings,
     sign_in: SignInConfiguration,
     place_store: AgentPlaceStore,
+    sharing_list: Callable[[], SharingList | None],
     build_directory: Path,
     *,
     host: str,
@@ -117,9 +123,9 @@ def serve_on_migrated_database(
 ) -> None:
     """Refuses a page build the shell refuses, a database that is not at this image's head or does not answer, and a
     sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
-    front follows `place_store` from the app's start."""
+    front follows `place_store` from the app's start, and a person's call is judged on `sharing_list`."""
     with database_engine(settings) as engine:
-        stores = _outside_stores(engine, place_store)
+        stores = _outside_stores(engine, place_store, sharing_list)
         run_server(create_app(sign_in, build_directory, stores), host=host, port=port)
 
 
@@ -136,6 +142,7 @@ def main(
     build_directory: Path = BUILD_DIRECTORY,
     issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
     place_store: Callable[[RedisSettings], AgentPlaceStore] = redis_place_store,
+    sharing_list: Callable[[], SharingList | None] = no_sharing_list,
     fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https,
 ) -> None:
     parser = command_line_parser()
@@ -154,6 +161,7 @@ def main(
                     serve_settings.sign_in, serve_settings.realm, issuer_calls, fetch_provider_metadata
                 ),
                 place_store(serve_settings.redis),
+                sharing_list,
                 build_directory,
                 host=host,
                 port=options.port,

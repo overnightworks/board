@@ -1,5 +1,6 @@
-"""Who the centre counts as present, over a migrated database: an account holds a live session exactly when webauth's
-session gate admits the session it opened, whatever the row's times say."""
+"""Who the centre counts as present and what its book holds, over a migrated database: an account holds a live session
+exactly when webauth's session gate admits the session it opened, whatever the row's times say; the book reads back
+what it saved, locks the rows it reads until its transaction ends, and keeps nothing of a transaction that fails."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -8,15 +9,19 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
 from fastapi.testclient import TestClient
 from webauth.config import installed_web_auth_config
-from webauth.postgres import stored_key
+from webauth.ports import AccountKind
+from webauth.postgres import SessionStoreError, stored_key
 from webauth_testing import signed_in_session
 
+from board.config.settings import read_database_settings
 from board.store.accounts import LoggingAuditSink
-from board.store.centre import accounts_with_a_live_session
-from board.store.postgres import PostgresSignIn
+from board.store.centre import accounts_with_a_live_session, open_centre_book
+from board.store.postgres import PostgresSignIn, database_engine
 from board.web.account import ACCOUNT_PATH
+from board.web.centre import CENTRE
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import PUBLIC_ORIGIN
@@ -33,6 +38,11 @@ if TYPE_CHECKING:
 
 SUBJECT = "subject-anna"
 MINUTES = timedelta(minutes=10)
+AGENT = "agent-mozart"
+OWNER = "owner-olga"
+INVITER = "inviter-anna"
+SOON = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+IMPATIENT = timedelta(milliseconds=100)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -112,3 +122,125 @@ def test_an_account_holds_a_live_session_exactly_when_the_session_gate_admits_th
         assert (counted, admitted) == (live, live)
 
     serve_and_run(build_directory, issuer, read_and_ask)
+
+
+def an_invitation() -> OpenInvitation:
+    return OpenInvitation(id="invitation", expires_at=SOON, owner=OWNER, bound_to=CENTRE.id, inviter=INVITER)
+
+
+def an_ended_call(outcome: CallOutcome) -> EndedCall:
+    return EndedCall(inviter=INVITER, outcome=outcome, at=SOON)
+
+
+@pytest.fixture
+def book_accounts(migrated_database: ScratchDatabase) -> None:
+    """The agent account and the two person accounts an invitation or an ended call names."""
+    seed_account(migrated_database, AGENT, kind=AccountKind.AGENT)
+    seed_account(migrated_database, OWNER)
+    seed_account(migrated_database, INVITER)
+
+
+def rows_of_the_book(database: ScratchDatabase) -> list[str]:
+    return [agent for (agent,) in database.rows("SELECT agent_account_id FROM centre_book")]
+
+
+@pytest.mark.usefixtures("book_accounts")
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(BookEntry(epoch=2), id="an-epoch-alone"),
+        pytest.param(BookEntry(epoch=2, invitation=an_invitation()), id="an-open-invitation"),
+        *(
+            pytest.param(BookEntry(epoch=1, ended_call=an_ended_call(outcome)), id=f"an-ended-call-{outcome.value}")
+            for outcome in CallOutcome
+        ),
+    ],
+)
+def test_a_saved_entry_reads_back_as_saved_locked_or_not(engine: Engine, entry: BookEntry) -> None:
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.save(AGENT, entry)
+
+    with open_centre_book(engine) as book:
+        assert (book.entries([AGENT]), book.entry_unlocked(AGENT)) == ({AGENT: entry}, entry)
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_an_entry_saved_over_another_replaces_it_whole(engine: Engine) -> None:
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.save(AGENT, BookEntry(epoch=3, invitation=an_invitation()))
+        book.save(AGENT, BookEntry(epoch=3, ended_call=an_ended_call(CallOutcome.NO_ANSWER)))
+
+    with open_centre_book(engine) as book:
+        assert book.entry_unlocked(AGENT) == BookEntry(epoch=3, ended_call=an_ended_call(CallOutcome.NO_ANSWER))
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_the_first_read_of_an_agent_gives_it_epoch_zero_and_a_row_and_an_unlocked_read_gives_it_neither_a_row_nor_more(
+    migrated_database: ScratchDatabase, engine: Engine
+) -> None:
+    with open_centre_book(engine) as book:
+        unlocked = book.entry_unlocked(AGENT)
+    rows_after_the_unlocked_read = rows_of_the_book(migrated_database)
+
+    with open_centre_book(engine) as book:
+        locked = book.entries([AGENT])
+
+    assert (unlocked, rows_after_the_unlocked_read) == (BookEntry(epoch=0), [])
+    assert (locked, rows_of_the_book(migrated_database)) == ({AGENT: BookEntry(epoch=0)}, [AGENT])
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_an_agent_without_an_account_reads_epoch_zero_and_gets_no_row(
+    migrated_database: ScratchDatabase, engine: Engine
+) -> None:
+    with open_centre_book(engine) as book:
+        entries = book.entries(["agent-without-an-account"])
+
+    assert (entries, rows_of_the_book(migrated_database)) == ({"agent-without-an-account": BookEntry(epoch=0)}, [])
+
+
+def save_and_fail(engine: Engine) -> None:
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.save(AGENT, BookEntry(epoch=5))
+        raise ZeroDivisionError
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_an_act_that_raises_keeps_nothing(migrated_database: ScratchDatabase, engine: Engine) -> None:
+    with pytest.raises(ZeroDivisionError):
+        save_and_fail(engine)
+
+    assert rows_of_the_book(migrated_database) == []
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_a_read_waits_on_the_transaction_that_holds_the_agents_row_and_answers_a_store_error_at_the_lock_timeout(
+    engine: Engine,
+) -> None:
+    with open_centre_book(engine) as holder:
+        holder.entries([AGENT])
+
+        with (
+            database_engine(read_database_settings(), lock_timeout=IMPATIENT) as impatient,
+            pytest.raises(SessionStoreError),
+            open_centre_book(impatient) as waiting,
+        ):
+            waiting.entries([AGENT])
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_a_first_read_waits_on_the_transaction_that_has_inserted_the_agents_row_and_answers_a_store_error(
+    migrated_database: ScratchDatabase,
+) -> None:
+    with migrated_database.connect() as inserting, inserting.transaction():
+        inserting.execute("INSERT INTO centre_book (agent_account_id) VALUES (%s)", [AGENT])
+
+        with (
+            database_engine(read_database_settings(), lock_timeout=IMPATIENT) as impatient,
+            pytest.raises(SessionStoreError),
+            open_centre_book(impatient) as waiting,
+        ):
+            waiting.entries([AGENT])

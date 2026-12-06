@@ -1,8 +1,22 @@
-"""Board's tables as one `MetaData`: the accounts, the centre's seats, the cards asked at the centre and webauth's
-session table. The migrations write the same tables out literally; the drift test in `tests/store` compares them, so a
-webauth release that changes its table fails there. The accounts, seats and cards tables are Board's own."""
+"""Board's tables as one `MetaData`: the accounts, the centre's seats, the centre's book of calls, the cards asked at
+the centre and webauth's session table. The migrations write the same tables out literally; the drift test in
+`tests/store` compares their tables, columns, keys and key options, which leaves a check constraint to the tests that
+break it, and a webauth release that changes its table fails there. The accounts, seats, book and cards tables are
+Board's own."""
 
-from sqlalchemy import BigInteger, CheckConstraint, Column, Date, DateTime, ForeignKey, MetaData, Table, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Table,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from webauth.postgres import session_table
 
@@ -27,6 +41,38 @@ centre_seats = Table(
     Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
     # The stay's generation, which names the run of lines the window belongs to.
     Column("generation", Text, nullable=False),
+)
+
+# One row per agent account: its removal epoch and either an open invitation or the call that last ended without a
+# seat, never both. The agent's row goes with its account; an account that an invitation or an ended call names, as the
+# owner or the inviter, is not erased until the row forgets the call.
+centre_book = Table(
+    "centre_book",
+    metadata,
+    Column("agent_account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
+    Column("epoch", Integer, nullable=False, server_default="0"),
+    Column("invitation_id", Text),
+    Column("invitation_expires_at", DateTime(timezone=True)),
+    Column("invitation_owner_id", Text, ForeignKey(accounts.c.id, ondelete="RESTRICT")),
+    # Where the invitation judges its owner's presence.
+    Column("invitation_bound_to", Text),
+    Column("invitation_inviter_id", Text, ForeignKey(accounts.c.id, ondelete="RESTRICT")),
+    Column("ended_inviter_id", Text, ForeignKey(accounts.c.id, ondelete="RESTRICT")),
+    # The value of agents' `CallOutcome`; the read fails loud on one it does not know.
+    Column("ended_outcome", Text),
+    Column("ended_at", DateTime(timezone=True)),
+    CheckConstraint("epoch >= 0", name="centre_book_epoch_is_not_negative"),
+    CheckConstraint(
+        "num_nonnulls(invitation_id, invitation_expires_at, invitation_owner_id, invitation_bound_to,"
+        " invitation_inviter_id) IN (0, 5)",
+        name="centre_book_invitation_is_whole",
+    ),
+    CheckConstraint(
+        "num_nonnulls(ended_inviter_id, ended_outcome, ended_at) IN (0, 3)", name="centre_book_ended_call_is_whole"
+    ),
+    CheckConstraint(
+        "invitation_id IS NULL OR ended_outcome IS NULL", name="centre_book_holds_an_invitation_or_an_ended_call"
+    ),
 )
 
 cards = Table(

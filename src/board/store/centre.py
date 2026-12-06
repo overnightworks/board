@@ -1,18 +1,26 @@
-"""The centre's seats and who is present: which accounts sit at the centre, read for the window the MCP front serves,
-and which accounts hold a live session. Nothing in the production code writes a seat yet."""
+"""The centre's seats, who is present and its book of calls: which accounts sit at the centre, read for the window the
+MCP front serves, which accounts hold a live session, and each agent account's epoch with the invitation or ended call
+it holds. Nothing in the production code writes a seat yet."""
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
+from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors, live_session_clause
 
-from board.store.schema import centre_seats, sessions
+from board.store.schema import accounts, centre_book, centre_seats, sessions
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Generator, Mapping
     from datetime import datetime
 
-    from sqlalchemy import Engine
+    from sqlalchemy import Connection, Engine, Row
     from webauth.config import SessionLifetime
+
+# The columns that hold the invitation or the ended call, which a saved entry sets or clears together.
+_CALL_COLUMNS = tuple(column.name for column in centre_book.columns if column.name not in {"agent_account_id", "epoch"})
 
 
 def centre_seat_generation(engine: Engine, account_id: str) -> str | None:
@@ -33,3 +41,93 @@ def accounts_with_a_live_session(engine: Engine, now: datetime, lifetime: Sessio
                 select(sessions.c.account_id).distinct().where(live_session_clause(sessions, now, lifetime))
             ).scalars()
         )
+
+
+def _entry_of(row: Row[tuple[object, ...]]) -> BookEntry:
+    invitation = (
+        None
+        if row.invitation_id is None
+        else OpenInvitation(
+            id=row.invitation_id,
+            expires_at=row.invitation_expires_at,
+            owner=row.invitation_owner_id,
+            bound_to=row.invitation_bound_to,
+            inviter=row.invitation_inviter_id,
+        )
+    )
+    ended_call = (
+        None
+        if row.ended_outcome is None
+        else EndedCall(inviter=row.ended_inviter_id, outcome=CallOutcome(row.ended_outcome), at=row.ended_at)
+    )
+    return BookEntry(epoch=row.epoch, invitation=invitation, ended_call=ended_call)
+
+
+def _values_of(entry: BookEntry) -> dict[str, object]:
+    values: dict[str, object] = {"epoch": entry.epoch, **dict.fromkeys(_CALL_COLUMNS)}
+    if (invitation := entry.invitation) is not None:
+        values |= {
+            "invitation_id": invitation.id,
+            "invitation_expires_at": invitation.expires_at,
+            "invitation_owner_id": invitation.owner,
+            "invitation_bound_to": invitation.bound_to,
+            "invitation_inviter_id": invitation.inviter,
+        }
+    if (ended_call := entry.ended_call) is not None:
+        values |= {
+            "ended_inviter_id": ended_call.inviter,
+            "ended_outcome": ended_call.outcome.value,
+            "ended_at": ended_call.at,
+        }
+    return values
+
+
+class PostgresCentreBook:
+    """The centre's book on the transaction of one connection, which the caller commits or rolls back."""
+
+    def __init__(self, connection: Connection) -> None:
+        self._connection = connection
+
+    def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
+        """The entry of each agent, which the transaction holds locked until it ends. It first inserts the rows the
+        agents lack, then locks all of them in the order of the account, so two transactions that ask for the same
+        agents never wait on each other in a circle, and the first call of an agent waits on a concurrent first call
+        instead of overwriting it. An agent without an account has no row and the entry of epoch 0."""
+        asked = sorted(set(agents))
+        known_accounts = select(accounts.c.id).where(accounts.c.id.in_(asked)).order_by(accounts.c.id)
+        self._connection.execute(
+            insert(centre_book)
+            .from_select([centre_book.c.agent_account_id], known_accounts)
+            .on_conflict_do_nothing(index_elements=[centre_book.c.agent_account_id])
+        )
+        rows = self._connection.execute(
+            select(centre_book)
+            .where(centre_book.c.agent_account_id.in_(asked))
+            .order_by(centre_book.c.agent_account_id)
+            .with_for_update()
+        )
+        held = {row.agent_account_id: _entry_of(row) for row in rows}
+        return {agent: held.get(agent, BookEntry(epoch=0)) for agent in agents}
+
+    def entry_unlocked(self, agent: str) -> BookEntry:
+        """The entry of the agent as the transaction reads it, with no insert and no lock; an agent without a row has
+        the entry of epoch 0."""
+        row = self._connection.execute(select(centre_book).where(centre_book.c.agent_account_id == agent)).one_or_none()
+        return BookEntry(epoch=0) if row is None else _entry_of(row)
+
+    def save(self, agent: str, entry: BookEntry) -> None:
+        """Writes the entry as the agent's row, which an earlier `entries` of the same transaction holds locked."""
+        values = _values_of(entry)
+        self._connection.execute(
+            insert(centre_book)
+            .values(agent_account_id=agent, **values)
+            .on_conflict_do_update(index_elements=[centre_book.c.agent_account_id], set_=values)
+        )
+
+
+@contextmanager
+def open_centre_book(engine: Engine) -> Generator[PostgresCentreBook]:
+    """One transaction on the centre's book, committed when the block ends and rolled back when it raises. A database
+    that fails raises `StoreUnavailableError` or `SessionStoreError`."""
+    with database_errors_as_store_errors(), engine.begin() as connection:
+        yield PostgresCentreBook(connection)

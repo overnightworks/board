@@ -3,6 +3,7 @@
 import asyncio
 import json
 from contextlib import contextmanager
+from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -22,7 +23,7 @@ from tests.support.people import seat_account, seed_account
 from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN, SEAT_GENERATION
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Generator, Iterator, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import MemberSession
@@ -130,10 +131,25 @@ def _request_of_method(method: str, params: Mapping[str, object] | None = None) 
     return json.dumps(body), {PROTOCOL_VERSION_HEADER: PROTOCOL_VERSION, MCP_METHOD_HEADER: method}
 
 
+@dataclass(frozen=True)
+class Listen:
+    """An open listen: the addresses its acknowledgement honors, and the stream the changes arrive on."""
+
+    honored: list[str]
+    lines: Iterator[str]
+
+    def next_pulse(self) -> str:
+        """The address of the next change the stream tells, once it arrives."""
+        for line in self.lines:
+            if line.startswith("data:"):
+                return json.loads(line.removeprefix("data:"))["params"]["uri"]
+        raise AssertionError("the stream ended without a pulse")
+
+
 @contextmanager
-def listening_on(port: int, token: str, uri: str) -> Generator[list[str]]:
-    """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the addresses the listen's
-    acknowledgement honors."""
+def listening_on(port: int, token: str, uri: str) -> Generator[Listen]:
+    """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the acknowledgement's honored
+    addresses and the pulses that follow."""
     body, headers = _request_of_method("subscriptions/listen", {"notifications": {"resourceSubscriptions": [uri]}})
     with httpx2.stream(
         "POST",
@@ -148,11 +164,12 @@ def listening_on(port: int, token: str, uri: str) -> Generator[list[str]]:
         },
     ) as response:
         assert response.status_code == HTTPStatus.OK, response.read()
-        yield _honored_by(response)
+        lines = response.iter_lines()
+        yield Listen(_honored_by(lines), lines)
 
 
-def _honored_by(response: httpx2.Response) -> list[str]:
-    for line in response.iter_lines():
+def _honored_by(lines: Iterator[str]) -> list[str]:
+    for line in lines:
         if line.startswith("data:"):
             return json.loads(line.removeprefix("data:"))["params"]["notifications"]["resourceSubscriptions"]
     raise AssertionError("the stream ended without an acknowledgement")
@@ -160,8 +177,8 @@ def _honored_by(response: httpx2.Response) -> list[str]:
 
 def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
     """The addresses the acknowledgement of a listen on `uri` honors, the listen of `token`'s bearer."""
-    with listening_on(port, token, uri) as honored:
-        return honored
+    with listening_on(port, token, uri) as listen:
+        return listen.honored
 
 
 def resources_listed_to(port: int, token: str) -> list[str]:

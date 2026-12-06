@@ -1,0 +1,389 @@
+"""The centre's calling control composed by `board serve` over a migrated database: a press opens an invitation bound to
+the centre that the agent's standing reads and that wakes its listen, every read first settles the book, and the
+inviter's row reads by what the book holds."""
+
+from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
+from typing import TYPE_CHECKING
+
+import pytest
+from agents.calling import (
+    BookEntry,
+    CallOutcome,
+    ControlOutcome,
+    ControlRefusal,
+    ControlRowState,
+    EndedCall,
+    OpenInvitation,
+)
+from agents.member import STANDING_URI, Invitation, Standing, StandingState
+
+from board.web.centre import CENTRE, TOLD_FOR
+from tests.support.calling import (
+    AGENT_NAME,
+    OWNER,
+    VIEWER,
+    PublishRefusingPlaceStore,
+    ServedCentre,
+    WakeRecordingPlaceStore,
+    a_list_of,
+    put_in_the_book,
+    serve_the_centre,
+    the_book_holds,
+    the_place_store,
+)
+from tests.support.mcp import AGENT_SUBJECT
+from tests.support.people import seed_account
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from webauth_testing import FakeIssuer
+
+    from tests.support.scratch_database import ScratchDatabase
+
+OTHER = "other-person"
+AN_HOUR = timedelta(hours=1)
+JUST_NOW = timedelta(seconds=1)
+
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
+
+
+def the_viewer_and_the_owner_agree() -> dict[str, object]:
+    """What `main` takes so that a call is judged on a list on which everyone present said yes."""
+    return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}
+
+
+def an_invitation_by(inviter: str, ends: datetime) -> OpenInvitation:
+    return OpenInvitation(id="standing-invitation", expires_at=ends, owner=OWNER, bound_to=CENTRE.id, inviter=inviter)
+
+
+def an_ended_call_of(inviter: str, outcome: CallOutcome, at: datetime) -> EndedCall:
+    return EndedCall(inviter=inviter, outcome=outcome, at=at)
+
+
+def rows_of(centre: ServedCentre) -> list[tuple[str, str, str | None]]:
+    """The state and name of each row the viewer's control lists, and the outcome of a row that shows one."""
+    answer = centre.agents()
+    assert answer.status_code == HTTPStatus.OK
+    return [(row["state"], row["name"], row.get("outcome")) for row in answer.json()["rows"]]
+
+
+def test_a_press_opens_an_invitation_that_the_agents_standing_reads_and_that_wakes_its_listen_once(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def press(centre: ServedCentre) -> None:
+        put_in_the_book(BookEntry(epoch=2))
+
+        answer = centre.press()
+        held = the_book_holds().invitation
+        standing = centre.standing()
+        pulse = centre.listen.next_pulse()
+
+        assert (answer.status_code, rows_of(centre)) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
+        assert held is not None
+        assert (held.inviter, held.owner, held.bound_to) == (VIEWER, OWNER, CENTRE.id)
+        assert list(standing.standings) == [
+            Standing(
+                place=CENTRE,
+                state=StandingState.INVITED,
+                invitation=Invitation(id=held.id, epoch=2, expires_at=held.expires_at),
+            )
+        ]
+        assert pulse == STANDING_URI
+        assert store.standings_woken() == [AGENT_SUBJECT]
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        press,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_second_press_by_the_inviter_keeps_the_invitation_and_wakes_nobody_again(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def press_twice(centre: ServedCentre) -> None:
+        centre.press()
+        first = the_book_holds()
+
+        second_answer = centre.press()
+
+        assert (second_answer.status_code, the_book_holds()) == (HTTPStatus.OK, first)
+        assert store.standings_woken() == [AGENT_SUBJECT]
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        press_twice,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_press_on_an_agent_that_another_person_invited_answers_agent_unavailable_and_keeps_the_invitation(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_account(migrated_database, OTHER, sessions=1)
+
+    def press(centre: ServedCentre) -> None:
+        invitation = BookEntry(epoch=0, invitation=an_invitation_by(OTHER, datetime.now(UTC) + AN_HOUR))
+        put_in_the_book(invitation)
+
+        answer = centre.press()
+
+        assert (answer.status_code, answer.json()) == (
+            HTTPStatus.CONFLICT,
+            {"refusal": ControlRefusal.AGENT_UNAVAILABLE},
+        )
+        assert the_book_holds() == invitation
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        press,
+        sharing_list=lambda: a_list_of(VIEWER, OWNER, OTHER),
+    )
+
+
+def an_open_invitation(now: datetime) -> BookEntry:
+    return BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, now + AN_HOUR))
+
+
+def a_lapsed_invitation(now: datetime) -> BookEntry:
+    return BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, now - JUST_NOW))
+
+
+def a_call_that_ended(inviter: str, ago: timedelta) -> Callable[[datetime], BookEntry]:
+    return lambda now: BookEntry(epoch=0, ended_call=an_ended_call_of(inviter, CallOutcome.BUSY, now - ago))
+
+
+def an_invitation_of_another_person(now: datetime) -> BookEntry:
+    return BookEntry(epoch=0, invitation=an_invitation_by(OTHER, now + AN_HOUR))
+
+
+def no_call(_now: datetime) -> BookEntry:
+    return BookEntry(epoch=0)
+
+
+def the_owner_leaves(database: ScratchDatabase) -> None:
+    with database.connect() as connection:
+        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
+
+
+@pytest.mark.parametrize(
+    ("book", "rows"),
+    [
+        pytest.param(
+            no_call, [(ControlRowState.AVAILABLE, AGENT_NAME, None)], id="available-while-the-book-holds-no-call"
+        ),
+        pytest.param(
+            an_open_invitation,
+            [(ControlRowState.INVITING, AGENT_NAME, None)],
+            id="inviting-while-the-invitation-stands",
+        ),
+        pytest.param(
+            a_lapsed_invitation,
+            [(ControlRowState.ENDED, AGENT_NAME, ControlOutcome.NO_ANSWER)],
+            id="ended-with-no-answer-once-the-invitation-lapsed",
+        ),
+        pytest.param(
+            a_call_that_ended(VIEWER, JUST_NOW),
+            [(ControlRowState.ENDED, AGENT_NAME, ControlOutcome.BUSY)],
+            id="ended-with-its-outcome-within-the-told-span",
+        ),
+        pytest.param(
+            a_call_that_ended(VIEWER, 2 * TOLD_FOR),
+            [(ControlRowState.AVAILABLE, AGENT_NAME, None)],
+            id="available-once-the-told-span-is-over",
+        ),
+        pytest.param(an_invitation_of_another_person, [], id="no-row-while-another-person-s-invitation-stands"),
+        pytest.param(
+            a_call_that_ended(OTHER, JUST_NOW),
+            [(ControlRowState.AVAILABLE, AGENT_NAME, None)],
+            id="available-after-another-person-s-call-ended",
+        ),
+    ],
+)
+def test_the_inviters_row_reads_what_the_book_holds(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    book: Callable[[datetime], BookEntry],
+    rows: list[tuple[str, str, str | None]],
+) -> None:
+    seed_account(migrated_database, OTHER)
+
+    def read(centre: ServedCentre) -> None:
+        put_in_the_book(book(datetime.now(UTC)))
+
+        assert rows_of(centre) == rows
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **the_viewer_and_the_owner_agree())
+
+
+def test_a_read_writes_the_end_of_a_lapsed_invitation_as_no_answer_at_its_end_and_wakes_nobody(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def read(centre: ServedCentre) -> None:
+        ends = datetime.now(UTC) - JUST_NOW
+        put_in_the_book(BookEntry(epoch=3, invitation=an_invitation_by(VIEWER, ends)))
+
+        centre.agents()
+
+        assert the_book_holds() == BookEntry(epoch=3, ended_call=an_ended_call_of(VIEWER, CallOutcome.NO_ANSWER, ends))
+        assert store.standings_woken() == []
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        read,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_read_forgets_an_ended_call_past_its_told_span_and_wakes_nobody(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def read(centre: ServedCentre) -> None:
+        ended = an_ended_call_of(VIEWER, CallOutcome.BUSY, datetime.now(UTC) - 2 * TOLD_FOR)
+        put_in_the_book(BookEntry(epoch=4, ended_call=ended))
+
+        centre.agents()
+
+        assert the_book_holds() == BookEntry(epoch=4)
+        assert store.standings_woken() == []
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        read,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_the_agents_listen(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def read(centre: ServedCentre) -> None:
+        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        the_owner_leaves(migrated_database)
+
+        rows = rows_of(centre)
+
+        ended = the_book_holds().ended_call
+        assert rows == [(ControlRowState.ENDED, AGENT_NAME, ControlOutcome.OWNER_ABSENT)]
+        assert ended is not None
+        assert (ended.inviter, ended.outcome) == (VIEWER, CallOutcome.OWNER_AWAY)
+        assert (centre.listen.next_pulse(), store.standings_woken()) == (STANDING_URI, [AGENT_SUBJECT])
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        read,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_the_agents_own_standing_read_settles_an_invitation_whose_owner_left_and_wakes_its_listen(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def read(centre: ServedCentre) -> None:
+        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        the_owner_leaves(migrated_database)
+
+        standing = centre.standing()
+
+        ended = the_book_holds().ended_call
+        assert list(standing.standings) == []
+        assert ended is not None
+        assert ended.outcome is CallOutcome.OWNER_AWAY
+        assert (centre.listen.next_pulse(), store.standings_woken()) == (STANDING_URI, [AGENT_SUBJECT])
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        read,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_the_agents_own_standing_read_of_a_lapsed_invitation_reads_none_and_wakes_nobody(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def read(centre: ServedCentre) -> None:
+        put_in_the_book(a_lapsed_invitation(datetime.now(UTC)))
+
+        standing = centre.standing()
+
+        ended = the_book_holds().ended_call
+        assert list(standing.standings) == []
+        assert ended is not None
+        assert ended.outcome is CallOutcome.NO_ANSWER
+        assert store.standings_woken() == []
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        read,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_invitation(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def press(centre: ServedCentre) -> None:
+        answer = centre.press()
+
+        assert (answer.status_code, rows_of(centre)) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
+        assert the_book_holds().invitation is not None
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        press,
+        place_store=the_place_store(PublishRefusingPlaceStore()),
+        **the_viewer_and_the_owner_agree(),
+    )
