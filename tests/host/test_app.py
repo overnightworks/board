@@ -6,7 +6,7 @@ import anyio.to_thread
 import httpx2
 import pytest
 
-from scripts.wire_document import openapi_document
+from scripts.wire_document import openapi_document, paths_module
 from tests.support.page_build import page_of
 from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
@@ -127,3 +127,10 @@ def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
     build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
 ) -> None:
     assert composed_app(build_directory, issuer).app.openapi() == json.loads(openapi_document())
+
+
+def test_every_path_the_wire_document_writes_is_an_address_of_the_server() -> None:
+    written = [line.split('"')[1] for line in paths_module().splitlines() if line.startswith("export const")]
+
+    assert written
+    assert all(path.startswith("/") for path in written)
