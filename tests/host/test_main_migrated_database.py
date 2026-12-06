@@ -7,7 +7,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from board.config.settings import DEFAULT_LISTEN_HOST, HOST_SETTING
+from board.config.settings import (
+    DATABASE_PASSWORD_FILE_SETTING,
+    DATABASE_URL_SETTING,
+    DEFAULT_LISTEN_HOST,
+    HOST_SETTING,
+)
 from board.host.main import DEFAULT_PORT, main
 from board.store.schema import metadata
 from tests.support.people import seed_account
@@ -97,7 +102,7 @@ def test_a_wrong_password_ends_the_start_without_naming_it(
 ) -> None:
     wrong_password = tmp_path / "wrong-password"
     wrong_password.write_text("not-the-password\n")
-    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(wrong_password))
+    monkeypatch.setenv(DATABASE_PASSWORD_FILE_SETTING, str(wrong_password))
 
     with pytest.raises(SystemExit) as refusal:
         main(["migrate"])
@@ -105,7 +110,8 @@ def test_a_wrong_password_ends_the_start_without_naming_it(
     assert refusal.value.code == 1
     output = capsys.readouterr()
     assert output.err.splitlines() == [
-        "the database does not answer or refuses the login; check BOARD_DATABASE_URL and BOARD_DATABASE_PASSWORD_FILE"
+        "the database does not answer or refuses the login; "
+        f"check {DATABASE_URL_SETTING} and {DATABASE_PASSWORD_FILE_SETTING}"
     ]
     assert empty_database.password not in output.out + output.err
 

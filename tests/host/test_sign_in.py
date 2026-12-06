@@ -11,6 +11,14 @@ from webauth.oidc import OidcClientConfig
 from webauth.policies import AuthorizedParties
 
 from board.config.secret_files import StartRefusedError
+from board.config.settings import (
+    ADMIN_GROUP_SETTING,
+    LOGIN_GROUP_SETTING,
+    OIDC_CLIENT_SECRET_FILE_SETTING,
+    OIDC_ISSUER_SETTING,
+    PUBLIC_ORIGIN_SETTING,
+    SESSION_SECRET_FILE_SETTING,
+)
 from board.host import sign_in
 from board.host.sign_in import SETTING_OF_REFUSED_FIELD, build_sign_in
 from board.web.pages import load_pages
@@ -53,7 +61,7 @@ def an_empty_file(directory: Path) -> Path:
     return file
 
 
-@pytest.mark.parametrize("setting", ["BOARD_SESSION_SECRET_FILE", "BOARD_OIDC_CLIENT_SECRET_FILE"])
+@pytest.mark.parametrize("setting", [SESSION_SECRET_FILE_SETTING, OIDC_CLIENT_SECRET_FILE_SETTING])
 @pytest.mark.parametrize(
     ("secret_file", "cause"),
     [
@@ -81,15 +89,15 @@ def test_a_session_secret_that_is_too_short_ends_the_start_without_repeating_it(
 ) -> None:
     short_secret = tmp_path / "short-secret"
     short_secret.write_text(SENTINEL)
-    monkeypatch.setenv("BOARD_SESSION_SECRET_FILE", str(short_secret))
+    monkeypatch.setenv(SESSION_SECRET_FILE_SETTING, str(short_secret))
 
     refusal = refusal_of(build_directory, issuer)
 
-    assert refusal.startswith("BOARD_SESSION_SECRET_FILE is refused")
+    assert refusal.startswith(f"{SESSION_SECRET_FILE_SETTING} is refused")
     assert SENTINEL not in refusal
 
 
-DISCOVERY_FAILED = "BOARD_OIDC_ISSUER names an issuer whose discovery failed: "
+DISCOVERY_FAILED = f"{OIDC_ISSUER_SETTING} names an issuer whose discovery failed: "
 
 
 def test_an_issuer_that_does_not_answer_ends_the_start_naming_the_issuer_setting(
@@ -103,7 +111,7 @@ def test_an_issuer_that_does_not_answer_ends_the_start_naming_the_issuer_setting
 def test_a_document_of_another_issuer_ends_the_start_without_repeating_the_address(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BOARD_OIDC_ISSUER", "https://elsewhere.example/realms/board")
+    monkeypatch.setenv(OIDC_ISSUER_SETTING, "https://elsewhere.example/realms/board")
 
     refusal = refusal_of(build_directory, issuer)
 
@@ -115,9 +123,9 @@ def test_a_document_of_another_issuer_ends_the_start_without_repeating_the_addre
     ("setting", "value", "forbidden"),
     [
         pytest.param(
-            "BOARD_OIDC_ISSUER", "http://issuer.example/realms/board", "issuer.example", id="issuer-over-http"
+            OIDC_ISSUER_SETTING, "http://issuer.example/realms/board", "issuer.example", id="issuer-over-http"
         ),
-        pytest.param("BOARD_PUBLIC_ORIGIN", "http://board.example", "board.example", id="origin-over-http"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, "http://board.example", "board.example", id="origin-over-http"),
     ],
 )
 def test_an_address_webauth_refuses_ends_the_start_naming_the_setting_at_fault_without_the_value(
@@ -139,13 +147,13 @@ def test_an_address_webauth_refuses_ends_the_start_naming_the_setting_at_fault_w
 def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_both_settings(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
+    monkeypatch.setenv(ADMIN_GROUP_SETTING, "/apps/other")
 
     refusal = refusal_error_of(build_directory, issuer)
 
     webauth_refusal = refusal.__context__
     assert isinstance(webauth_refusal, WebAuthSettingError)
-    assert str(refusal) == f"REALM_ADMIN_GROUP is refused: {webauth_refusal.rule} REALM_LOGIN_GROUP"
+    assert str(refusal) == f"{ADMIN_GROUP_SETTING} is refused: {webauth_refusal.rule} {LOGIN_GROUP_SETTING}"
     assert webauth_refusal.field not in str(refusal)
     assert isinstance(webauth_refusal.peer, str)
     assert webauth_refusal.peer not in str(refusal)
@@ -166,12 +174,12 @@ def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config()
     ("refused_environment", "lacking"),
     [
         pytest.param(
-            {"BOARD_PUBLIC_ORIGIN": "http://board.example"},
+            {PUBLIC_ORIGIN_SETTING: "http://board.example"},
             set(SETTING_OF_REFUSED_FIELD),
             id="the-refused-field-is-lacking",
         ),
         pytest.param(
-            {"REALM_ADMIN_GROUP": "/apps/other"},
+            {ADMIN_GROUP_SETTING: "/apps/other"},
             {"login_group"},
             id="only-the-peer-of-the-refused-field-is-lacking",
         ),

@@ -2,17 +2,13 @@
 a server's redirect chain, so the two endpoints a browser visits (authorization and end-session) run as an https
 server on loopback that answers the redirects the real issuer would send."""
 
-import datetime
 import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
+import trustme
 import uvicorn
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
 from starlette.applications import Starlette
 from starlette.responses import RedirectResponse
 from starlette.routing import Route
@@ -94,32 +90,9 @@ def issuer_pages(issuer: FakeIssuer, issuer_url: str, board_origin: str, person:
     )
 
 
-def write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
-    """A certificate for `localhost`, which the browser of a test accepts by `ignore_https_errors`."""
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-    now = datetime.datetime.now(datetime.UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=1))
-        .not_valid_after(now + datetime.timedelta(days=1))
-        .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
-        .sign(key, hashes.SHA256())
-    )
-    key_file, certificate_file = directory / "issuer-key.pem", directory / "issuer-certificate.pem"
-    key_file.write_bytes(
-        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
-    certificate_file.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
-    return key_file, certificate_file
-
-
 def serving_over_https(app: Starlette, listener: socket.socket, directory: Path) -> AbstractContextManager[None]:
-    """Serves `app` on `listener` over https until the block ends."""
-    key_file, certificate_file = write_self_signed_certificate(directory)
-    config = uvicorn.Config(app, log_config=None, ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
-    return serving(config, listener)
+    """Serves `app` on `listener` over https until the block ends, with a certificate for `localhost` that the browser
+    of a test accepts by `ignore_https_errors`."""
+    chain_file = directory / "issuer-key-and-certificate.pem"
+    trustme.CA().issue_cert("localhost").private_key_and_cert_chain_pem.write_to_path(chain_file)
+    return serving(uvicorn.Config(app, log_config=None, ssl_certfile=str(chain_file)), listener)
