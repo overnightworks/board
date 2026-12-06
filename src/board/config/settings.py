@@ -90,7 +90,8 @@ def _require_redis_url_without_credentials(url: str) -> str:
     except ValueError:
         # An unclosed bracket in the host; the parser's messages quote parts of the URL.
         raise _broken(RedisUrlRule.HOST) from None
-    if parsed.scheme not in _REDIS_URL_SCHEMES:
+    # urlsplit strips surrounding whitespace that redis-py's parser refuses.
+    if url != url.strip() or parsed.scheme not in _REDIS_URL_SCHEMES:
         raise _broken(RedisUrlRule.SCHEME)
     if not parsed.hostname:
         raise _broken(RedisUrlRule.HOST)

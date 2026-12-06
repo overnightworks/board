@@ -310,6 +310,7 @@ def test_a_redis_url_within_the_rules_is_taken(monkeypatch: pytest.MonkeyPatch, 
     [
         pytest.param(SENTINEL, RedisUrlRule.SCHEME, id="no-url"),
         pytest.param(f"http://{SENTINEL}:6379/0", RedisUrlRule.SCHEME, id="a-scheme-that-is-not-redis"),
+        pytest.param(" redis://redis:6379/0", RedisUrlRule.SCHEME, id="a-leading-space"),
         pytest.param(f"redis://[{SENTINEL}", RedisUrlRule.HOST, id="a-host-bracket-left-open"),
         pytest.param("redis:///0", RedisUrlRule.HOST, id="no-host"),
         pytest.param(f"redis://{SENTINEL}:port/0", RedisUrlRule.PORT, id="a-port-that-is-no-number"),
