@@ -7,6 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.16",
     "fastapi>=0.123.7",
+    "overnightworks-aco @ git+https://github.com/overnightworks/aco@v11.0.1",
     "overnightworks-agents[mcp-server] @ git+https://github.com/overnightworks/agents@v0.95.0",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
     "overnightworks-webauth[postgres] @ git+https://github.com/overnightworks/webauth@v0.55.0",
@@ -28,14 +29,15 @@ build-backend = "hatchling.build"
 # The overnightworks libraries are built from their git tags; a named package
 # overrides a global --no-build, so every other package still installs as a wheel.
 no-binary-package = [
+    "overnightworks-aco",
     "overnightworks-agents",
     "overnightworks-design",
     "overnightworks-logline",
     "overnightworks-webauth",
     "overnightworks-webauth-testing",
 ]
-# Their build backends run with these exact tools, as hatchling is pinned above.
-build-constraint-dependencies = ["setuptools==84.2.1", "wheel==0.48.0"]
+# Their build backends run with these exact tools, hatchling the one Board builds with.
+build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "wheel==0.48.0"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
@@ -148,6 +150,11 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.",
 ]
+# A Protocol class declares a port; its method bodies are `...` and never run, and coverage.py excludes the whole
+# block that an excluded line introduces.
+exclude_also = [
+    'class .*\bProtocol\):',
+]
 show_missing = true
 # Judged where the unit and end-to-end data are combined; a run of part of
 # the code runs under plain pytest, which judges no floor.
@@ -175,6 +182,15 @@ containers = ["board"]
 # The settings and the secret files are the floor both read. Nothing below the host imports it.
 exhaustive = true
 layers = ["host", "web | store", "config"]
+
+[[tool.importlinter.contracts]]
+id = "aco-through-ask"
+name = "Only the ask tool imports aco"
+type = "forbidden"
+source_modules = ["board"]
+forbidden_modules = ["aco"]
+# The one allowed import: the ask tool reads aco's card contract.
+ignore_imports = ["board.web.ask -> aco"]
 
 [dependency-groups]
 dev = [
