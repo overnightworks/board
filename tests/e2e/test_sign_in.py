@@ -161,7 +161,8 @@ def test_a_back_channel_logout_token_ends_the_session(
     assert account_status(context, board) == 200
 
     ended = issuer_call.post(
-        f"{board.origin}/auth/backchannel-logout", form={"logout_token": board.issuer.logout_token(person.subject)}
+        f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}",
+        form={"logout_token": board.issuer.logout_token(person.subject)},
     )
 
     assert ended.status == 200
@@ -171,7 +172,9 @@ def test_a_back_channel_logout_token_ends_the_session(
 def test_a_malformed_back_channel_logout_token_is_answered_400(
     board: RunningBoard, issuer_call: APIRequestContext
 ) -> None:
-    refused = issuer_call.post(f"{board.origin}/auth/backchannel-logout", form={"logout_token": "not-a-token"})
+    refused = issuer_call.post(
+        f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}", form={"logout_token": "not-a-token"}
+    )
 
     assert refused.status == 400
 
@@ -215,9 +218,9 @@ def test_no_log_line_of_a_sign_in_and_a_log_out_carries_a_token_a_cookie_a_usern
         *board.issuer.issued_id_tokens,
         *board.issuer.refresh_tokens,
     ]
-    issuer_call.post(f"{board.origin}/auth/backchannel-logout", form={"logout_token": logout_token})
+    issuer_call.post(f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}", form={"logout_token": logout_token})
 
     lines = "\n".join(str(record.__dict__) for record in caplog.records)
 
-    assert "/auth/callback" in lines
+    assert SIGN_IN_PATHS.callback in lines
     assert [secret for secret in secrets if secret in lines] == []
