@@ -19,6 +19,11 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+    # why: the interpreter moves in one lane across the image, CI, pyright and
+    # .python-version; a base image minor or major bump alone would split it.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: uv
     directory: /
     schedule:
