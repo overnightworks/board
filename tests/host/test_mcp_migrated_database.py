@@ -359,6 +359,7 @@ def test_a_redis_that_refuses_the_subscription_ends_the_served_start_in_one_line
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     arguments = ["serve", "--host", "127.0.0.1", "--port", "0"]
+    issuer_settings = issuer_arguments(issuer)
 
     with pytest.raises(SystemExit) as refusal:
         main(
@@ -366,7 +367,7 @@ def test_a_redis_that_refuses_the_subscription_ends_the_served_start_in_one_line
             run_server=serve,
             build_directory=build_directory,
             place_store=refusing_place_store,
-            **issuer_arguments(issuer),
+            **issuer_settings,
         )
 
     assert refusal.value.code == 1
