@@ -2,14 +2,13 @@
 
 from typing import TYPE_CHECKING, override
 
-from agents.mcp_server import MemberResources
+from agents.mcp_server import Caller, MemberResources
 from agents.member import PlaceRef, PlaceWindow, place_ref_from_window_uri, place_window_uri
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection
 
     from agents.member import MemberResourceRecord
-    from agents.turn import Principal
 
 CENTRE = PlaceRef(kind="centre", id="centre")
 
@@ -25,12 +24,12 @@ class CentreResources(MemberResources):
         self._seat_generation = seat_generation
 
     @override
-    async def current(self, principal: Principal) -> Collection[str]:
-        return [] if await self._seat_generation(principal.sub) is None else [place_window_uri(CENTRE)]
+    async def current(self, caller: Caller) -> Collection[str]:
+        return [] if await self._seat_generation(caller.principal.sub) is None else [place_window_uri(CENTRE)]
 
     @override
-    async def read(self, principal: Principal, uri: str) -> MemberResourceRecord | None:
+    async def read(self, caller: Caller, uri: str) -> MemberResourceRecord | None:
         if place_ref_from_window_uri(uri) != CENTRE:
             return None
-        generation = await self._seat_generation(principal.sub)
+        generation = await self._seat_generation(caller.principal.sub)
         return None if generation is None else PlaceWindow(generation=generation, starts_at=1, entries=())

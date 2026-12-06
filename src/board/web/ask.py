@@ -77,7 +77,7 @@ def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
             asked_by=asked.asked_by,
             asked_on=asked.asked_on,
             card=asked.card,
-            account_id=request.principal.sub,
+            account_id=request.caller.principal.sub,
             listeners=[person.sub for person in request.call.listeners or ()],
             concerned=[person.sub for person in request.call.concerned or ()],
         )
