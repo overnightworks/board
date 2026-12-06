@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from agents.mcp_server import InMemoryPlaceStore
 from fastapi.testclient import TestClient
 from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores
@@ -24,9 +25,11 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
     from pathlib import Path
 
+    from agents.mcp_server import PlaceStore
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
 
+    from board.config.settings import RedisSettings
     from board.web.languages import LanguageOf
 
 REALM_PATH = "/realms/board"
@@ -39,6 +42,7 @@ AGENT_GROUP = "/agents"
 MCP_SCOPE = "board:mcp"
 MCP_CLIENT_ID = "board-mcp"
 PUBLIC_ORIGIN = "https://board.test"
+REDIS_URL = "redis://redis.test:6379/0"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
 
@@ -51,10 +55,10 @@ def new_secret() -> str:
     return secrets.token_urlsafe(32)
 
 
-def sign_in_environment(
+def serve_environment(
     directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
 ) -> dict[str, str]:
-    """The environment `board serve` reads for its sign-in, with the two secrets in files of `directory`."""
+    """The environment `board serve` reads beyond the database, with the two secrets in files of `directory`."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
@@ -65,6 +69,7 @@ def sign_in_environment(
         "BOARD_TRUSTED_PROXIES": TRUSTED_PROXIES,
         "BOARD_SESSION_SECRET_FILE": str(session_secret_file),
         "BOARD_OIDC_CLIENT_SECRET_FILE": str(client_secret_file),
+        "BOARD_REDIS_URL": REDIS_URL,
         "REALM_CLIENT_ID": CLIENT_ID,
         "REALM_LOGIN_GROUP": LOGIN_GROUP,
         "REALM_ADMIN_GROUP": ADMIN_GROUP,
@@ -75,12 +80,23 @@ def sign_in_environment(
     }
 
 
+def in_memory_place_store(_settings: RedisSettings) -> PlaceStore:
+    """The place store of tests that need no Redis."""
+    return InMemoryPlaceStore()
+
+
 def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
     """The two calls `main` makes to the issuer, answered by `issuer`."""
     return {
         "issuer_calls": IssuerCalls(post_token_request=issuer.post_token_request, fetch_key_set=issuer.fetch_key_set),
         "fetch_provider_metadata": issuer.fetch_provider_metadata,
     }
+
+
+def outside_arguments(issuer: FakeIssuer) -> dict[str, Any]:
+    """What `main` takes from outside the process: its calls to the issuer and a place store that keeps its state in
+    the process."""
+    return {**issuer_arguments(issuer), "place_store": in_memory_place_store}
 
 
 def sign_in_configuration(issuer: FakeIssuer) -> SignInConfiguration:
@@ -127,11 +143,13 @@ def composed_app(
     issuer: FakeIssuer,
     database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
     language_of: LanguageOf = language_of_the_browser,
+    place_store: PlaceStore | None = None,
 ) -> SignedOutApp:
+    place_store = InMemoryPlaceStore() if place_store is None else place_store
     pages = load_pages(build_directory, language_of)
     configuration = sign_in_configuration(issuer)
     auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
-    mcp = build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card)
+    mcp = build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, place_store)
     return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
 
 

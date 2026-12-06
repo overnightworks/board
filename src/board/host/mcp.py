@@ -4,14 +4,15 @@ resource, decides who gets in, before any route; the front answers only those it
 window (`board.web.centre`) to the account seated there, on the seat reader the store supplies, and declares the `ask`
 tool (`board.web.ask`), which keeps a card through the keeper the store supplies. An agent account exists from its
 admission, also when the endpoint then refuses its request. The store is synchronous, so the front reaches it on a
-worker thread."""
+worker thread. Its listens and wakes live in the place store, which the front's subscription follows from the start; the
+start is refused when the store refuses that."""
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agents.mcp_server import Caller, McpPersonFront
+from agents.mcp_server import Caller, McpPersonFront, PlaceStoreError, ResourceChanges
 from agents.mcp_wire import MCP_ENDPOINT_PATH, Scope
 from agents.turn import Principal
 from starlette.requests import HTTPConnection
@@ -21,6 +22,8 @@ from webauth.middleware.bearer_gate import ProtectedResource, resource_person
 from webauth.policies import AuthorizedParties
 from webauth.ports import AccountKind
 
+from board.config.secret_files import StartRefusedError
+from board.config.settings import REDIS_URL_SETTING
 from board.host.sign_in import refused_setting
 from board.web.ask import KeepsCard, ask_tool
 from board.web.centre import CentreResources
@@ -28,7 +31,7 @@ from board.web.centre import CentreResources
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
 
-    from agents.mcp_server import ResolvePerson
+    from agents.mcp_server import PlaceStore, ResolvePerson
     from fastapi import FastAPI
 
     from board.config.settings import RealmSettings, SignInSettings
@@ -37,25 +40,36 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class McpMount:
-    """The front, and the resource whose callers the bearer gate admits; the front serves only while the lifespan of
-    `serving_while` runs."""
+    """The front, the changes it follows and the resource whose callers the bearer gate admits; the front serves only
+    while the lifespan of `serving_while` runs."""
 
     front: McpPersonFront
+    changes: ResourceChanges
     resource: ProtectedResource
 
     def add_route(self, app: FastAPI) -> None:
         """The exact route of the endpoint; the gate has decided before the app routes."""
         app.router.routes.append(Route(MCP_ENDPOINT_PATH, endpoint=self.front))
 
+    def alive(self) -> bool:
+        """Whether the front still hears changes; a front that does not is restarted, not waited for."""
+        return not self.changes.dead
+
     def serving_while(self, lifespan: Lifespan | None) -> Lifespan:
-        """`lifespan`, with the front running for as long as it runs."""
+        """`lifespan`, with the front running for as long as it runs. The start is refused when the place store
+        refuses the front's subscription or does not confirm it in time."""
 
         @asynccontextmanager
         async def serving(app: FastAPI) -> AsyncGenerator[None]:
             async with AsyncExitStack() as stack:
                 if lifespan is not None:
                     await stack.enter_async_context(lifespan(app))
-                await stack.enter_async_context(self.front.running())
+                try:
+                    await stack.enter_async_context(self.front.running())
+                except PlaceStoreError:
+                    raise StartRefusedError(
+                        f"{REDIS_URL_SETTING} names a Redis that refuses the subscription or does not confirm it"
+                    ) from None
                 yield
 
         return serving
@@ -83,9 +97,11 @@ def build_mcp(
     realm: RealmSettings,
     seat_generation: Callable[[str], str | None],
     keep_card: KeepsCard[bool],
+    place_store: PlaceStore,
 ) -> McpMount:
     """The mount for the realm's names. The front reads a seat through `seat_generation` and keeps a card through
-    `keep_card`, each on a worker thread. Raises `StartRefusedError` naming the setting webauth refuses."""
+    `keep_card`, each on a worker thread, and follows the listens and wakes of `place_store`. Raises
+    `StartRefusedError` naming the setting webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
@@ -97,9 +113,11 @@ def build_mcp(
     except WebAuthSettingError as refusal:
         raise refused_setting(refusal) from None
 
+    changes = ResourceChanges(place_store)
     front = McpPersonFront(
         [ask_tool(_on_a_thread(keep_card))],
         resolve_person=_resolve_caller(settings.oidc_issuer),
         resources=CentreResources(_on_a_thread(seat_generation)),
+        changes=changes,
     )
-    return McpMount(front, resource)
+    return McpMount(front, changes, resource)

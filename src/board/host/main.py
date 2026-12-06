@@ -1,6 +1,7 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
 `/health`, `/health/live`, the agents' `/mcp` and, for the realm's people client, the people routes once the database is
-at this image's schema; webauth serves `/auth/start`, `/auth/callback`, `/logout` and `/auth/backchannel-logout`.
+at this image's schema; the front follows the Redis `BOARD_REDIS_URL` names, and the start ends where that Redis does
+not confirm its subscription. Webauth serves `/auth/start`, `/auth/callback`, `/logout` and `/auth/backchannel-logout`.
 `board migrate` brings the database to that schema and reads only the database settings. A start refused for a known
 reason ends in one stderr line per refused setting or cause and a nonzero exit."""
 
@@ -19,7 +20,7 @@ from board.config.settings import (
     HOST_SETTING,
     read_database_settings,
     read_listen_settings,
-    read_sign_in_and_realm_settings,
+    read_serve_settings,
 )
 from board.host.app import create_app
 from board.host.mcp import build_mcp
@@ -39,6 +40,7 @@ from board.store.postgres import (
     migrate,
     require_head,
 )
+from board.store.redis import redis_place_store
 from board.web.languages import language_decision
 from board.web.pages import BUILD_DIRECTORY, load_pages
 
@@ -46,10 +48,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
+    from agents.mcp_server import PlaceStore
     from fastapi import FastAPI
     from webauth.oidc import ProviderMetadataFetch
 
-    from board.config.settings import DatabaseSettings
+    from board.config.settings import DatabaseSettings, RedisSettings
 
 SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
@@ -81,6 +84,7 @@ def command_line_parser() -> argparse.ArgumentParser:
 def serve_on_migrated_database(
     settings: DatabaseSettings,
     sign_in: SignInConfiguration,
+    place_store: PlaceStore,
     build_directory: Path,
     *,
     host: str,
@@ -88,7 +92,8 @@ def serve_on_migrated_database(
     run_server: Callable[..., None],
 ) -> None:
     """Refuses a page build the shell refuses, a database that is not at this image's head or does not answer, and a
-    sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app."""
+    sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
+    front follows `place_store` from the app's start."""
     with database_engine(settings) as engine:
         transactions = PostgresSignIn(engine, LoggingAuditSink())
         language_of = language_decision(session_account_language(transactions.session_transaction))
@@ -101,7 +106,11 @@ def serve_on_migrated_database(
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
         mcp = build_mcp(
-            sign_in.settings, sign_in.realm, partial(centre_seat_generation, engine), partial(keep_card, engine)
+            sign_in.settings,
+            sign_in.realm,
+            partial(centre_seat_generation, engine),
+            partial(keep_card, engine),
+            place_store,
         )
         people = build_people(sign_in.realm, PostgresPersonHoldings(transactions))
         sweep = sweeping_while_serving(partial(delete_expired_sessions, engine), SESSION_SWEEP_INTERVAL_SECONDS)
@@ -120,6 +129,7 @@ def main(
     run_server: Callable[..., None] = serve,
     build_directory: Path = BUILD_DIRECTORY,
     issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
+    place_store: Callable[[RedisSettings], PlaceStore] = redis_place_store,
     fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https,
 ) -> None:
     parser = command_line_parser()
@@ -131,10 +141,13 @@ def main(
             migrate_database(settings)
         else:
             host = options.host or read_listen_settings().host
-            sign_in_settings, realm_settings = read_sign_in_and_realm_settings()
+            serve_settings = read_serve_settings()
             serve_on_migrated_database(
                 settings,
-                SignInConfiguration(sign_in_settings, realm_settings, issuer_calls, fetch_provider_metadata),
+                SignInConfiguration(
+                    serve_settings.sign_in, serve_settings.realm, issuer_calls, fetch_provider_metadata
+                ),
+                place_store(serve_settings.redis),
                 build_directory,
                 host=host,
                 port=options.port,

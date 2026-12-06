@@ -10,7 +10,7 @@ from board.config.settings import DEFAULT_LISTEN_HOST, HOST_SETTING
 from board.host.main import DEFAULT_PORT, main
 from board.store.schema import metadata
 from tests.support.people import seed_account
-from tests.support.sign_in import issuer_arguments
+from tests.support.sign_in import outside_arguments
 from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
@@ -64,7 +64,7 @@ def test_serve_listens_where_it_is_asked_to_and_is_ready(
         monkeypatch.setenv(HOST_SETTING, setting)
     server = ServerRecord()
 
-    main(["serve", *arguments], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
+    main(["serve", *arguments], run_server=server, build_directory=build_directory, **outside_arguments(issuer))
 
     assert server.options == expected
     assert server.health == HTTPStatus.OK
@@ -78,7 +78,7 @@ def test_serve_refuses_an_unmigrated_database_in_one_line_naming_the_command(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     server = ServerRecord()
-    arguments = issuer_arguments(issuer)
+    arguments = outside_arguments(issuer)
 
     with pytest.raises(SystemExit) as refusal:
         main(["serve"], run_server=server, build_directory=build_directory, **arguments)
@@ -154,7 +154,7 @@ def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     main(["migrate"])
-    main(["serve"], run_server=ServerRecord(), build_directory=build_directory, **issuer_arguments(issuer))
+    main(["serve"], run_server=ServerRecord(), build_directory=build_directory, **outside_arguments(issuer))
 
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [line for line in lines if line.get("logger", "").startswith("sqlalchemy.engine")] == []
@@ -175,4 +175,4 @@ def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
         with TestClient(app):
             wait_for(lambda: not migrated_database.rows("SELECT id_hash FROM sessions"))
 
-    main(["serve"], run_server=run_the_app, build_directory=build_directory, **issuer_arguments(issuer))
+    main(["serve"], run_server=run_the_app, build_directory=build_directory, **outside_arguments(issuer))

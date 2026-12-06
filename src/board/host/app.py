@@ -32,9 +32,9 @@ def create_app(
     people: PeopleMount | None,
     lifespan: Lifespan | None = None,
 ) -> FastAPI:
-    """The composition root: the app with its pages, its account and readiness paths, its MCP endpoint, and webauth's
-    sign-in routes and gates, installed after the last route, then the people routes. `lifespan` runs while the app
-    serves, with the MCP front running; `people` is none without a people client."""
+    """The composition root: the app with its pages, its account, readiness and liveness paths, its MCP endpoint, and
+    webauth's sign-in routes and gates, installed after the last route, then the people routes. `lifespan` runs while
+    the app serves, with the MCP front running; `people` is none without a people client."""
     # The pages are the whole surface; no schema or documentation routes.
     app = FastAPI(
         docs_url=None,
@@ -43,7 +43,7 @@ def create_app(
         lifespan=mcp.serving_while(lifespan),
     )
     serve_pages(app, pages)
-    serve_health(app, database_answers)
+    serve_health(app, database_answers, mcp.alive)
     serve_account(app)
     mcp.add_route(app)
     auth.install(app, bearer=_bearer_gate(mcp, people))

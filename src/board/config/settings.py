@@ -1,18 +1,26 @@
-"""Board's settings, read from the environment; the database URL must name no password.
-A secret arrives only as a file the setting names."""
+"""Board's settings, read from the environment; the database URL must name no password and the Redis URL no
+credentials. A secret arrives only as a file the setting names."""
 
 import re
+from dataclasses import dataclass
+from enum import StrEnum
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationError
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
 from webauth.proxies import TrustedProxies
 
 from board.config.secret_files import StartRefusedError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pydantic_core import ErrorDetails
 
 ENVIRONMENT_PREFIX = "BOARD_"
 # Loopback, so that a bare run on a workstation is not reachable from the network.
@@ -20,6 +28,11 @@ DEFAULT_LISTEN_HOST = "127.0.0.1"
 # RFC 1123: dot-separated labels of letters, digits and inner hyphens, each at most 63 characters.
 _HOST_NAME = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*")
 _HOST_NAME_LIMIT = 253
+_REDIS_URL_SCHEMES = frozenset({"redis", "rediss"})
+# One database number, or none; ASCII digits only, which Redis reads.
+_REDIS_DATABASE_PATH = re.compile(r"(/\d+)?", re.ASCII)
+# The type of the error a rule of a setting raises; the refusal line then carries the rule, whose text holds no value.
+_RULE_ERROR_TYPE = "setting_rule"
 # The platform hands every app of the realm its names under these keys.
 REALM_PREFIX = "REALM_"
 
@@ -56,6 +69,49 @@ def _require_postgres_url_without_password(url: str) -> str:
     return url
 
 
+class RedisUrlRule(StrEnum):
+    """What a refused Redis URL must be; the refusal line names it."""
+
+    SCHEME = "must be a redis or rediss URL"
+    HOST = "must name a host"
+    PORT = "must carry no port or a numeric one"
+    CREDENTIALS = "must carry no user and no password"
+    PATH = "must end in no path or one database number"
+    QUERY_OR_FRAGMENT = "must carry no query and no fragment"
+
+
+def _broken(rule: RedisUrlRule) -> PydanticCustomError:
+    return PydanticCustomError(_RULE_ERROR_TYPE, "{rule}", {"rule": rule.value})
+
+
+def _require_redis_url_without_credentials(url: str) -> str:
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        # An unclosed bracket in the host; the parser's messages quote parts of the URL.
+        raise _broken(RedisUrlRule.SCHEME) from None
+    if parsed.scheme not in _REDIS_URL_SCHEMES:
+        raise _broken(RedisUrlRule.SCHEME)
+    if not parsed.hostname:
+        raise _broken(RedisUrlRule.HOST)
+    try:
+        # Reading the port validates it; a colon with no digits after it names an empty one.
+        _ = parsed.port
+    except ValueError:
+        raise _broken(RedisUrlRule.PORT) from None
+    if parsed.netloc.endswith(":"):
+        raise _broken(RedisUrlRule.PORT)
+    if "@" in parsed.netloc:
+        raise _broken(RedisUrlRule.CREDENTIALS)
+    if not _REDIS_DATABASE_PATH.fullmatch(parsed.path):
+        raise _broken(RedisUrlRule.PATH)
+    # redis-py reads query parameters over the options the client is built with, such as its timeouts; an empty query
+    # or fragment leaves no trace in the parsed URL.
+    if "?" in url or "#" in url:
+        raise _broken(RedisUrlRule.QUERY_OR_FRAGMENT)
+    return url
+
+
 def _require_ip_address_or_host_name(host: str) -> str:
     if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT:
         return host
@@ -83,6 +139,7 @@ def _trusted_proxies(value: object) -> object:
 
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
+CredentiallessRedisUrl = Annotated[str, AfterValidator(_require_redis_url_without_credentials)]
 Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
 # NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
@@ -99,6 +156,15 @@ class DatabaseSettings(BaseSettings):
     # Names the database without its password, which the file holds.
     database_url: PasswordlessPostgresUrl = Field(repr=False)
     database_password_file: AbsolutePath = Field(repr=False)
+
+
+class RedisSettings(BaseSettings):
+    """Where `board serve` keeps the front's listens and wakes; `board migrate` reads none of it."""
+
+    model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, hide_input_in_errors=True)
+
+    # The Redis as `redis://<host>:<port>/<database>` or over `rediss`; no credentials, no query.
+    redis_url: CredentiallessRedisUrl
 
 
 class ListenSettings(BaseSettings):
@@ -150,6 +216,7 @@ def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
 
 HOST_SETTING = _setting_of(ListenSettings, "host")
 DATABASE_URL_SETTING = _setting_of(DatabaseSettings, "database_url")
+REDIS_URL_SETTING = _setting_of(RedisSettings, "redis_url")
 DATABASE_PASSWORD_FILE_SETTING = _setting_of(DatabaseSettings, "database_password_file")
 OIDC_ISSUER_SETTING = _setting_of(SignInSettings, "oidc_issuer")
 PUBLIC_ORIGIN_SETTING = _setting_of(SignInSettings, "public_origin")
@@ -164,8 +231,13 @@ AGENT_GROUP_SETTING = _setting_of(RealmSettings, "agent_group")
 MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
 
 
-def _cause_of(error_type: str) -> str:
-    return "missing" if error_type == "missing" else "malformed"
+def _refusal_line(settings_class: type[BaseSettings], problem: ErrorDetails) -> str:
+    setting = _setting_of(settings_class, str(problem["loc"][0]))
+    if problem["type"] == "missing":
+        return f"{setting} is missing"
+    if problem["type"] == _RULE_ERROR_TYPE:
+        return f"{setting} is malformed: {problem['msg']}"
+    return f"{setting} is malformed"
 
 
 def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
@@ -174,11 +246,7 @@ def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
         return settings_class()
     except ValidationError as invalid:
         problems = invalid.errors(include_url=False, include_context=False, include_input=False)
-        lines = [
-            f"{_setting_of(settings_class, str(problem['loc'][0]))} is {_cause_of(problem['type'])}"
-            for problem in problems
-        ]
-        raise StartRefusedError("\n".join(lines)) from None
+        raise StartRefusedError("\n".join(_refusal_line(settings_class, problem) for problem in problems)) from None
 
 
 def read_database_settings() -> DatabaseSettings:
@@ -197,18 +265,34 @@ def read_realm_settings() -> RealmSettings:
     return _read(RealmSettings)
 
 
-def read_sign_in_and_realm_settings() -> tuple[SignInSettings, RealmSettings]:
-    """Both reads, refused together with one line for every setting either one misses or finds malformed."""
+def read_redis_settings() -> RedisSettings:
+    return _read(RedisSettings)
+
+
+@dataclass(frozen=True)
+class ServeSettings:
+    """What `board serve` reads beyond the database and the listen host."""
+
+    sign_in: SignInSettings
+    realm: RealmSettings
+    redis: RedisSettings
+
+
+def _attempt[Settings](read: Callable[[], Settings], refusals: list[str]) -> Settings | None:
+    """The settings `read` returns, or none with its refusal added to `refusals`."""
+    try:
+        return read()
+    except StartRefusedError as refused:
+        refusals.append(str(refused))
+        return None
+
+
+def read_serve_settings() -> ServeSettings:
+    """Every read, refused together with one line for every setting any of them misses or finds malformed."""
     refusals: list[str] = []
-    sign_in = realm = None
-    try:
-        sign_in = read_sign_in_settings()
-    except StartRefusedError as refused:
-        refusals.append(str(refused))
-    try:
-        realm = read_realm_settings()
-    except StartRefusedError as refused:
-        refusals.append(str(refused))
-    if sign_in is None or realm is None:
+    sign_in = _attempt(read_sign_in_settings, refusals)
+    realm = _attempt(read_realm_settings, refusals)
+    redis = _attempt(read_redis_settings, refusals)
+    if sign_in is None or realm is None or redis is None:
         raise StartRefusedError("\n".join(refusals))
-    return sign_in, realm
+    return ServeSettings(sign_in, realm, redis)

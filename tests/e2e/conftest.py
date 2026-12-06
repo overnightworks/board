@@ -16,7 +16,7 @@ from tests.support.loopback import (
     bound_loopback_socket,
 )
 from tests.support.scratch_database import scratch_database
-from tests.support.sign_in import REALM_PATH, fake_issuer, issuer_arguments, new_secret, sign_in_environment
+from tests.support.sign_in import REALM_PATH, fake_issuer, new_secret, outside_arguments, serve_environment
 
 if TYPE_CHECKING:
     import socket
@@ -45,7 +45,7 @@ class ServerThread(threading.Thread):
             main(
                 ["serve", "--host", LOOPBACK_HOST, "--port", str(port)],
                 run_server=self._run_server,
-                **issuer_arguments(self._issuer),
+                **outside_arguments(self._issuer),
             )
         except BaseException as failure:
             self.failure = failure
@@ -111,7 +111,7 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             scratch_database(worker_id, directory) as database,
             serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory),
         ):
-            environment = {**database.environment, **sign_in_environment(directory, client_secret, origin, issuer_url)}
+            environment = {**database.environment, **serve_environment(directory, client_secret, origin, issuer_url)}
             thread = started_board(environment, listener, issuer)
             try:
                 assert thread.app is not None
