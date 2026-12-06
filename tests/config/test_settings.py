@@ -1,4 +1,5 @@
 import re
+from ipaddress import IPv4Address
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,8 @@ from board.config.settings import (
     AGENT_GROUP_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
+    DEFAULT_LISTEN_HOST,
+    HOST_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_GROUP_SETTING,
@@ -20,9 +23,11 @@ from board.config.settings import (
     REALM_PREFIX,
     SESSION_SECRET_FILE_SETTING,
     DatabaseSettings,
+    ListenSettings,
     RealmSettings,
     SignInSettings,
     read_database_settings,
+    read_listen_settings,
     read_realm_settings,
     read_sign_in_settings,
     setting_name,
@@ -139,6 +144,42 @@ def test_the_settings_show_neither_the_url_nor_the_password_file(database_enviro
     assert "database-password" not in repr(settings)
 
 
+def test_the_listen_host_is_loopback_without_a_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(HOST_SETTING, raising=False)
+
+    assert read_listen_settings().host == DEFAULT_LISTEN_HOST
+
+
+@pytest.mark.parametrize("host", [str(IPv4Address(0)), "::1", "192.0.2.7", "localhost", "board.example"])
+def test_the_listen_host_is_the_ip_address_or_host_name_the_setting_names(
+    monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    monkeypatch.setenv(HOST_SETTING, host)
+
+    assert read_listen_settings().host == host
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("http://localhost", id="a-url"),
+        pytest.param("host:8080", id="with-a-port"),
+        pytest.param("-board.example", id="a-label-with-a-leading-hyphen"),
+        pytest.param("board..example", id="an-empty-label"),
+        pytest.param("a" * 64, id="a-label-over-63-characters"),
+        pytest.param(".".join(["abcdefghi"] * 26), id="a-name-over-253-characters"),
+    ],
+)
+def test_a_malformed_listen_host_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch, host: str) -> None:
+    monkeypatch.setenv(HOST_SETTING, host)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_listen_settings()
+
+    assert str(refusal.value) == f"{HOST_SETTING} is malformed"
+
+
 def test_the_sign_in_settings_name_the_issuer_the_origin_the_proxies_and_the_secret_files(
     sign_in_settings: dict[str, str],
 ) -> None:
@@ -231,7 +272,10 @@ def test_a_missing_sign_in_setting_refuses_the_start_naming_it(monkeypatch: pyte
 
 def every_setting() -> set[str]:
     return {
-        *(setting_name(field) for field in (*DatabaseSettings.model_fields, *SignInSettings.model_fields)),
+        *(
+            setting_name(field)
+            for field in (*DatabaseSettings.model_fields, *ListenSettings.model_fields, *SignInSettings.model_fields)
+        ),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
     }
 
@@ -247,6 +291,7 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
     assert {
         DATABASE_URL_SETTING,
         DATABASE_PASSWORD_FILE_SETTING,
+        HOST_SETTING,
         OIDC_ISSUER_SETTING,
         PUBLIC_ORIGIN_SETTING,
         SESSION_SECRET_FILE_SETTING,

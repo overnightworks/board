@@ -1,6 +1,8 @@
 """Board's settings, read from the environment; the database URL must name no password.
 A secret arrives only as a file the setting names."""
 
+import re
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -13,6 +15,11 @@ from webauth.proxies import TrustedProxies
 from board.config.secret_files import StartRefusedError
 
 ENVIRONMENT_PREFIX = "BOARD_"
+# Loopback, so that a bare run on a workstation is not reachable from the network.
+DEFAULT_LISTEN_HOST = "127.0.0.1"
+# RFC 1123: dot-separated labels of letters, digits and inner hyphens, each at most 63 characters.
+_HOST_NAME = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*")
+_HOST_NAME_LIMIT = 253
 # The platform hands every app of the realm its names under these keys.
 REALM_PREFIX = "REALM_"
 
@@ -49,6 +56,16 @@ def _require_postgres_url_without_password(url: str) -> str:
     return url
 
 
+def _require_ip_address_or_host_name(host: str) -> str:
+    if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT:
+        return host
+    try:
+        ip_address(host)
+    except ValueError:
+        raise ValueError("must be an IP address or a host name") from None
+    return host
+
+
 def _require_origin_without_path(origin: str) -> str:
     parsed = urlsplit(origin)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or origin != f"{parsed.scheme}://{parsed.netloc}":
@@ -67,6 +84,7 @@ def _trusted_proxies(value: object) -> object:
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
 Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
+ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
 # NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
 ProxyNetworks = Annotated[TrustedProxies, NoDecode, BeforeValidator(_trusted_proxies)]
@@ -81,6 +99,14 @@ class DatabaseSettings(BaseSettings):
     # Names the database without its password, which the file holds.
     database_url: PasswordlessPostgresUrl = Field(repr=False)
     database_password_file: AbsolutePath = Field(repr=False)
+
+
+class ListenSettings(BaseSettings):
+    """Where `board serve` listens; `--host` overrides it."""
+
+    model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, hide_input_in_errors=True)
+
+    host: ListenHost = DEFAULT_LISTEN_HOST
 
 
 class SignInSettings(BaseSettings):
@@ -122,6 +148,7 @@ def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
     return setting_name(field, str(settings_class.model_config.get("env_prefix", "")))
 
 
+HOST_SETTING = _setting_of(ListenSettings, "host")
 DATABASE_URL_SETTING = _setting_of(DatabaseSettings, "database_url")
 DATABASE_PASSWORD_FILE_SETTING = _setting_of(DatabaseSettings, "database_password_file")
 OIDC_ISSUER_SETTING = _setting_of(SignInSettings, "oidc_issuer")
@@ -156,6 +183,10 @@ def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
 
 def read_database_settings() -> DatabaseSettings:
     return _read(DatabaseSettings)
+
+
+def read_listen_settings() -> ListenSettings:
+    return _read(ListenSettings)
 
 
 def read_sign_in_settings() -> SignInSettings:

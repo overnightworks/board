@@ -14,7 +14,13 @@ from webauth.https_client import fetch_provider_metadata_over_https
 from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.secret_files import StartRefusedError
-from board.config.settings import read_database_settings, read_sign_in_and_realm_settings
+from board.config.settings import (
+    DEFAULT_LISTEN_HOST,
+    HOST_SETTING,
+    read_database_settings,
+    read_listen_settings,
+    read_sign_in_and_realm_settings,
+)
 from board.host.app import create_app
 from board.host.mcp import build_mcp
 from board.host.people import build_people
@@ -47,7 +53,6 @@ if TYPE_CHECKING:
 
 SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
-DEFAULT_HOST = "0.0.0.0"  # noqa: S104 - the pod listens on every interface so the platform's probes reach it
 DEFAULT_PORT = 8080
 ISSUER_OVER_HTTPS = IssuerCalls()
 
@@ -67,7 +72,7 @@ def command_line_parser() -> argparse.ArgumentParser:
     server = commands.add_parser(
         SERVE_COMMAND, help="serve the page; it refuses a database that is not at this image's schema"
     )
-    server.add_argument("--host", default=DEFAULT_HOST, help="the address to listen on")
+    server.add_argument("--host", help=f"the address to listen on; {HOST_SETTING} sets it, else {DEFAULT_LISTEN_HOST}")
     server.add_argument("--port", default=DEFAULT_PORT, type=int, help="the port to listen on")
     commands.add_parser(MIGRATE_COMMAND, help="bring the database to this image's schema")
     return parser
@@ -125,12 +130,13 @@ def main(
         if options.command == MIGRATE_COMMAND:
             migrate_database(settings)
         else:
+            host = options.host or read_listen_settings().host
             sign_in_settings, realm_settings = read_sign_in_and_realm_settings()
             serve_on_migrated_database(
                 settings,
                 SignInConfiguration(sign_in_settings, realm_settings, issuer_calls, fetch_provider_metadata),
                 build_directory,
-                host=options.host,
+                host=host,
                 port=options.port,
                 run_server=run_server,
             )
