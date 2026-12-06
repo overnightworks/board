@@ -62,8 +62,10 @@ def test_the_boards_come_in_the_order_of_the_file(tmp_path: Path) -> None:
     ],
 )
 def test_a_malformed_file_is_refused_naming_the_entry_and_the_rule(tmp_path: Path, content: str, rule: str) -> None:
+    path = _write(tmp_path, content)
+
     with pytest.raises(BoardsFileError) as refusal:
-        read_boards(_write(tmp_path, content))
+        read_boards(path)
 
     assert rule in str(refusal.value)
 
