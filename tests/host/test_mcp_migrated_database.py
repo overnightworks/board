@@ -76,7 +76,7 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
         assert without_place == aco_arguments["properties"]
         assert ask.parameters["properties"]["place"]["const"] == CENTRE.id
         assert set(ask.parameters["required"]) == {"place", *cast("list[str]", aco_arguments["required"])}
-        assert ask.parameters["additionalProperties"] is False
+        assert ask.parameters["additionalProperties"] == aco_arguments["additionalProperties"]
 
     serve_on_loopback(build_directory, issuer, discover)
 
@@ -305,7 +305,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
         pytest.param(True, None, None, ToolOutcome(NO_CALL_META_TEXT, is_error=True), id="no-call-meta"),
     ],
 )
-def test_a_refused_ask_keeps_no_card_and_the_unseeded_asking_account_exists_from_its_admission(
+def test_a_refused_ask_keeps_no_card(
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
@@ -329,8 +329,18 @@ def test_a_refused_ask_keeps_no_card_and_the_unseeded_asking_account_exists_from
 
     assert answers == [refusal]
     assert migrated_database.rows(CARDS) == []
-    if not seated:
-        assert [account for (account, _, _) in migrated_database.rows(ACCOUNTS)] == [AGENT_SUBJECT]
+
+
+def test_the_asking_account_without_a_seat_exists_from_its_admission(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def ask(port: int) -> None:
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        tool_called_by(port, mcp_url, token, "ask", ask_arguments(), people_meta())
+
+    serve_on_loopback(build_directory, issuer, ask)
+
+    assert [account for (account, _, _) in migrated_database.rows(ACCOUNTS)] == [AGENT_SUBJECT]
 
 
 def test_no_log_line_carries_a_cards_text_at_the_default_level(
