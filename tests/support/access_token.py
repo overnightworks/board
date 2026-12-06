@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from webauth_testing import FakeIssuer
 
 TOKEN_LIFETIME_SECONDS = 300
-ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105 - the JWT header's type word and no credential
+ACCESS_TOKEN_TYPE = "at+jwt"
 
 
 def access_token(issuer: FakeIssuer, claims: Mapping[str, object]) -> str:

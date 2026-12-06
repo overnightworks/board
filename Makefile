@@ -32,7 +32,7 @@ format:
 	uv run ruff format src tests
 
 test:
-	uv run pytest -n auto -m "not e2e and not integration"
+	uv run pytest -n 4 -m "not e2e and not integration"
 
 test-stores:
 	scripts/test_stores.sh uv run pytest -n 4 -m integration

@@ -6,9 +6,18 @@ worker thread, outside its own sign-in entry, so the erasure may take the sign-i
 """
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
-from webauth.ports import HeldExport, KindCount, OthersAction, OthersCount, PersonCounts, Withheld, WithheldReason
+from webauth.ports import (
+    HeldExport,
+    KindCount,
+    OthersAction,
+    OthersCount,
+    PersonCounts,
+    PersonHoldings,
+    Withheld,
+    WithheldReason,
+)
 from webauth.postgres import database_errors_as_store_errors
 
 from board.store.accounts import PostgresSubjectUserStore
@@ -61,13 +70,14 @@ def _other_people(subject: str, cards: Sequence[HeldCard]) -> int:
     return sum(len({card.account_id, *card.listeners, *card.concerned} - {subject}) for card in cards)
 
 
-class PostgresPersonHoldings:
+class PostgresPersonHoldings(PersonHoldings):
     """Board's `PersonHoldings`: the account in Postgres, whose sessions webauth stores aside and which end with it. A
     read that cannot reach the database raises `StoreUnavailableError`, which webauth answers with 503."""
 
     def __init__(self, sign_in: PostgresSignIn) -> None:
         self._sign_in = sign_in
 
+    @override
     def export(self, subject: str) -> HeldExport:
         with self._read(subject) as (connection, account):
             cards = cards_naming(connection, subject)
@@ -81,17 +91,20 @@ class PostgresPersonHoldings:
             data=data, withheld=(Withheld(CARD_PEOPLE_KIND, others, WithheldReason.OTHERS),) if others else ()
         )
 
+    @override
     def census(self, subject: str) -> PersonCounts:
         with self._read(subject) as (connection, account):
             return _counts(int(account is not None), count_cards_naming(connection, subject))
 
     @contextmanager
+    @override
     def stop_work(self, subject: str) -> Generator[tuple[KindCount, ...]]:
         """Board runs no work for a person, so an erasure never finds any to wait for. The read ahead of the erasure
         makes an unreachable database answer 503, which promises that nothing changed, before anything is blocked."""
         self.census(subject)
         yield ()
 
+    @override
     def erase(self, subject: str) -> PersonCounts:
         """The cards that name the person go before the account, in the account's one sign-in entry, so every sign-in,
         logout and token admission of every pod waits for the commit, and the cascade ends any session that arose

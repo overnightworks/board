@@ -2,11 +2,11 @@
 
 from typing import TYPE_CHECKING, Annotated
 
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from webauth.admission import AppRole
 from webauth.dependencies import current_user
-from webauth.ports import AuthenticatedUser  # noqa: TC002  FastAPI reads the handler annotations at runtime
+from webauth.ports import AuthenticatedUser
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -19,10 +19,14 @@ class AccountAnswer(BaseModel):
     role: AppRole
 
 
+router = APIRouter()
+
+
+@router.get(ACCOUNT_PATH)
+def account(user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AccountAnswer:
+    return AccountAnswer(username=user.username, role=AppRole(user.role))
+
+
 def serve_account(app: FastAPI) -> None:
     """Adds the account's address. The session gate answers 401 to a call without a session before it runs."""
-
-    def account(user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AccountAnswer:
-        return AccountAnswer(username=user.username, role=AppRole(user.role))
-
-    app.add_api_route(ACCOUNT_PATH, account, methods=["GET"], include_in_schema=True)
+    app.include_router(router)

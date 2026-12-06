@@ -116,28 +116,37 @@ def stored(migrated_database: ScratchDatabase, kind: AccountKind) -> ScratchData
     return migrated_database
 
 
-@pytest.mark.parametrize("kind", list(AccountKind), ids=lambda kind: kind.value)
-def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_and_a_second_dry_run_reads_zero(
-    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
-) -> None:
+def erased_after_a_dry_run(
+    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, subject: str
+) -> tuple[Held, list[Response], Held]:
+    """The store before, the answers to a dry run, the erasure and a second dry run, and the store the first dry run
+    left."""
     token = people_token(issuer)
     before = held(stored)
     answers: list[Response] = []
     held_after_the_dry_run: list[Held] = []
 
     def erasing(client: TestClient) -> None:
-        answers.append(erase(client, PERSON, token, dry_run=True))
+        answers.append(erase(client, subject, token, dry_run=True))
         held_after_the_dry_run.append(held(stored))
-        answers.extend([erase(client, PERSON, token), erase(client, PERSON, token, dry_run=True)])
+        answers.extend([erase(client, subject, token), erase(client, subject, token, dry_run=True)])
 
     asked(build_directory, issuer, erasing)
+    return before, answers, held_after_the_dry_run[0]
+
+
+@pytest.mark.parametrize("kind", list(AccountKind), ids=lambda kind: kind.value)
+def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_and_a_second_dry_run_reads_zero(
+    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    before, answers, held_after_the_dry_run = erased_after_a_dry_run(stored, build_directory, issuer, PERSON)
 
     assert [(answer.status_code, answer.json()) for answer in answers] == [
         (200, counted(PERSON, dry_run=True, sessions=2, accounts=1)),
         (200, counted(PERSON, dry_run=False, sessions=2, accounts=1)),
         (200, counted(PERSON, dry_run=True, sessions=0, accounts=0)),
     ]
-    assert held_after_the_dry_run == [before]
+    assert held_after_the_dry_run == before
     assert held(stored) == (
         [row for row in before[0] if row[0] == BYSTANDER],
         [row for row in before[1] if row[1] == BYSTANDER],
@@ -159,48 +168,28 @@ def with_cards(stored: ScratchDatabase) -> ScratchDatabase:
 def test_an_erasure_deletes_every_card_naming_the_person_counts_it_and_a_second_dry_run_reads_zero(
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
-    token = people_token(issuer)
-    before = held(with_cards)
-    answers: list[Response] = []
-    held_after_the_dry_run: list[Held] = []
-
-    def erasing(client: TestClient) -> None:
-        answers.append(erase(client, PERSON, token, dry_run=True))
-        held_after_the_dry_run.append(held(with_cards))
-        answers.extend([erase(client, PERSON, token), erase(client, PERSON, token, dry_run=True)])
-
-    asked(build_directory, issuer, erasing)
+    before, answers, held_after_the_dry_run = erased_after_a_dry_run(with_cards, build_directory, issuer, PERSON)
 
     assert [(answer.status_code, answer.json()) for answer in answers] == [
         (200, counted(PERSON, dry_run=True, sessions=2, accounts=1, cards=2, kept_by_others=2)),
         (200, counted(PERSON, dry_run=False, sessions=2, accounts=1, cards=2, kept_by_others=2)),
         (200, counted(PERSON, dry_run=True, sessions=0, accounts=0)),
     ]
-    assert held_after_the_dry_run == [before]
+    assert held_after_the_dry_run == before
     assert held(with_cards)[2] == [(3, AGENT)]
 
 
 def test_an_erasure_of_an_agent_account_deletes_every_card_it_asked_and_then_the_account(
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
-    token = people_token(issuer)
-    before = held(with_cards)
-    answers: list[Response] = []
-    held_after_the_dry_run: list[Held] = []
-
-    def erasing(client: TestClient) -> None:
-        answers.append(erase(client, AGENT, token, dry_run=True))
-        held_after_the_dry_run.append(held(with_cards))
-        answers.extend([erase(client, AGENT, token), erase(client, AGENT, token, dry_run=True)])
-
-    asked(build_directory, issuer, erasing)
+    before, answers, held_after_the_dry_run = erased_after_a_dry_run(with_cards, build_directory, issuer, AGENT)
 
     assert [(answer.status_code, answer.json()) for answer in answers] == [
         (200, counted(AGENT, dry_run=True, sessions=0, accounts=1, cards=3)),
         (200, counted(AGENT, dry_run=False, sessions=0, accounts=1, cards=3)),
         (200, counted(AGENT, dry_run=True, sessions=0, accounts=0)),
     ]
-    assert held_after_the_dry_run == [before]
+    assert held_after_the_dry_run == before
     assert held(with_cards)[2] == []
     assert AGENT not in [account_id for account_id, *_ in held(with_cards)[0]]
 

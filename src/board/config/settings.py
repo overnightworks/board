@@ -226,9 +226,7 @@ OIDC_CLIENT_SECRET_FILE_SETTING = _setting_of(SignInSettings, "oidc_client_secre
 CLIENT_ID_SETTING = _setting_of(RealmSettings, "client_id")
 LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
 ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
-MCP_GROUP_SETTING = _setting_of(RealmSettings, "mcp_group")
 MCP_SCOPE_SETTING = _setting_of(RealmSettings, "mcp_scope")
-AGENT_GROUP_SETTING = _setting_of(RealmSettings, "agent_group")
 MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
 
 

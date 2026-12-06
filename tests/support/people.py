@@ -30,8 +30,8 @@ PEOPLE_CLIENT_ID = "platform-people"
 ADMIN_SUBJECT = "admin-olga"
 PERSON = "subject-anna"
 AGENT = "subject-head"
-REFRESH_TOKEN = "refresh-token-of-anna"  # noqa: S105 - a fixture value and no credential
-ID_TOKEN = "id-token-of-anna"  # noqa: S105 - a fixture value and no credential
+REFRESH_TOKEN = "refresh-token-of-anna"
+ID_TOKEN = "id-token-of-anna"
 
 
 def people_token(issuer: FakeIssuer, claims: Mapping[str, object] | None = None) -> str:
