@@ -11,7 +11,14 @@ import pytest
 from fastapi.testclient import TestClient
 from webauth.ports import AccountKind
 
-from board.config.settings import DATABASE_URL_SETTING
+from board.config.settings import (
+    ADMIN_GROUP_SETTING,
+    DATABASE_URL_SETTING,
+    LOGIN_GROUP_SETTING,
+    PUBLIC_ORIGIN_SETTING,
+    REALM_PREFIX,
+    setting_name,
+)
 from tests.support.card import ASKED_BY, card
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
@@ -55,7 +62,7 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
-PEOPLE_CLIENT_SETTING = "REALM_PEOPLE_CLIENT_ID"
+PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 BYSTANDER = "subject-ben"
 UNKNOWN = "subject-nobody"
 BROWSER = {"Accept": "application/json"}
@@ -398,7 +405,7 @@ def test_without_the_people_client_neither_route_exists_for_a_signed_in_admin(
 def test_the_routes_answer_over_a_plain_http_loopback_origin(
     stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", LOCAL_ORIGIN)
+    monkeypatch.setenv(PUBLIC_ORIGIN_SETTING, LOCAL_ORIGIN)
     answers: list[Response] = []
 
     asked(
@@ -419,15 +426,15 @@ def test_a_login_group_that_is_no_app_group_ends_the_start_naming_the_setting(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("REALM_LOGIN_GROUP", "/team")
-    monkeypatch.setenv("REALM_ADMIN_GROUP", "/team/admin")
+    monkeypatch.setenv(LOGIN_GROUP_SETTING, "/team")
+    monkeypatch.setenv(ADMIN_GROUP_SETTING, "/team/admin")
     capsys.readouterr()
 
     with pytest.raises(SystemExit) as refusal:
         serve_and_run(build_directory, issuer, lambda _app: None)
 
     assert refusal.value.code == 1
-    assert [line.split(" is refused: ")[0] for line in capsys.readouterr().err.splitlines()] == ["REALM_LOGIN_GROUP"]
+    assert [line.split(" is refused: ")[0] for line in capsys.readouterr().err.splitlines()] == [LOGIN_GROUP_SETTING]
 
 
 @pytest.mark.parametrize(

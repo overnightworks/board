@@ -11,7 +11,7 @@ from agents.mcp_wire import MCP_ENDPOINT_PATH
 from fastapi.testclient import TestClient
 
 from board.config.secret_files import StartRefusedError
-from board.config.settings import REDIS_URL_SETTING
+from board.config.settings import MCP_SCOPE_SETTING, PUBLIC_ORIGIN_SETTING, REDIS_URL_SETTING
 from board.host.mcp import build_mcp
 from board.web.health import HEALTH_PATH, LIVE_PATH
 from tests.support.mcp import METADATA_PATH
@@ -36,9 +36,9 @@ pytestmark = pytest.mark.usefixtures("sign_in_settings")
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
-        pytest.param("REALM_MCP_SCOPE", "two scopes", id="a-scope-that-is-not-one-token"),
-        pytest.param("BOARD_PUBLIC_ORIGIN", "https://board_test", id="a-host-webauth-takes-for-no-resource"),
-        pytest.param("BOARD_PUBLIC_ORIGIN", "http://board.example", id="plain-http-off-loopback"),
+        pytest.param(MCP_SCOPE_SETTING, "two scopes", id="a-scope-that-is-not-one-token"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, "https://board_test", id="a-host-webauth-takes-for-no-resource"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, "http://board.example", id="plain-http-off-loopback"),
     ],
 )
 def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
@@ -54,7 +54,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
 def test_a_public_origin_over_http_on_loopback_serves_the_mcp_endpoint(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", LOCAL_ORIGIN)
+    monkeypatch.setenv(PUBLIC_ORIGIN_SETTING, LOCAL_ORIGIN)
 
     with TestClient(composed_app(build_directory, issuer).app, base_url=LOCAL_ORIGIN) as client:
         metadata = client.get(METADATA_PATH)

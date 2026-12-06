@@ -207,7 +207,6 @@ ignore_imports = ["board.store.redis -> redis"]
 [dependency-groups]
 dev = [
     "coverage>=7.10",
-    "cryptography>=50.0.2",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
     "overnightworks-agents[mcp-client] @ git+https://github.com/overnightworks/agents@v0.103.0",
@@ -219,5 +218,6 @@ dev = [
     "pytest-randomly>=5.1.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.0",
+    "trustme>=1.2.1",
     "vulture>=2.15",
 ]
