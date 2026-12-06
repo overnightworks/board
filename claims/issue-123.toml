@@ -1,0 +1,8 @@
+claim_id = "af4c74dee7f3407c93251088c4277e76"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "0079310c960289088edc6c7dbf6eddda2a009654"
+branch = "claude/issue-123-board-runs-on-python-3-15"
+scope = [".github/workflows", ".python-version", "Dockerfile", "pyproject.toml", "uv.lock"]
+opened_commit = "048c9b335eadde8fd4685182bd77bc02fb2a8162"
+whole_reason = "One interpreter version across image, CI, type checker and local default; split, the image would run what no check proves."
