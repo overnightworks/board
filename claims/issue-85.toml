@@ -1,0 +1,7 @@
+claim_id = "281a0c225c7246ac8a6b7409e134ce20"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "92724012d7ca0a38f6d1dfbb515937cab80d2dac"
+branch = "claude/issue-85-sonar-frontend-sources"
+scope = [".github/workflows/ci.yml", "sonar-project.properties"]
+opened_commit = "a375af43a31be382e10135a7c0fe6e9fc24a5c7f"
