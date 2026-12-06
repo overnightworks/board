@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 from webauth.middleware import BearerGate
 
-from board.web.account import serve_account
+from board.web.api import serve_api
 from board.web.health import serve_health
 from board.web.pages import serve_pages
 
@@ -44,7 +44,7 @@ def create_app(
     )
     serve_pages(app, pages)
     serve_health(app, database_answers, mcp.alive)
-    serve_account(app)
+    serve_api(app)
     mcp.add_route(app)
     auth.install(app, bearer=_bearer_gate(mcp, people))
     if people is not None:

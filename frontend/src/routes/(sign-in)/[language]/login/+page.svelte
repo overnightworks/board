@@ -1,6 +1,6 @@
 <script lang="ts">
     import { SignInPage } from "overnightworks-design";
-    import { AUTH_START_PATH } from "#lib/wire.ts";
+    import { AUTH_START_PATH } from "#lib/api/paths.ts";
     import type { PageProps } from "./$types";
 
     const { data }: PageProps = $props();

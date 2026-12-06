@@ -1,10 +1,12 @@
 import asyncio
+import json
 from typing import TYPE_CHECKING
 
 import anyio.to_thread
 import httpx2
 import pytest
 
+from scripts.wire_document import openapi_document
 from tests.support.page_build import page_of
 from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
@@ -115,3 +117,9 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
                 await asyncio.gather(*health)
 
     assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)
+
+
+def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
+    assert composed_app(build_directory, issuer).app.openapi() == json.loads(openapi_document())

@@ -74,6 +74,15 @@ jobs:
           UV_NO_SYNC: "1"
         run: make lint
 
+      # The document and the page paths come from the server's code; the Frontend
+      # job generates the types from the document.
+      - name: Check that the OpenAPI document and the page paths are generated
+        env:
+          UV_NO_SYNC: "1"
+        run: |
+          make wire-document
+          git diff --exit-code -- frontend/src/lib/api/openapi.json frontend/src/lib/api/paths.ts
+
       - name: Find dead code
         env:
           UV_NO_SYNC: "1"
@@ -134,6 +143,11 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      - name: Check that the wire types are generated
+        run: |
+          pnpm wire
+          git diff --exit-code -- src/lib/api/types.ts
 
       - name: Test with coverage
         run: pnpm test:coverage

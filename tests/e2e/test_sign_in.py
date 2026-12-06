@@ -9,6 +9,8 @@ import pytest
 from design.words import text as kit_text
 from playwright.sync_api import expect
 
+from board.host.sign_in import SIGN_IN_PATHS
+from board.web.account import ACCOUNT_PATH
 from board.web.words import LANGUAGES, text
 from tests.support.sign_in import ADMIN_GROUP, LOGIN_GROUP, member_claims
 
@@ -28,7 +30,7 @@ def session_cookie_names(context: BrowserContext) -> set[str]:
 
 
 def account_status(context: BrowserContext, board: RunningBoard) -> int:
-    return context.request.get(f"{board.origin}/api/account").status
+    return context.request.get(f"{board.origin}{ACCOUNT_PATH}").status
 
 
 def sign_in_as_a_member(context: BrowserContext, board: RunningBoard) -> Page:
@@ -49,7 +51,7 @@ def test_a_navigation_without_a_session_goes_to_the_start_route_and_on_to_the_is
     page.goto(board.origin)
 
     expect(page).to_have_url(f"{board.origin}/")
-    [start] = [url for url in requests if urlsplit(url).path == "/auth/start"]
+    [start] = [url for url in requests if urlsplit(url).path == SIGN_IN_PATHS.start]
     [authorization_url] = person.authorization_urls
     assert parse_qs(urlsplit(start).query) == {"next": ["/"]}
     assert parse_qs(urlsplit(authorization_url).query)["ui_locales"] == [browser_language]
@@ -77,7 +79,7 @@ def test_a_member_signs_in_lands_on_the_home_page_and_holds_a_session(
 
     expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "home.title"))
     assert board.session_cookie_name in session_cookie_names(context)
-    account = context.request.get(f"{board.origin}/api/account")
+    account = context.request.get(f"{board.origin}{ACCOUNT_PATH}")
     assert (account.status, account.json()) == (200, {"username": "anna", "role": "user"})
 
 
@@ -118,7 +120,7 @@ def test_a_member_of_the_admin_group_is_an_admin(
     person.claims = member_claims(groups=(LOGIN_GROUP, ADMIN_GROUP))
     sign_in_as_a_member(context, board)
 
-    assert context.request.get(f"{board.origin}/api/account").json() == {"username": "anna", "role": "admin"}
+    assert context.request.get(f"{board.origin}{ACCOUNT_PATH}").json() == {"username": "anna", "role": "admin"}
 
 
 @in_each_language
@@ -144,7 +146,7 @@ def test_a_sign_in_the_issuer_turns_down_shows_the_login_failed_page_with_403(
     person.refuses = True
     page = context.new_page()
 
-    with page.expect_response(lambda response: urlsplit(response.url).path == "/auth/callback") as callback:
+    with page.expect_response(lambda response: urlsplit(response.url).path == SIGN_IN_PATHS.callback) as callback:
         page.goto(board.origin)
 
     assert callback.value.status == 403
@@ -159,7 +161,8 @@ def test_a_back_channel_logout_token_ends_the_session(
     assert account_status(context, board) == 200
 
     ended = issuer_call.post(
-        f"{board.origin}/auth/backchannel-logout", form={"logout_token": board.issuer.logout_token(person.subject)}
+        f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}",
+        form={"logout_token": board.issuer.logout_token(person.subject)},
     )
 
     assert ended.status == 200
@@ -169,7 +172,9 @@ def test_a_back_channel_logout_token_ends_the_session(
 def test_a_malformed_back_channel_logout_token_is_answered_400(
     board: RunningBoard, issuer_call: APIRequestContext
 ) -> None:
-    refused = issuer_call.post(f"{board.origin}/auth/backchannel-logout", form={"logout_token": "not-a-token"})
+    refused = issuer_call.post(
+        f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}", form={"logout_token": "not-a-token"}
+    )
 
     assert refused.status == 400
 
@@ -213,9 +218,9 @@ def test_no_log_line_of_a_sign_in_and_a_log_out_carries_a_token_a_cookie_a_usern
         *board.issuer.issued_id_tokens,
         *board.issuer.refresh_tokens,
     ]
-    issuer_call.post(f"{board.origin}/auth/backchannel-logout", form={"logout_token": logout_token})
+    issuer_call.post(f"{board.origin}{SIGN_IN_PATHS.backchannel_logout}", form={"logout_token": logout_token})
 
     lines = "\n".join(str(record.__dict__) for record in caplog.records)
 
-    assert "/auth/callback" in lines
+    assert SIGN_IN_PATHS.callback in lines
     assert [secret for secret in secrets if secret in lines] == []

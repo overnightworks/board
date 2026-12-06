@@ -11,6 +11,7 @@
 - `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.
 - `scripts/test_stores.sh probe-run uv run pytest tests/e2e`: the render pass in Chromium over a migrated database; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
+- `make wire`: regenerates `frontend/src/lib/api/` (the OpenAPI document and `paths.ts` from the server, then `types.ts`); `make wire && git diff --exit-code -- frontend/src/lib/api` checks it, and CI runs the halves in its Lint and test and Frontend jobs (`make wire-document` is the server half).
 - `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
 - `make dead`: vulture over `src/board`, which CI runs.
 - `quality check`: runs the gate's rules locally; `quality check --fix` lowers or records the entries in `quality/baseline.toml`.
@@ -18,6 +19,7 @@
 
 ## Rules
 
+- Never edit `frontend/src/lib/api/` by hand; change the route or its answer model and run `make wire`.
 - Never edit `frontend/src/lib/words/` or `src/board/web/words.py` by hand; `de.po` is the source catalog, so change it and regenerate. Every text a page shows is a catalog key; no literal text and no language switch.
 - A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive: `host` composes `web` and `store`, which do not import each other, above `config`.
 - Migration `0001` is never edited once a release has applied it; a change to its columns is a new migration.

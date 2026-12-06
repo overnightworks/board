@@ -4,5 +4,10 @@ packages:
 engineStrict: true
 
 # GHSA-g3hv-75wg-m249: eslint, @eslint/config-array and @typescript-eslint/typescript-estree still ask for the vulnerable minimatch ^10.
+# @redocly/openapi-core, which openapi-typescript pulls in, keeps the override too: it pins minimatch 5.1.9, below the
+# fixed ranges of GHSA-g3hv-75wg-m249 and GHSA-3924-r96c-gp9w.
+# minimatch 11 breaks one call of @redocly/openapi-core: lib/utils.js calls require('minimatch') as a function, which
+# only happens for remote specs with header matching. The wire generation reads a local file and never reaches it; keep
+# that in mind before pointing it at a remote spec or removing the override.
 overrides:
     minimatch: "^11.0.1"

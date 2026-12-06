@@ -1,4 +1,4 @@
-.PHONY: install lint words words-sync words-check format test test-stores dead e2e frontend frontend-check check run
+.PHONY: install lint wire wire-document words words-sync words-check format test test-stores dead e2e frontend frontend-check check run
 
 install:
 	uv sync --group dev
@@ -9,6 +9,14 @@ lint:
 	uv run pyright
 	PYTHONPATH=src uv run lint-imports
 	$(MAKE) words-check
+
+# The Python half runs where the server's code is: the OpenAPI document and the page paths, which CI checks in the
+# Lint and test job; the types follow from the document, which CI checks in the Frontend job.
+wire: wire-document
+	cd frontend && pnpm wire
+
+wire-document:
+	PYTHONPATH=src uv run python scripts/wire_document.py
 
 words:
 	uv run design-catalogs

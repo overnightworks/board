@@ -12,9 +12,8 @@ export default defineConfig(({ mode }) => ({
         coverage: {
             provider: "v8",
             include: ["src/lib/**/*.ts"],
-            // The words loader and the per-language word modules are generated; wire.ts holds the wire paths and
-            // types the pages read, which the render pass proves.
-            exclude: ["src/lib/words/*.ts", "src/lib/wire.ts", "**/*.test.ts"],
+            // The words loader, the per-language word modules and the wire types and paths are generated.
+            exclude: ["src/lib/words/*.ts", "src/lib/api/*.ts", "**/*.test.ts"],
             reporter: ["text", ["lcov", { projectRoot: ".." }]],
             thresholds: { branches: 100, lines: 100, functions: 100, statements: 100 },
         },
