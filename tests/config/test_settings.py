@@ -1,6 +1,7 @@
 import re
 from ipaddress import IPv4Address
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from webauth.proxies import TrustedProxies
@@ -47,6 +48,9 @@ from tests.support.sign_in import (
     PUBLIC_ORIGIN,
     REDIS_URL,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
@@ -264,26 +268,32 @@ def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) 
     assert str(refusal.value) == "REALM_CLIENT_ID is missing"
 
 
-@pytest.mark.parametrize("setting", sorted(setting_name(field) for field in SignInSettings.model_fields))
+@pytest.mark.parametrize(
+    ("read", "setting"),
+    [
+        *(
+            pytest.param(read_sign_in_settings, name, id=name)
+            for name in sorted(setting_name(field) for field in SignInSettings.model_fields)
+        ),
+        pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
+    ],
+)
 @pytest.mark.usefixtures("sign_in_settings")
-def test_a_missing_sign_in_setting_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+def test_a_missing_serve_setting_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, read: Callable[[], object], setting: str
+) -> None:
     monkeypatch.delenv(setting)
 
     with pytest.raises(StartRefusedError) as refusal:
-        read_sign_in_settings()
+        read()
 
     assert str(refusal.value) == f"{setting} is missing"
-
-
-def test_the_redis_setting_names_the_redis_the_front_follows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(REDIS_URL_SETTING, REDIS_URL)
-
-    assert read_redis_settings().redis_url == REDIS_URL
 
 
 @pytest.mark.parametrize(
     "url",
     [
+        pytest.param(REDIS_URL, id="a-database-number-after-the-port"),
         pytest.param("redis://redis:6379", id="without-a-path"),
         pytest.param("rediss://redis.example:6380/3", id="over-tls-with-a-database-number"),
         pytest.param("redis://redis", id="without-a-port"),
