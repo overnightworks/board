@@ -1,0 +1,8 @@
+claim_id = "6f2b4e1061ca4dbda642dfdaaebab9b3"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "6ad98e90abac9be72b60fb8a5d106173ba8fc452"
+branch = "claude/issue-120-board-pins-agents-v0-103-0-and-tandem-v0"
+scope = ["pyproject.toml", "src/board/web/ask.py", "src/board/web/centre.py", "uv.lock"]
+opened_commit = "52e9d35e9497a77c16a06ac7bdbbb6151808a31e"
+whole_reason = "A pin move and the two call sites its breaking change reaches; the lock follows the pin."
