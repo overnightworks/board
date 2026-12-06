@@ -16,6 +16,7 @@ from board.host.mcp import build_mcp
 from board.web.health import HEALTH_PATH, LIVE_PATH
 from tests.support.mcp import METADATA_PATH
 from tests.support.sign_in import (
+    LOCAL_ORIGIN,
     RefusingPlaceStore,
     composed_app,
     keeps_no_card,
@@ -28,8 +29,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from webauth_testing import FakeIssuer
-
-LOCAL_ORIGIN = "http://127.0.0.1:8000"
 
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
 

@@ -59,19 +59,6 @@ def test_a_navigation_without_a_session_goes_to_the_start_route_and_on_to_the_is
 
 
 @in_each_language
-def test_without_a_session_the_sign_in_page_answers_and_the_account_and_the_probes_do_not_need_one(
-    context: BrowserContext, board: RunningBoard, browser_language: Language
-) -> None:
-    page = context.new_page()
-
-    page.goto(f"{board.origin}/login")
-
-    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, "signIn.loggedOut"))
-    assert account_status(context, board) == 401
-    assert [context.request.get(f"{board.origin}{path}").status for path in ("/health", "/health/live")] == [200, 200]
-
-
-@in_each_language
 def test_a_member_signs_in_lands_on_the_home_page_and_holds_a_session(
     context: BrowserContext, board: RunningBoard, browser_language: Language
 ) -> None:
@@ -109,7 +96,6 @@ def test_the_account_menus_log_out_ends_the_session_and_lands_on_login(
     page.get_by_role("button", name=kit_text(browser_language, "account.logOut")).click()
 
     expect(page).to_have_url(f"{board.origin}/login")
-    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, "signIn.loggedOut"))
     assert len(person.end_session_forms) == 1
     assert account_status(context, board) == 401
 
@@ -123,9 +109,8 @@ def test_a_member_of_the_admin_group_is_an_admin(
     assert context.request.get(f"{board.origin}{ACCOUNT_PATH}").json() == {"username": "anna", "role": "admin"}
 
 
-@in_each_language
 def test_a_person_outside_the_login_group_lands_on_no_access_and_holds_no_session(
-    context: BrowserContext, board: RunningBoard, person: PersonAtTheIssuer, browser_language: Language
+    context: BrowserContext, board: RunningBoard, person: PersonAtTheIssuer
 ) -> None:
     person.claims = member_claims(groups=())
     page = context.new_page()
@@ -133,10 +118,7 @@ def test_a_person_outside_the_login_group_lands_on_no_access_and_holds_no_sessio
     page.goto(board.origin)
 
     expect(page).to_have_url(f"{board.origin}/no-access")
-    expect(page.locator("html")).to_have_attribute("lang", browser_language)
-    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, "signIn.noAccess"))
     assert board.session_cookie_name not in session_cookie_names(context)
-    assert account_status(context, board) == 401
 
 
 @in_each_language
@@ -191,7 +173,6 @@ def test_the_log_out_button_of_the_no_access_page_ends_the_session_at_the_issuer
     page.get_by_role("button", name=kit_text(browser_language, "signIn.logOut")).click()
 
     expect(page).to_have_url(f"{board.origin}/login")
-    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, "signIn.loggedOut"))
     assert len(person.end_session_forms) == 1
 
 

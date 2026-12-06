@@ -10,6 +10,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     AGENT_GROUP_SETTING,
+    CLIENT_ID_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     DEFAULT_LISTEN_HOST,
@@ -37,6 +38,7 @@ from board.config.settings import (
     read_sign_in_settings,
     setting_name,
 )
+from tests.support.settings import required_setting_names
 from tests.support.sign_in import (
     ADMIN_GROUP,
     AGENT_GROUP,
@@ -47,6 +49,7 @@ from tests.support.sign_in import (
     MCP_SCOPE,
     PUBLIC_ORIGIN,
     REDIS_URL,
+    SENTINEL,
 )
 
 if TYPE_CHECKING:
@@ -54,8 +57,7 @@ if TYPE_CHECKING:
 
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
-# What the refusal tests put where a password or a secret value would stand; no line may repeat it.
-SENTINEL = "sentinel-value"
+TRUSTED_PROXIES_SETTING = setting_name("trusted_proxies")
 
 
 @pytest.fixture
@@ -67,8 +69,8 @@ def password_file(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def database_environment(monkeypatch: pytest.MonkeyPatch, password_file: Path) -> None:
-    monkeypatch.setenv("BOARD_DATABASE_URL", URL)
-    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(password_file))
+    monkeypatch.setenv(DATABASE_URL_SETTING, URL)
+    monkeypatch.setenv(DATABASE_PASSWORD_FILE_SETTING, str(password_file))
 
 
 @pytest.mark.usefixtures("database_environment")
@@ -121,7 +123,7 @@ def test_a_malformed_setting_refuses_the_start_naming_it(
     assert str(refusal.value) == f"{setting} is malformed"
 
 
-@pytest.mark.parametrize("setting", ["BOARD_DATABASE_URL", "BOARD_DATABASE_PASSWORD_FILE"])
+@pytest.mark.parametrize("setting", [DATABASE_URL_SETTING, DATABASE_PASSWORD_FILE_SETTING])
 def test_a_missing_setting_refuses_the_start_naming_it(
     monkeypatch: pytest.MonkeyPatch, database_environment: None, setting: str
 ) -> None:
@@ -134,15 +136,15 @@ def test_a_missing_setting_refuses_the_start_naming_it(
 
 
 def test_every_refused_setting_has_a_line_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BOARD_DATABASE_URL", f"postgresql://board:{SENTINEL}@database.example/board")
-    monkeypatch.delenv("BOARD_DATABASE_PASSWORD_FILE", raising=False)
+    monkeypatch.setenv(DATABASE_URL_SETTING, f"postgresql://board:{SENTINEL}@database.example/board")
+    monkeypatch.delenv(DATABASE_PASSWORD_FILE_SETTING, raising=False)
 
     with pytest.raises(StartRefusedError) as refusal:
         read_database_settings()
 
     assert str(refusal.value).splitlines() == [
-        "BOARD_DATABASE_URL is malformed",
-        "BOARD_DATABASE_PASSWORD_FILE is missing",
+        f"{DATABASE_URL_SETTING} is malformed",
+        f"{DATABASE_PASSWORD_FILE_SETTING} is missing",
     ]
 
 
@@ -194,11 +196,11 @@ def test_the_sign_in_settings_name_the_issuer_the_origin_the_proxies_and_the_sec
 ) -> None:
     settings = read_sign_in_settings()
 
-    assert settings.oidc_issuer == sign_in_settings["BOARD_OIDC_ISSUER"]
+    assert settings.oidc_issuer == sign_in_settings[OIDC_ISSUER_SETTING]
     assert settings.public_origin == PUBLIC_ORIGIN
-    assert settings.trusted_proxies == TrustedProxies.parse(sign_in_settings["BOARD_TRUSTED_PROXIES"])
-    assert settings.session_secret_file == Path(sign_in_settings["BOARD_SESSION_SECRET_FILE"])
-    assert settings.oidc_client_secret_file == Path(sign_in_settings["BOARD_OIDC_CLIENT_SECRET_FILE"])
+    assert settings.trusted_proxies == TrustedProxies.parse(sign_in_settings[TRUSTED_PROXIES_SETTING])
+    assert settings.session_secret_file == Path(sign_in_settings[SESSION_SECRET_FILE_SETTING])
+    assert settings.oidc_client_secret_file == Path(sign_in_settings[OIDC_CLIENT_SECRET_FILE_SETTING])
 
 
 @pytest.mark.usefixtures("sign_in_settings")
@@ -217,12 +219,12 @@ def test_the_realm_names_are_the_client_the_groups_and_what_the_mcp_endpoint_adm
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
-        pytest.param("BOARD_PUBLIC_ORIGIN", f"{PUBLIC_ORIGIN}/path", id="an-origin-with-a-path"),
-        pytest.param("BOARD_PUBLIC_ORIGIN", "ftp://board.test", id="an-origin-of-another-scheme"),
-        pytest.param("BOARD_PUBLIC_ORIGIN", SENTINEL, id="no-origin"),
-        pytest.param("BOARD_TRUSTED_PROXIES", SENTINEL, id="proxies-that-name-no-address"),
-        pytest.param("BOARD_SESSION_SECRET_FILE", f"{SENTINEL}/secret", id="a-relative-session-secret-path"),
-        pytest.param("BOARD_OIDC_CLIENT_SECRET_FILE", f"{SENTINEL}/secret", id="a-relative-client-secret-path"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, f"{PUBLIC_ORIGIN}/path", id="an-origin-with-a-path"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, "ftp://board.test", id="an-origin-of-another-scheme"),
+        pytest.param(PUBLIC_ORIGIN_SETTING, SENTINEL, id="no-origin"),
+        pytest.param(TRUSTED_PROXIES_SETTING, SENTINEL, id="proxies-that-name-no-address"),
+        pytest.param(SESSION_SECRET_FILE_SETTING, f"{SENTINEL}/secret", id="a-relative-session-secret-path"),
+        pytest.param(OIDC_CLIENT_SECRET_FILE_SETTING, f"{SENTINEL}/secret", id="a-relative-client-secret-path"),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -240,10 +242,10 @@ def test_a_malformed_sign_in_setting_refuses_the_start_naming_it(
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
-        pytest.param("REALM_LOGIN_GROUP", SENTINEL, id="a-login-group-that-is-no-path"),
-        pytest.param("REALM_ADMIN_GROUP", "/apps/board/", id="an-admin-group-with-an-empty-segment"),
-        pytest.param("REALM_MCP_GROUP", SENTINEL, id="an-mcp-group-that-is-no-path"),
-        pytest.param("REALM_AGENT_GROUP", SENTINEL, id="an-agent-group-that-is-no-path"),
+        pytest.param(LOGIN_GROUP_SETTING, SENTINEL, id="a-login-group-that-is-no-path"),
+        pytest.param(ADMIN_GROUP_SETTING, "/apps/board/", id="an-admin-group-with-an-empty-segment"),
+        pytest.param(MCP_GROUP_SETTING, SENTINEL, id="an-mcp-group-that-is-no-path"),
+        pytest.param(AGENT_GROUP_SETTING, SENTINEL, id="an-agent-group-that-is-no-path"),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -260,12 +262,12 @@ def test_a_malformed_realm_name_refuses_the_start_naming_it(
 
 @pytest.mark.usefixtures("sign_in_settings")
 def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REALM_CLIENT_ID", "")
+    monkeypatch.setenv(CLIENT_ID_SETTING, "")
 
     with pytest.raises(StartRefusedError) as refusal:
         read_realm_settings()
 
-    assert str(refusal.value) == "REALM_CLIENT_ID is missing"
+    assert str(refusal.value) == f"{CLIENT_ID_SETTING} is missing"
 
 
 @pytest.mark.parametrize(
@@ -273,7 +275,11 @@ def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) 
     [
         *(
             pytest.param(read_sign_in_settings, name, id=name)
-            for name in sorted(setting_name(field) for field in SignInSettings.model_fields)
+            for name in sorted(required_setting_names(SignInSettings))
+        ),
+        *(
+            pytest.param(read_realm_settings, name, id=name)
+            for name in sorted(required_setting_names(RealmSettings, REALM_PREFIX))
         ),
         pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
     ],
@@ -297,6 +303,7 @@ def test_a_missing_serve_setting_refuses_the_start_naming_it(
         pytest.param("redis://redis:6379", id="without-a-path"),
         pytest.param("rediss://redis.example:6380/3", id="over-tls-with-a-database-number"),
         pytest.param("redis://redis", id="without-a-port"),
+        pytest.param(f"{REDIS_URL}\n", id="a-trailing-newline-from-a-secret-file"),
     ],
 )
 def test_a_redis_url_within_the_rules_is_taken(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
@@ -338,15 +345,6 @@ def test_a_redis_url_against_a_rule_refuses_the_start_naming_the_setting_and_the
         read_redis_settings()
 
     assert str(refusal.value) == f"{REDIS_URL_SETTING} is malformed: {rule}"
-
-
-def test_a_missing_redis_setting_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(REDIS_URL_SETTING, raising=False)
-
-    with pytest.raises(StartRefusedError) as refusal:
-        read_redis_settings()
-
-    assert str(refusal.value) == f"{REDIS_URL_SETTING} is missing"
 
 
 def every_setting() -> set[str]:

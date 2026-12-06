@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -164,12 +165,14 @@ def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(
 def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
-    seed_account(migrated_database, "subject")
-    with migrated_database.connect() as connection:
-        connection.execute(
-            "INSERT INTO sessions (id_hash, account_id, created_at, expires_at)"
-            " VALUES ('ended', 'subject', now() - interval '2 days', now() - interval '1 day')"
-        )
+    now = datetime.now(UTC)
+    seed_account(
+        migrated_database,
+        "subject",
+        sessions=1,
+        created_at=now - timedelta(days=2),
+        expires_at=now - timedelta(days=1),
+    )
 
     def run_the_app(app: FastAPI, **_options: Any) -> None:
         with TestClient(app):

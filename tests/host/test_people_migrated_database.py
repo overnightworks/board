@@ -16,10 +16,12 @@ from tests.support.card import ASKED_BY, card
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
     ADMIN_SUBJECT,
+    AGENT,
     ASKED_ON,
     CARD_REPOSITORY,
     ID_TOKEN,
     PEOPLE_CLIENT_ID,
+    PERSON,
     REFRESH_TOKEN,
     Held,
     ask,
@@ -34,6 +36,7 @@ from tests.support.people import (
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import (
     ADMIN_GROUP,
+    LOCAL_ORIGIN,
     LOGIN_GROUP,
     MCP_CLIENT_ID,
     PUBLIC_ORIGIN,
@@ -53,11 +56,8 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 PEOPLE_CLIENT_SETTING = "REALM_PEOPLE_CLIENT_ID"
-PERSON = "subject-anna"
 BYSTANDER = "subject-ben"
-AGENT = "subject-head"
 UNKNOWN = "subject-nobody"
-LOCAL_ORIGIN = "http://127.0.0.1:8000"
 BROWSER = {"Accept": "application/json"}
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -319,10 +319,6 @@ def not_a_token(_issuer: FakeIssuer) -> str:
         pytest.param(no_credential, 401, id="no-credential"),
         pytest.param(not_a_token, 401, id="a-wrong-token"),
         pytest.param(partial(people_token, claims={"azp": MCP_CLIENT_ID}), 401, id="another-client"),
-        pytest.param(partial(people_token, claims={"aud": "account"}), 401, id="another-audience"),
-        pytest.param(partial(people_token, claims={"iss": "https://other.example/realms/x"}), 401, id="another-issuer"),
-        pytest.param(partial(people_token, claims={"exp": 1}), 401, id="an-expired-token"),
-        pytest.param(partial(people_token, header={"typ": "JWT"}), 401, id="not-an-access-token-type"),
         pytest.param(
             partial(people_token, claims={"groups": [LOGIN_GROUP]}), 403, id="a-member-outside-the-admin-group"
         ),

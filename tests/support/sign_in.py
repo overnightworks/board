@@ -44,6 +44,9 @@ AGENT_GROUP = "/agents"
 MCP_SCOPE = "board:mcp"
 MCP_CLIENT_ID = "board-mcp"
 PUBLIC_ORIGIN = "https://board.test"
+LOCAL_ORIGIN = "http://127.0.0.1:8000"
+# What the refusal tests put where a password or a secret value would stand; no line may repeat it.
+SENTINEL = "sentinel-value"
 REDIS_URL = "redis://redis.test:6379/0"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"

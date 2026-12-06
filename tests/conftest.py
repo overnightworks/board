@@ -45,7 +45,7 @@ def sign_in_settings(tmp_path: Path, client_secret: str, monkeypatch: pytest.Mon
 
 @pytest.fixture
 def mcp_url() -> str:
-    """The address of Board's MCP endpoint, which is the resource a token names as its audience."""
+    """The audience of the tokens the tests make for Board's MCP endpoint."""
     return f"{PUBLIC_ORIGIN}{MCP_ENDPOINT_PATH}"
 
 

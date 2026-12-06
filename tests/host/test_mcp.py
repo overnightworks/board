@@ -48,7 +48,7 @@ def over_a_mebibyte_is_sent(port: int, token: str) -> httpx2.Response:
 
 
 def test_a_request_without_a_credential_gets_the_challenge_that_names_the_metadata_and_the_scope(
-    board_port: int, mcp_url: str
+    board_port: int,
 ) -> None:
     refusal = post_to_loopback(board_port)
 
@@ -118,10 +118,11 @@ def test_an_admitted_agents_post_up_to_a_mebibyte_is_not_refused_as_too_large(
     assert answer.status_code != HTTPStatus.REQUEST_ENTITY_TOO_LARGE
 
 
-def test_the_metadata_document_names_the_resource_and_is_served_without_a_credential(
-    board_port: int, mcp_url: str
+def test_the_metadata_document_names_the_resource_the_endpoint_admits_and_is_served_without_a_credential(
+    board_port: int, issuer: FakeIssuer
 ) -> None:
     document = request_to_loopback("GET", board_port, METADATA_PATH)
 
     assert document.status_code == HTTPStatus.OK
-    assert document.json()["resource"] == mcp_url
+    token = resource_token(issuer, document.json()["resource"], AGENT_SUBJECT)
+    assert post_to_loopback(board_port, token).status_code not in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}

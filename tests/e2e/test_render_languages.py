@@ -7,7 +7,7 @@ import pytest
 from design.words import text as kit_text
 from playwright.sync_api import expect
 
-from board.web.words import LANGUAGES, SOURCE_LANGUAGE, text
+from board.web.words import LANGUAGES, text
 
 if TYPE_CHECKING:
     from design.words import Key
@@ -17,17 +17,12 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-# A browser's language the app does not offer is answered in the source language.
-NOT_OFFERED = "fr"
+in_each_language = pytest.mark.parametrize("browser_language", LANGUAGES)
 
 
-@pytest.mark.parametrize(
-    ("browser_language", "page_language"),
-    [pytest.param(language, language, id=language) for language in LANGUAGES]
-    + [pytest.param(NOT_OFFERED, SOURCE_LANGUAGE, id="not-offered")],
-)
+@in_each_language
 def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
-    context: BrowserContext, board_address: str, browser_language: str, page_language: Language
+    context: BrowserContext, board_address: str, browser_language: Language
 ) -> None:
     page = context.new_page()
     errors: list[str] = []
@@ -35,18 +30,14 @@ def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
 
     page.goto(board_address)
 
-    expect(page.locator("html")).to_have_attribute("lang", page_language)
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(page_language, "home.title"))
-    expect(page.get_by_role("main")).to_contain_text(text(page_language, "home.lead"))
-    expect(page).to_have_title(text(page_language, "home.title"))
+    expect(page.locator("html")).to_have_attribute("lang", browser_language)
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "home.title"))
+    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "home.lead"))
+    expect(page).to_have_title(text(browser_language, "home.title"))
     assert errors == []
 
 
-@pytest.mark.parametrize(
-    ("browser_language", "page_language"),
-    [pytest.param(language, language, id=language) for language in LANGUAGES]
-    + [pytest.param(NOT_OFFERED, SOURCE_LANGUAGE, id="not-offered")],
-)
+@in_each_language
 @pytest.mark.parametrize(
     ("address", "heading_key"),
     [
@@ -59,8 +50,7 @@ def test_a_sign_in_page_renders_the_kits_words_in_the_browsers_language_without_
     board_address: str,
     address: str,
     heading_key: Key,
-    browser_language: str,
-    page_language: Language,
+    browser_language: Language,
 ) -> None:
     page = context.new_page()
     errors: list[str] = []
@@ -70,7 +60,7 @@ def test_a_sign_in_page_renders_the_kits_words_in_the_browsers_language_without_
 
     assert response is not None
     assert "<script" not in response.text()
-    expect(page.locator("html")).to_have_attribute("lang", page_language)
-    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(page_language, heading_key))
-    expect(page).to_have_title(text(page_language, "home.title"))
+    expect(page.locator("html")).to_have_attribute("lang", browser_language)
+    expect(page.get_by_role("heading", level=1)).to_contain_text(kit_text(browser_language, heading_key))
+    expect(page).to_have_title(text(browser_language, "home.title"))
     assert errors == []

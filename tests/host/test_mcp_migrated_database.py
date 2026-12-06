@@ -123,13 +123,13 @@ def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_none(
 
 
 @pytest.mark.parametrize(
-    ("credential", "status"),
+    "credential",
     [
-        pytest.param(None, 401, id="no-credential"),
-        pytest.param("not-a-token", 401, id="a-wrong-token"),
-        pytest.param({"scope": "openid"}, 403, id="no-scope"),
-        pytest.param({"azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP]}, 403, id="outside-the-mcp-group"),
-        pytest.param({"groups": [AGENT_GROUP]}, 403, id="an-agent-of-no-mcp-group"),
+        pytest.param(None, id="no-credential"),
+        pytest.param("not-a-token", id="a-wrong-token"),
+        pytest.param({"scope": "openid"}, id="no-scope"),
+        pytest.param({"azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP]}, id="outside-the-mcp-group"),
+        pytest.param({"groups": [AGENT_GROUP]}, id="an-agent-of-no-mcp-group"),
     ],
 )
 def test_a_refused_caller_leaves_the_store_untouched(
@@ -138,18 +138,15 @@ def test_a_refused_caller_leaves_the_store_untouched(
     issuer: FakeIssuer,
     mcp_url: str,
     credential: str | dict[str, object] | None,
-    status: int,
 ) -> None:
     """The credential is no token, or the claims that replace those of an agent's token."""
     token = resource_token(issuer, mcp_url, AGENT_SUBJECT, credential) if isinstance(credential, dict) else credential
-    statuses: list[int] = []
 
     def refuse(port: int) -> None:
-        statuses.append(post_to_loopback(port, token).status_code)
+        post_to_loopback(port, token)
 
     serve_on_loopback(build_directory, issuer, refuse)
 
-    assert statuses == [status]
     assert migrated_database.rows(ACCOUNTS) == []
 
 

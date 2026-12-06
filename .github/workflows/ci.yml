@@ -323,7 +323,8 @@ jobs:
           board-image board migrate
 
       # The sign-in settings and the Redis URL are the pod's to set and Discovery needs the realm, so the image is not
-      # served here: the signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
+      # served here: the signed-in flow is the end-to-end job's proof. A start without them ends at once and names
+      # them; one setting of each settings class shows the image reads it, and tests/config proves every name.
       - name: Refuse a start without the serve settings by name
         run: |
           set +e
@@ -335,7 +336,7 @@ jobs:
           status=$?
           set -e
           test "${status}" -ne 0
-          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE REALM_CLIENT_ID REALM_LOGIN_GROUP REALM_ADMIN_GROUP REALM_MCP_GROUP REALM_MCP_SCOPE REALM_AGENT_GROUP REALM_MCP_CLIENT_ID BOARD_REDIS_URL; do
+          for setting in BOARD_OIDC_ISSUER REALM_CLIENT_ID BOARD_REDIS_URL; do
             grep --fixed-strings --line-regexp "${setting} is missing" "${RUNNER_TEMP}/refusal"
           done
 

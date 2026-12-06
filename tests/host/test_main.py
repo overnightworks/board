@@ -5,11 +5,27 @@ import pytest
 from fastapi import FastAPI
 from webauth.page_shell import PageBuildError
 
+from board.config.secret_files import StartRefusedError
+from board.config.settings import (
+    DATABASE_PASSWORD_FILE_SETTING,
+    DATABASE_URL_SETTING,
+    ENVIRONMENT_PREFIX,
+    HOST_SETTING,
+    REALM_PREFIX,
+    DatabaseSettings,
+    RealmSettings,
+    RedisSettings,
+    SignInSettings,
+    read_listen_settings,
+)
 from board.host.main import main, serve, server_config
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
+from tests.support.settings import required_setting_names
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pydantic_settings import BaseSettings
 
 pytestmark = pytest.mark.usefixtures("logging_restored")
 
@@ -23,53 +39,47 @@ def refusal_of(command: str, build_directory: Path, capsys: pytest.CaptureFixtur
     return capsys.readouterr().err.splitlines()
 
 
+def missing_lines(settings_class: type[BaseSettings], prefix: str = ENVIRONMENT_PREFIX) -> list[str]:
+    """The refusal lines for a start that sets none of the required fields of `settings_class`."""
+    return [f"{name} is missing" for name in required_setting_names(settings_class, prefix)]
+
+
 def test_unset_database_settings_end_the_start_with_a_line_for_each(
     build_directory: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("BOARD_DATABASE_URL", raising=False)
-    monkeypatch.delenv("BOARD_DATABASE_PASSWORD_FILE", raising=False)
+    monkeypatch.delenv(DATABASE_URL_SETTING, raising=False)
+    monkeypatch.delenv(DATABASE_PASSWORD_FILE_SETTING, raising=False)
 
     lines = refusal_of("serve", build_directory, capsys)
 
-    assert lines == ["BOARD_DATABASE_URL is missing", "BOARD_DATABASE_PASSWORD_FILE is missing"]
+    assert lines == missing_lines(DatabaseSettings)
 
 
-def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
+def test_unset_serve_settings_end_the_start_with_a_line_for_each(
     unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     lines = refusal_of("serve", build_directory, capsys)
 
     assert lines == [
-        "BOARD_OIDC_ISSUER is missing",
-        "BOARD_PUBLIC_ORIGIN is missing",
-        "BOARD_TRUSTED_PROXIES is missing",
-        "BOARD_SESSION_SECRET_FILE is missing",
-        "BOARD_OIDC_CLIENT_SECRET_FILE is missing",
-        "REALM_CLIENT_ID is missing",
-        "REALM_LOGIN_GROUP is missing",
-        "REALM_ADMIN_GROUP is missing",
-        "REALM_MCP_GROUP is missing",
-        "REALM_MCP_SCOPE is missing",
-        "REALM_AGENT_GROUP is missing",
-        "REALM_MCP_CLIENT_ID is missing",
-        "BOARD_REDIS_URL is missing",
+        *missing_lines(SignInSettings),
+        *missing_lines(RealmSettings, REALM_PREFIX),
+        *missing_lines(RedisSettings),
     ]
 
 
-@pytest.mark.usefixtures("sign_in_settings")
-def test_unset_realm_names_end_the_start_with_a_line_for_each(
+def test_a_malformed_listen_host_ends_the_start_with_the_settings_own_refusal(
     unreachable_database_url: str,
     build_directory: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    names = ("REALM_CLIENT_ID", "REALM_ADMIN_GROUP", "REALM_MCP_SCOPE", "REALM_AGENT_GROUP")
-    for name in names:
-        monkeypatch.delenv(name)
+    monkeypatch.setenv(HOST_SETTING, "http://localhost")
+    with pytest.raises(StartRefusedError) as settings_refusal:
+        read_listen_settings()
 
     lines = refusal_of("serve", build_directory, capsys)
 
-    assert lines == [f"{name} is missing" for name in names]
+    assert lines == [str(settings_refusal.value)]
 
 
 @pytest.mark.usefixtures("sign_in_settings")
@@ -80,11 +90,11 @@ def test_a_password_file_that_cannot_be_read_ends_the_start_naming_the_setting(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("BOARD_DATABASE_PASSWORD_FILE", str(tmp_path / "no-password"))
+    monkeypatch.setenv(DATABASE_PASSWORD_FILE_SETTING, str(tmp_path / "no-password"))
 
     lines = refusal_of("serve", build_directory, capsys)
 
-    assert lines == ["BOARD_DATABASE_PASSWORD_FILE names a file that cannot be read"]
+    assert lines == [f"{DATABASE_PASSWORD_FILE_SETTING} names a file that cannot be read"]
 
 
 @pytest.mark.usefixtures("sign_in_settings")
@@ -95,7 +105,8 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
     lines = refusal_of(command, build_directory, capsys)
 
     assert lines == [
-        "the database does not answer or refuses the login; check BOARD_DATABASE_URL and BOARD_DATABASE_PASSWORD_FILE"
+        "the database does not answer or refuses the login;"
+        f" check {DATABASE_URL_SETTING} and {DATABASE_PASSWORD_FILE_SETTING}"
     ]
 
 

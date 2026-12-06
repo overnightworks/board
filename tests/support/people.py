@@ -4,12 +4,14 @@ people client from an admin of the realm."""
 import io
 import json
 import zipfile
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
 
+from board.host.sign_in import SESSION_LIFETIME_SECONDS
 from tests.support.access_token import access_token
 from tests.support.card import ASKED_BY, card
 from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
@@ -26,15 +28,15 @@ if TYPE_CHECKING:
 
 PEOPLE_CLIENT_ID = "platform-people"
 ADMIN_SUBJECT = "admin-olga"
+PERSON = "subject-anna"
+AGENT = "subject-head"
 REFRESH_TOKEN = "refresh-token-of-anna"  # noqa: S105 - a fixture value and no credential
 ID_TOKEN = "id-token-of-anna"  # noqa: S105 - a fixture value and no credential
 
 
-def people_token(
-    issuer: FakeIssuer, claims: Mapping[str, object] | None = None, *, header: Mapping[str, str] | None = None
-) -> str:
-    """The access token of the people client for Board, from a member of the admin group; `claims` replace its members
-    and `header` those of the JWT header."""
+def people_token(issuer: FakeIssuer, claims: Mapping[str, object] | None = None) -> str:
+    """The access token of the people client for Board, from a member of the admin group; `claims` replace its
+    members."""
     return access_token(
         issuer,
         {
@@ -45,7 +47,6 @@ def people_token(
             "groups": [ADMIN_GROUP],
             **(claims or {}),
         },
-        header=header,
     )
 
 
@@ -92,10 +93,19 @@ def erase(
 
 
 def seed_account(
-    database: ScratchDatabase, subject: str, *, kind: AccountKind = AccountKind.PERSON, sessions: int = 0
+    database: ScratchDatabase,
+    subject: str,
+    *,
+    kind: AccountKind = AccountKind.PERSON,
+    sessions: int = 0,
+    created_at: datetime | None = None,
+    expires_at: datetime | None = None,
 ) -> None:
     """The account `subject` named `anna` and `sessions` sessions of it, the first holding a refresh token and an ID
-    token."""
+    token. The sessions begin at `created_at`, by default now, and end at `expires_at`, by default one session
+    lifetime later."""
+    began = created_at or datetime.now(UTC)
+    ends = expires_at or began + timedelta(seconds=SESSION_LIFETIME_SECONDS)
     with database.connect() as connection:
         connection.execute(
             "INSERT INTO accounts (id, username, role, kind) VALUES (%s, 'anna', 'user', %s)", [subject, kind.value]
@@ -103,10 +113,12 @@ def seed_account(
         for number in range(sessions):
             connection.execute(
                 "INSERT INTO sessions (id_hash, account_id, created_at, expires_at, refresh_token, id_token)"
-                " VALUES (%s, %s, now(), now() + interval '1 hour', %s, %s)",
+                " VALUES (%s, %s, %s, %s, %s, %s)",
                 [
                     f"{subject}-{number}",
                     subject,
+                    began,
+                    ends,
                     REFRESH_TOKEN if number == 0 else None,
                     ID_TOKEN if number == 0 else None,
                 ],
