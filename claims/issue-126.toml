@@ -1,0 +1,8 @@
+claim_id = "6c6566fcca8b4036b34287a0723e04de"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "03c07ccd4f61c50e088b4f98cf90d1578efd08e2"
+branch = "claude/issue-126-the-render-pass-test-runs-design-s-check"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words", "pyproject.toml", "src/board/web/words.py", "tests/e2e/conftest.py", "tests/e2e/test_render_languages.py", "uv.lock"]
+opened_commit = "fcba5256a956a3fdaba353d82c39e713f27723ad"
+whole_reason = "The design pin move, the words it regenerates and the render-pass test that moves onto the helper the new pin ships are one change; split, a pin would land with a dead copy."
