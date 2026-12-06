@@ -1,0 +1,8 @@
+claim_id = "5a19fd92b2544a0694d176ef23308c4d"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "03c07ccd4f61c50e088b4f98cf90d1578efd08e2"
+branch = "claude/issue-128-3b-2-his-call-opens-an-invitation-that-t"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "src/board/host/app.py", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/store/centre.py", "src/board/store/migrations/versions/0004_centre_book.py", "src/board/store/schema.py", "src/board/web/calling.py", "src/board/web/centre.py", "tests/host/test_calling_migrated_database.py", "tests/store/test_centre_migrated_database.py", "tests/store/test_postgres.py", "tests/support/calling.py", "tests/support/mcp.py", "tests/support/sign_in.py", "tests/web/test_calling.py"]
+opened_commit = "aa66861487a1347166859d0d00a3c1aa340983d6"
+whole_reason = "The book, its port, the press, settle-at-read, the wake, the wire and the docs prove one sentence together; the split seam (book and settle, then press) is named in the plan if it passes 400 lines."
