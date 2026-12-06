@@ -1,0 +1,59 @@
+# The coordinating boards in the order Board shows them: one [[board]] table each, `name` as owner/name.
+# The schema is src/board/config/boards.py. No ruling orders the boards, so the order is neutral: alphabetical.
+
+[[board]]
+name = "overnightworks/aco"
+
+[[board]]
+name = "overnightworks/agents"
+
+[[board]]
+name = "overnightworks/board"
+
+[[board]]
+name = "overnightworks/design"
+
+[[board]]
+name = "overnightworks/figure"
+
+[[board]]
+name = "overnightworks/hopin"
+
+[[board]]
+name = "overnightworks/logline"
+
+[[board]]
+name = "overnightworks/marketplace"
+
+[[board]]
+name = "overnightworks/personas"
+
+[[board]]
+name = "overnightworks/platform"
+
+[[board]]
+name = "overnightworks/platform-secrets"
+
+[[board]]
+name = "overnightworks/presentator"
+
+[[board]]
+name = "overnightworks/quality"
+
+[[board]]
+name = "overnightworks/skat"
+
+[[board]]
+name = "overnightworks/songmaker"
+
+[[board]]
+name = "overnightworks/speech"
+
+[[board]]
+name = "overnightworks/tandem"
+
+[[board]]
+name = "overnightworks/video"
+
+[[board]]
+name = "overnightworks/webauth"
