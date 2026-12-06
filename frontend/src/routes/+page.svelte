@@ -131,4 +131,20 @@
         margin-left: 256px;
         padding: 0 24px;
     }
+    @media (max-width: 640px) {
+        .rail {
+            position: static;
+            width: auto;
+            border-right: 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .popover {
+            top: 100%;
+            bottom: auto;
+            margin: 4px 0 0;
+        }
+        main {
+            margin-left: 0;
+        }
+    }
 </style>
