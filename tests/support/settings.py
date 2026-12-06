@@ -1,3 +1,5 @@
+"""The names of the settings a settings class requires."""
+
 from typing import TYPE_CHECKING
 
 from board.config.settings import ENVIRONMENT_PREFIX, setting_name
