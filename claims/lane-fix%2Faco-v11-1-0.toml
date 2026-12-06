@@ -1,0 +1,7 @@
+claim_id = "516eb776ed654bfeade1058c3af45071"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "65bddd7f34ff3703950c3031fd432ae2a06f65f0"
+branch = "fix/aco-v11-1-0"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "37c8ffd745851c195ff0fa781993f0abc4ac3309"
