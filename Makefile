@@ -16,7 +16,7 @@ wire: wire-document
 	cd frontend && pnpm wire
 
 wire-document:
-	PYTHONPATH=src uv run python -m tests.support.wire_document
+	PYTHONPATH=src uv run python scripts/wire_document.py
 
 words:
 	uv run design-catalogs
