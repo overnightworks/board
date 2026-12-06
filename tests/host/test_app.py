@@ -122,6 +122,4 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
 def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
     build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
 ) -> None:
-    composed = json.dumps(composed_app(build_directory, issuer).app.openapi(), indent=2, sort_keys=True) + "\n"
-
-    assert composed == openapi_document()
+    assert composed_app(build_directory, issuer).app.openapi() == json.loads(openapi_document())
