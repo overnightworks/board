@@ -9,7 +9,6 @@ from webauth.proxies import TrustedProxies
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
-    AGENT_GROUP_SETTING,
     CLIENT_ID_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
@@ -17,7 +16,6 @@ from board.config.settings import (
     HOST_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
-    MCP_GROUP_SETTING,
     MCP_SCOPE_SETTING,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
@@ -244,8 +242,8 @@ def test_a_malformed_sign_in_setting_refuses_the_start_naming_it(
     [
         pytest.param(LOGIN_GROUP_SETTING, SENTINEL, id="a-login-group-that-is-no-path"),
         pytest.param(ADMIN_GROUP_SETTING, "/apps/board/", id="an-admin-group-with-an-empty-segment"),
-        pytest.param(MCP_GROUP_SETTING, SENTINEL, id="an-mcp-group-that-is-no-path"),
-        pytest.param(AGENT_GROUP_SETTING, SENTINEL, id="an-agent-group-that-is-no-path"),
+        pytest.param(setting_name("mcp_group", REALM_PREFIX), SENTINEL, id="an-mcp-group-that-is-no-path"),
+        pytest.param(setting_name("agent_group", REALM_PREFIX), SENTINEL, id="an-agent-group-that-is-no-path"),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -381,8 +379,7 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
         OIDC_CLIENT_SECRET_FILE_SETTING,
         LOGIN_GROUP_SETTING,
         ADMIN_GROUP_SETTING,
-        MCP_GROUP_SETTING,
+        setting_name("mcp_group", REALM_PREFIX),
         MCP_SCOPE_SETTING,
-        AGENT_GROUP_SETTING,
         MCP_CLIENT_ID_SETTING,
     } <= every_setting()

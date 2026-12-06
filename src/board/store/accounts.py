@@ -3,10 +3,10 @@ the caller's transaction, which begins and commits it, and the audit sink that r
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from sqlalchemy import delete, insert, select, update
-from webauth.ports import AccountKind
+from webauth.ports import AccountKind, AuditSink, SubjectUserStore
 
 from board.store.schema import accounts
 
@@ -29,7 +29,7 @@ def _record(row: Row[tuple[str, str, str, str]]) -> AccountRecord:
     return AccountRecord(id=row.id, username=row.username, role=row.role, kind=AccountKind(row.kind))
 
 
-class PostgresSubjectUserStore:
+class PostgresSubjectUserStore(SubjectUserStore):
     """Accounts keyed by the issuer's subject, which Postgres compares byte for byte.
 
     A username is not unique, so no call raises `UsernameTakenError`.
@@ -38,19 +38,23 @@ class PostgresSubjectUserStore:
     def __init__(self, connection: Connection) -> None:
         self._connection = connection
 
+    @override
     def get(self, user_id: str) -> AccountRecord | None:
         row = self._connection.execute(select(accounts).where(accounts.c.id == user_id)).one_or_none()
         return None if row is None else _record(row)
 
+    @override
     def create_for_subject(self, subject: str, username: str, role: str, kind: AccountKind) -> AccountRecord:
         row = self._connection.execute(
             insert(accounts).values(id=subject, username=username, role=role, kind=kind.value).returning(accounts)
         ).one()
         return _record(row)
 
+    @override
     def set_role(self, user_id: str, role: str) -> AccountRecord:
         return self._changed(user_id, role=role)
 
+    @override
     def set_kind(self, user_id: str, kind: AccountKind) -> AccountRecord:
         return self._changed(user_id, kind=kind.value)
 
@@ -67,8 +71,9 @@ class PostgresSubjectUserStore:
         return _record(row)
 
 
-class LoggingAuditSink:
+class LoggingAuditSink(AuditSink):
     """Logs each account event by its kind, the issuer's subject and the role, never a username."""
 
+    @override
     def account_event(self, event: AccountEvent) -> None:
         logger.info("account.changed", extra={"kind": event.kind.value, "sub": event.subject_id, "role": event.role})
