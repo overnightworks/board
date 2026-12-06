@@ -162,11 +162,35 @@ def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config()
     assert {field.rpartition(".")[2] for field in SETTING_OF_REFUSED_FIELD} <= webauth_fields
 
 
-def test_a_refused_field_the_map_lacks_ends_the_start_as_boards_own_defect(
-    build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("refused_environment", "lacking"),
+    [
+        pytest.param(
+            {"BOARD_PUBLIC_ORIGIN": "http://board.example"},
+            set(SETTING_OF_REFUSED_FIELD),
+            id="the-refused-field-is-lacking",
+        ),
+        pytest.param(
+            {"REALM_ADMIN_GROUP": "/apps/other"},
+            {"login_group"},
+            id="only-the-peer-of-the-refused-field-is-lacking",
+        ),
+    ],
+)
+def test_a_refused_field_or_peer_the_map_lacks_ends_the_start_as_boards_own_defect(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    monkeypatch: pytest.MonkeyPatch,
+    refused_environment: dict[str, str],
+    lacking: set[str],
 ) -> None:
-    monkeypatch.setattr(sign_in, "SETTING_OF_REFUSED_FIELD", {})
-    monkeypatch.setenv("BOARD_PUBLIC_ORIGIN", "http://board.example")
+    monkeypatch.setattr(
+        sign_in,
+        "SETTING_OF_REFUSED_FIELD",
+        {field: setting for field, setting in SETTING_OF_REFUSED_FIELD.items() if field not in lacking},
+    )
+    for name, value in refused_environment.items():
+        monkeypatch.setenv(name, value)
 
     with pytest.raises(WebAuthSettingError):
         build_sign_in(
