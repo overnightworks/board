@@ -1,8 +1,0 @@
-claim_id = "48e0aa3e7e304881b635e64c55d7d7a2"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "28373fc3f94ae5a39bd4e2cf202e3cdcdd3bfd49"
-branch = "claude/issue-70-2b-ask-keeps-a-card"
-scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/store/cards.py", "src/board/store/migrations/versions", "src/board/store/schema.py", "src/board/web/ask.py", "tests", "uv.lock"]
-opened_commit = "5da2dcc5f98485709ef49ee2b156270fa9cf4357"
-whole_reason = "The tool, its store, its migration, the pin and the documents that name the kept card change together, or Board keeps cards its documents and erase do not know."
