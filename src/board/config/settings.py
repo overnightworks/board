@@ -28,7 +28,7 @@ DEFAULT_LISTEN_HOST = "127.0.0.1"
 # RFC 1123: dot-separated labels of letters, digits and inner hyphens, each at most 63 characters.
 _HOST_NAME = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*")
 _HOST_NAME_LIMIT = 253
-_REDIS_URL_SCHEMES = frozenset({"redis", "rediss"})
+_REDIS_URL_PREFIXES = ("redis://", "rediss://")
 # One database number, or none; ASCII digits only, which Redis reads.
 _REDIS_DATABASE_PATH = re.compile(r"(/\d+)?", re.ASCII)
 # The type of the error a rule of a setting raises; the refusal line then carries the rule, whose text holds no value.
@@ -90,8 +90,8 @@ def _require_redis_url_without_credentials(url: str) -> str:
     except ValueError:
         # An unclosed bracket in the host; the parser's messages quote parts of the URL.
         raise _broken(RedisUrlRule.HOST) from None
-    # urlsplit strips surrounding whitespace that redis-py's parser refuses.
-    if url != url.strip() or parsed.scheme not in _REDIS_URL_SCHEMES:
+    # redis-py reads the scheme off the raw URL, while urlsplit drops control characters and whitespace before it.
+    if not url.lower().startswith(_REDIS_URL_PREFIXES):
         raise _broken(RedisUrlRule.SCHEME)
     if not parsed.hostname:
         raise _broken(RedisUrlRule.HOST)
