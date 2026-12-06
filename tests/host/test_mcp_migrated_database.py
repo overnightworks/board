@@ -13,6 +13,8 @@ from agents.member import AnswerParties, CallMeta, PlaceRef, PlaceWindow, Relaye
 from agents.tools import ToolOutcome
 from agents.turn import Principal
 
+from board.config.settings import REDIS_URL_SETTING
+from board.host.main import main, serve
 from board.web.ask import NO_CALL_META_TEXT
 from board.web.centre import CENTRE
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
@@ -29,7 +31,15 @@ from tests.support.mcp import (
 )
 from tests.support.people import seed_account
 from tests.support.serve import serve_on_loopback
-from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, LOGIN_GROUP, MCP_CLIENT_ID, MCP_GROUP
+from tests.support.sign_in import (
+    AGENT_GROUP,
+    ISSUER_URL,
+    LOGIN_GROUP,
+    MCP_CLIENT_ID,
+    MCP_GROUP,
+    outside_arguments,
+    refusing_place_store,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -340,3 +350,19 @@ def test_no_log_line_carries_a_cards_text_at_the_default_level(
     lines = capsys.readouterr()
     assert lines.out
     assert CARD_TEXT not in lines.out + lines.err
+
+
+def test_a_redis_that_refuses_the_subscription_ends_the_served_start_in_one_line_naming_the_setting(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    outside = {**outside_arguments(issuer), "place_store": refusing_place_store}
+
+    with pytest.raises(SystemExit) as refusal:
+        main(["serve", "--host", "127.0.0.1", "--port", "0"], run_server=serve, build_directory=build_directory, **outside)
+
+    assert refusal.value.code == 1
+    [line] = [line for line in capsys.readouterr().err.splitlines() if REDIS_URL_SETTING in line]
+    assert line.startswith(f"{REDIS_URL_SETTING} names a Redis that refuses")

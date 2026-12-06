@@ -38,6 +38,14 @@ if TYPE_CHECKING:
     from board.host.session_sweep import Lifespan
 
 
+START_REFUSAL_STATE = "start_refusal"
+
+
+def start_refusal(app: FastAPI) -> StartRefusedError | None:
+    """The refusal the app's lifespan ended its start with, which a server that exits on a failed lifespan hides."""
+    return getattr(app.state, START_REFUSAL_STATE, None)
+
+
 @dataclass(frozen=True)
 class McpMount:
     """The front, the changes it follows and the resource whose callers the bearer gate admits; the front serves only
@@ -57,7 +65,8 @@ class McpMount:
 
     def serving_while(self, lifespan: Lifespan | None) -> Lifespan:
         """`lifespan`, with the front running for as long as it runs. The start is refused when the place store
-        refuses the front's subscription or does not confirm it in time."""
+        refuses the front's subscription or does not confirm it in time, and the refusal stays on the app for
+        `start_refusal`."""
 
         @asynccontextmanager
         async def serving(app: FastAPI) -> AsyncGenerator[None]:
@@ -67,9 +76,11 @@ class McpMount:
                 try:
                     await stack.enter_async_context(self.front.running())
                 except PlaceStoreError:
-                    raise StartRefusedError(
+                    refusal = StartRefusedError(
                         f"{REDIS_URL_SETTING} names a Redis that refuses the subscription or does not confirm it"
-                    ) from None
+                    )
+                    setattr(app.state, START_REFUSAL_STATE, refusal)
+                    raise refusal from None
                 yield
 
         return serving

@@ -2,11 +2,11 @@
 app composed from them over webauth's single-process stores."""
 
 import secrets
-from contextlib import nullcontext
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from agents.mcp_server import InMemoryPlaceStore
+from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
 from fastapi.testclient import TestClient
 from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores
@@ -22,10 +22,12 @@ from board.web.pages import load_pages
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+    from datetime import timedelta
     from pathlib import Path
 
     from agents.mcp_server import PlaceStore
+    from agents.mcp_server.place_store import ListeningTurn, PlaceSignal
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
 
@@ -83,6 +85,27 @@ def serve_environment(
 def in_memory_place_store(_settings: RedisSettings) -> PlaceStore:
     """The place store of tests that need no Redis."""
     return InMemoryPlaceStore()
+
+
+class RefusingPlaceStore(InMemoryPlaceStore):
+    """A place store that refuses every subscription at once."""
+
+    @asynccontextmanager
+    async def following(
+        self,
+        *,
+        on_resync: Callable[[], None],
+        on_signal: Callable[[PlaceSignal | ListeningTurn], None],
+        on_failed: Callable[[Exception], None],
+        ready_within: timedelta,
+    ) -> AsyncGenerator[None]:
+        raise PlaceStoreError("refused")
+        yield
+
+
+def refusing_place_store(_settings: RedisSettings) -> PlaceStore:
+    """The place store of tests whose start the Redis refuses."""
+    return RefusingPlaceStore()
 
 
 def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:

@@ -23,7 +23,7 @@ from board.config.settings import (
     read_serve_settings,
 )
 from board.host.app import create_app
-from board.host.mcp import build_mcp
+from board.host.mcp import build_mcp, start_refusal
 from board.host.people import build_people
 from board.host.session_language import session_account_language
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
@@ -66,7 +66,15 @@ def server_config(app: FastAPI, *, host: str, port: int) -> uvicorn.Config:
 
 
 def serve(app: FastAPI, *, host: str, port: int) -> None:
-    uvicorn.Server(server_config(app, host=host, port=port)).run()
+    """Runs the server until it ends. Uvicorn exits the process when the app's lifespan fails to start; a start the
+    app refused for a known reason ends as that refusal instead, which `main` turns into its one line."""
+    try:
+        uvicorn.Server(server_config(app, host=host, port=port)).run()
+    except SystemExit:
+        refusal = start_refusal(app)
+        if refusal is None:
+            raise
+        raise refusal from None
 
 
 def command_line_parser() -> argparse.ArgumentParser:
