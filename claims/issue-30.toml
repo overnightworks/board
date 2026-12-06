@@ -1,0 +1,8 @@
+claim_id = "e0f8e3e2d16a495f86f9a5dc0f0cda0f"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "7ce7b79356a7efe6b464d5905527f5527ec80664"
+branch = "claude/issue-30-centre-track-t-board-keeps-the-boards-in"
+scope = ["docs/ARCHITECTURE.md", "src/board/config/boards.py", "src/board/config/boards.toml", "tests/config/test_boards.py"]
+opened_commit = "2a99118233ad2ca53ec9a2c0b70150f5b5e83fa5"
+whole_reason = "One list file, its schema owner, its test and the architecture line only hold together."
