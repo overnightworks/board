@@ -52,6 +52,7 @@ def test_unset_sign_in_settings_end_the_start_with_a_line_for_each(
         "REALM_MCP_SCOPE is missing",
         "REALM_AGENT_GROUP is missing",
         "REALM_MCP_CLIENT_ID is missing",
+        "BOARD_REDIS_URL is missing",
     ]
 
 

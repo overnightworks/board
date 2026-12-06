@@ -12,53 +12,50 @@ from agents.mcp_client.results import Relayed
 from agents.member import AnswerParties, CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal, place_window_uri
 from agents.tools import ToolOutcome
 from agents.turn import Principal
-from webauth.ports import AccountKind
 
+from board.config.settings import REDIS_URL_SETTING
+from board.host.main import main, serve
 from board.web.ask import NO_CALL_META_TEXT
 from board.web.centre import CENTRE
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
-from tests.support.loopback import bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import (
     AGENT_SUBJECT,
+    SEAT_GENERATION,
     post_to_loopback,
     resource_token,
     resources_listed_to,
+    seat_the_agent,
     tool_called_by,
     tools_declared_to,
     window_read_by,
 )
-from tests.support.people import seat_account, seed_account
-from tests.support.serve import serve_and_run
-from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, LOGIN_GROUP, MCP_CLIENT_ID, MCP_GROUP
+from tests.support.people import seed_account
+from tests.support.serve import serve_on_loopback
+from tests.support.sign_in import (
+    AGENT_GROUP,
+    ISSUER_URL,
+    LOGIN_GROUP,
+    MCP_CLIENT_ID,
+    MCP_GROUP,
+    issuer_arguments,
+    refusing_place_store,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
     from agents.turn import JsonObject
-    from fastapi import FastAPI
     from webauth_testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
 CARDS = "SELECT repository, item, card_hash, asked_by, asked_on, card, account_id, listeners, concerned FROM cards"
-SEAT_GENERATION = "stay-1"
 PERSON_SUBJECT = "person-subject"
 LISTENER = "listener-anna"
 CONCERNED = "concerned-berta"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
-
-
-def serve_on_loopback(build_directory: Path, issuer: FakeIssuer, body: Callable[[int], None]) -> None:
-    """`board serve` over the environment, its app on a loopback port while `body` runs with the port."""
-
-    def run_on_loopback(app: FastAPI) -> None:
-        with bound_loopback_socket() as listener, serving_on_loopback(app, listener):
-            body(listener.getsockname()[1])
-
-    serve_and_run(build_directory, issuer, run_on_loopback)
 
 
 def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the_kind_agent_afterwards(
@@ -81,12 +78,6 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
     serve_on_loopback(build_directory, issuer, discover)
 
     assert migrated_database.rows(ACCOUNTS) == [(AGENT_SUBJECT, "user", "agent")]
-
-
-def seat_the_agent(database: ScratchDatabase) -> None:
-    """The agent's account and its seat at the centre."""
-    seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
-    seat_account(database, AGENT_SUBJECT, SEAT_GENERATION)
 
 
 def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its_address(
@@ -359,3 +350,26 @@ def test_no_log_line_carries_a_cards_text_at_the_default_level(
     lines = capsys.readouterr()
     assert lines.out
     assert CARD_TEXT not in lines.out + lines.err
+
+
+def test_a_redis_that_refuses_the_subscription_ends_the_served_start_in_one_line_naming_the_setting(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    arguments = ["serve", "--host", "127.0.0.1", "--port", "0"]
+    issuer_settings = issuer_arguments(issuer)
+
+    with pytest.raises(SystemExit) as refusal:
+        main(
+            arguments,
+            run_server=serve,
+            build_directory=build_directory,
+            place_store=refusing_place_store,
+            **issuer_settings,
+        )
+
+    assert refusal.value.code == 1
+    [line] = [line for line in capsys.readouterr().err.splitlines() if REDIS_URL_SETTING in line]
+    assert line.startswith(f"{REDIS_URL_SETTING} names a Redis that refuses")

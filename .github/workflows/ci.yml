@@ -33,6 +33,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      # The throwaway server of the Redis tests; the digest is the image scripts/test_stores.sh runs, so keep them equal.
+      redis:
+        image: redis:7.4.12-alpine@sha256:338fbfc036dc5517ac0b04d6de21521085935336e565f223406180e9d84166e2
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,6 +95,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.unit
           BOARD_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
+          BOARD_TEST_REDIS_URL: redis://localhost:6379/0
         run: coverage run -m pytest -n auto -m "not e2e"
 
       - name: Upload the unit coverage data
@@ -311,9 +322,9 @@ jobs:
           --volume "${RUNNER_TEMP}/database-password:/run/secrets/database-password:ro"
           board-image board migrate
 
-      # The sign-in settings are the pod's to set and Discovery needs the realm, so the image is not served here: the
-      # signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
-      - name: Refuse a start without sign-in settings by name
+      # The sign-in settings and the Redis URL are the pod's to set and Discovery needs the realm, so the image is not
+      # served here: the signed-in flow is the end-to-end job's proof. A start without them ends at once and names them.
+      - name: Refuse a start without the serve settings by name
         run: |
           set +e
           docker run --name board --read-only --network host \
@@ -324,7 +335,7 @@ jobs:
           status=$?
           set -e
           test "${status}" -ne 0
-          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE REALM_CLIENT_ID REALM_LOGIN_GROUP REALM_ADMIN_GROUP REALM_MCP_GROUP REALM_MCP_SCOPE REALM_AGENT_GROUP REALM_MCP_CLIENT_ID; do
+          for setting in BOARD_OIDC_ISSUER BOARD_PUBLIC_ORIGIN BOARD_TRUSTED_PROXIES BOARD_SESSION_SECRET_FILE BOARD_OIDC_CLIENT_SECRET_FILE REALM_CLIENT_ID REALM_LOGIN_GROUP REALM_ADMIN_GROUP REALM_MCP_GROUP REALM_MCP_SCOPE REALM_AGENT_GROUP REALM_MCP_CLIENT_ID BOARD_REDIS_URL; do
             grep --fixed-strings --line-regexp "${setting} is missing" "${RUNNER_TEMP}/refusal"
           done
 

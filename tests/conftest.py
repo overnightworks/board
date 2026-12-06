@@ -9,7 +9,7 @@ from board.host.main import main
 from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.page_build import write_page_build
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
-from tests.support.sign_in import PUBLIC_ORIGIN, fake_issuer, new_secret, sign_in_environment
+from tests.support.sign_in import PUBLIC_ORIGIN, fake_issuer, new_secret, serve_environment
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -37,7 +37,7 @@ def issuer(client_secret: str) -> FakeIssuer:
 @pytest.fixture
 def sign_in_settings(tmp_path: Path, client_secret: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """The environment `board serve` reads for its sign-in, set; the values are returned for tests that change one."""
-    environment = sign_in_environment(tmp_path, client_secret)
+    environment = serve_environment(tmp_path, client_secret)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     return environment

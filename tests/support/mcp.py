@@ -12,9 +12,11 @@ from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSIO
 from mcp.shared.inbound import MCP_METHOD_HEADER
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
 from pydantic import SecretStr
+from webauth.ports import AccountKind
 
 from tests.support.access_token import access_token
 from tests.support.loopback import LOOPBACK_HOST, ToLoopback
+from tests.support.people import seat_account, seed_account
 from tests.support.sign_in import AGENT_GROUP, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
@@ -28,10 +30,13 @@ if TYPE_CHECKING:
     from agents.turn import JsonObject
     from webauth_testing import FakeIssuer
 
+    from tests.support.scratch_database import ScratchDatabase
+
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
 AGENT_CLIENT_ID = "agent-mozart"
 AGENT_SUBJECT = "agent-subject"
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
+SEAT_GENERATION = "stay-1"
 
 
 def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[str, object] | None = None) -> str:
@@ -116,13 +121,44 @@ def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWin
     return asyncio.run(read())
 
 
+def _request_of_method(method: str, params: Mapping[str, object] | None = None) -> tuple[str, dict[str, str]]:
+    """The body and the protocol headers of a request of `method` on the revision the front speaks."""
+    meta: dict[str, object] = {PROTOCOL_VERSION_META_KEY: PROTOCOL_VERSION, CLIENT_CAPABILITIES_META_KEY: {}}
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**(params or {}), "_meta": meta}}
+    return json.dumps(body), {PROTOCOL_VERSION_HEADER: PROTOCOL_VERSION, MCP_METHOD_HEADER: method}
+
+
+def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
+    """The addresses the acknowledgement of a listen on `uri` honors, the listen of `token`'s bearer."""
+    body, headers = _request_of_method("subscriptions/listen", {"notifications": {"resourceSubscriptions": [uri]}})
+    with httpx2.stream(
+        "POST",
+        f"http://{LOOPBACK_HOST}:{port}{MCP_ENDPOINT_PATH}",
+        content=body,
+        headers={
+            "Host": urlsplit(PUBLIC_ORIGIN).netloc,
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            **headers,
+        },
+    ) as response:
+        assert response.status_code == HTTPStatus.OK, response.read()
+        for line in response.iter_lines():
+            if line.startswith("data:"):
+                return json.loads(line.removeprefix("data:"))["params"]["notifications"]["resourceSubscriptions"]
+    raise AssertionError("the stream ended without an acknowledgement")
+
+
 def resources_listed_to(port: int, token: str) -> list[str]:
     """The addresses `resources/list` answers `token`'s bearer with."""
-    method = "resources/list"
-    meta: dict[str, object] = {PROTOCOL_VERSION_META_KEY: PROTOCOL_VERSION, CLIENT_CAPABILITIES_META_KEY: {}}
-    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": meta}}
-    answer = post_to_loopback(
-        port, token, body=json.dumps(body), **{PROTOCOL_VERSION_HEADER: PROTOCOL_VERSION, MCP_METHOD_HEADER: method}
-    )
+    body, headers = _request_of_method("resources/list")
+    answer = post_to_loopback(port, token, body=body, **headers)
     assert answer.status_code == HTTPStatus.OK, answer.text
     return [resource["uri"] for resource in answer.json()["result"]["resources"]]
+
+
+def seat_the_agent(database: ScratchDatabase) -> None:
+    """The agent's account and its seat at the centre."""
+    seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
+    seat_account(database, AGENT_SUBJECT, SEAT_GENERATION)

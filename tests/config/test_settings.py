@@ -1,6 +1,7 @@
 import re
 from ipaddress import IPv4Address
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from webauth.proxies import TrustedProxies
@@ -21,14 +22,18 @@ from board.config.settings import (
     OIDC_ISSUER_SETTING,
     PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
+    REDIS_URL_SETTING,
     SESSION_SECRET_FILE_SETTING,
     DatabaseSettings,
     ListenSettings,
     RealmSettings,
+    RedisSettings,
+    RedisUrlRule,
     SignInSettings,
     read_database_settings,
     read_listen_settings,
     read_realm_settings,
+    read_redis_settings,
     read_sign_in_settings,
     setting_name,
 )
@@ -41,7 +46,11 @@ from tests.support.sign_in import (
     MCP_GROUP,
     MCP_SCOPE,
     PUBLIC_ORIGIN,
+    REDIS_URL,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
@@ -259,22 +268,97 @@ def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) 
     assert str(refusal.value) == "REALM_CLIENT_ID is missing"
 
 
-@pytest.mark.parametrize("setting", sorted(setting_name(field) for field in SignInSettings.model_fields))
+@pytest.mark.parametrize(
+    ("read", "setting"),
+    [
+        *(
+            pytest.param(read_sign_in_settings, name, id=name)
+            for name in sorted(setting_name(field) for field in SignInSettings.model_fields)
+        ),
+        pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
+    ],
+)
 @pytest.mark.usefixtures("sign_in_settings")
-def test_a_missing_sign_in_setting_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+def test_a_missing_serve_setting_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, read: Callable[[], object], setting: str
+) -> None:
     monkeypatch.delenv(setting)
 
     with pytest.raises(StartRefusedError) as refusal:
-        read_sign_in_settings()
+        read()
 
     assert str(refusal.value) == f"{setting} is missing"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param(REDIS_URL, id="a-database-number-after-the-port"),
+        pytest.param("redis://redis:6379", id="without-a-path"),
+        pytest.param("rediss://redis.example:6380/3", id="over-tls-with-a-database-number"),
+        pytest.param("redis://redis", id="without-a-port"),
+    ],
+)
+def test_a_redis_url_within_the_rules_is_taken(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    monkeypatch.setenv(REDIS_URL_SETTING, url)
+
+    assert read_redis_settings().redis_url == url
+
+
+@pytest.mark.parametrize(
+    ("url", "rule"),
+    [
+        pytest.param(SENTINEL, RedisUrlRule.SCHEME, id="no-url"),
+        pytest.param(f"http://{SENTINEL}:6379/0", RedisUrlRule.SCHEME, id="a-scheme-that-is-not-redis"),
+        pytest.param(" redis://redis:6379/0", RedisUrlRule.SCHEME, id="a-leading-space"),
+        pytest.param("\x01redis://redis:6379/0", RedisUrlRule.SCHEME, id="a-leading-control-character"),
+        pytest.param("re\tdis://redis:6379/0", RedisUrlRule.SCHEME, id="a-tab-inside-the-scheme"),
+        pytest.param("redis:foo", RedisUrlRule.SCHEME, id="a-scheme-without-slashes"),
+        pytest.param(f"redis://[{SENTINEL}", RedisUrlRule.HOST, id="a-host-bracket-left-open"),
+        pytest.param("redis:///0", RedisUrlRule.HOST, id="no-host"),
+        pytest.param(f"redis://{SENTINEL}:port/0", RedisUrlRule.PORT, id="a-port-that-is-no-number"),
+        pytest.param(f"redis://{SENTINEL}:/0", RedisUrlRule.PORT, id="an-empty-port"),
+        pytest.param(f"redis://{SENTINEL}:99999/0", RedisUrlRule.PORT, id="a-port-out-of-range"),
+        pytest.param(f"redis://{SENTINEL}@redis:6379/0", RedisUrlRule.CREDENTIALS, id="a-user"),
+        pytest.param(f"redis://:{SENTINEL}@redis:6379/0", RedisUrlRule.CREDENTIALS, id="a-password"),
+        pytest.param(f"redis://redis:6379/{SENTINEL}", RedisUrlRule.PATH, id="a-path-that-is-no-database-number"),
+        pytest.param("redis://redis:6379/0/1", RedisUrlRule.PATH, id="a-path-of-two-segments"),
+        pytest.param("redis://redis:6379/", RedisUrlRule.PATH, id="a-slash-without-a-database-number"),
+        pytest.param(f"redis://redis:6379/0?{SENTINEL}=1", RedisUrlRule.QUERY_OR_FRAGMENT, id="a-query"),
+        pytest.param("redis://redis:6379/0?", RedisUrlRule.QUERY_OR_FRAGMENT, id="an-empty-query"),
+        pytest.param(f"redis://redis:6379/0#{SENTINEL}", RedisUrlRule.QUERY_OR_FRAGMENT, id="a-fragment"),
+    ],
+)
+def test_a_redis_url_against_a_rule_refuses_the_start_naming_the_setting_and_the_rule(
+    monkeypatch: pytest.MonkeyPatch, url: str, rule: RedisUrlRule
+) -> None:
+    monkeypatch.setenv(REDIS_URL_SETTING, url)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_redis_settings()
+
+    assert str(refusal.value) == f"{REDIS_URL_SETTING} is malformed: {rule}"
+
+
+def test_a_missing_redis_setting_refuses_the_start_naming_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(REDIS_URL_SETTING, raising=False)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_redis_settings()
+
+    assert str(refusal.value) == f"{REDIS_URL_SETTING} is missing"
 
 
 def every_setting() -> set[str]:
     return {
         *(
             setting_name(field)
-            for field in (*DatabaseSettings.model_fields, *ListenSettings.model_fields, *SignInSettings.model_fields)
+            for field in (
+                *DatabaseSettings.model_fields,
+                *ListenSettings.model_fields,
+                *SignInSettings.model_fields,
+                *RedisSettings.model_fields,
+            )
         ),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
     }
@@ -292,6 +376,7 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
         DATABASE_URL_SETTING,
         DATABASE_PASSWORD_FILE_SETTING,
         HOST_SETTING,
+        REDIS_URL_SETTING,
         OIDC_ISSUER_SETTING,
         PUBLIC_ORIGIN_SETTING,
         SESSION_SECRET_FILE_SETTING,

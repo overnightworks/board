@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 def health_client(database_answers: Callable[[], Awaitable[bool]]) -> TestClient:
     app = FastAPI()
-    serve_health(app, database_answers)
+    serve_health(app, database_answers, lambda: True)
     return TestClient(app, follow_redirects=False)
 
 
