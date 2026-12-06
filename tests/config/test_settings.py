@@ -38,6 +38,7 @@ from board.config.settings import (
     read_sign_in_settings,
     setting_name,
 )
+from tests.support.settings import required_setting_names
 from tests.support.sign_in import (
     ADMIN_GROUP,
     AGENT_GROUP,
@@ -274,15 +275,11 @@ def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) 
     [
         *(
             pytest.param(read_sign_in_settings, name, id=name)
-            for name in sorted(setting_name(field) for field in SignInSettings.model_fields)
+            for name in sorted(required_setting_names(SignInSettings))
         ),
         *(
             pytest.param(read_realm_settings, name, id=name)
-            for name in sorted(
-                setting_name(field, REALM_PREFIX)
-                for field, info in RealmSettings.model_fields.items()
-                if info.is_required()
-            )
+            for name in sorted(required_setting_names(RealmSettings, REALM_PREFIX))
         ),
         pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
     ],

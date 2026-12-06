@@ -17,10 +17,10 @@ from board.config.settings import (
     RedisSettings,
     SignInSettings,
     read_listen_settings,
-    setting_name,
 )
 from board.host.main import main, serve, server_config
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
+from tests.support.settings import required_setting_names
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,11 +41,7 @@ def refusal_of(command: str, build_directory: Path, capsys: pytest.CaptureFixtur
 
 def missing_lines(settings_class: type[BaseSettings], prefix: str = ENVIRONMENT_PREFIX) -> list[str]:
     """The refusal lines for a start that sets none of the required fields of `settings_class`."""
-    return [
-        f"{setting_name(field, prefix)} is missing"
-        for field, info in settings_class.model_fields.items()
-        if info.is_required()
-    ]
+    return [f"{name} is missing" for name in required_setting_names(settings_class, prefix)]
 
 
 def test_unset_database_settings_end_the_start_with_a_line_for_each(
