@@ -1,5 +1,6 @@
 import { isHttpError } from "@sveltejs/kit";
 import { describe, expect, it } from "vitest";
+import { ACCOUNT_PATH } from "#lib/api/paths.ts";
 import { readAnswer } from "#lib/wire.ts";
 
 const account = { username: "anna", role: "user" } as const;
@@ -11,7 +12,7 @@ describe("readAnswer", () => {
     ])("$name", async ({ status, outcome }) => {
         const fetch = () => Promise.resolve(Response.json(account, { status }));
 
-        const read = readAnswer(fetch, "/api/account");
+        const read = readAnswer(fetch, ACCOUNT_PATH);
 
         if (typeof outcome === "number") {
             const refusal: unknown = await read.catch((thrown: unknown) => thrown);
