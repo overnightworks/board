@@ -1,8 +1,10 @@
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
+from webauth.config import WebAuthSettingError
 from webauth.middleware import BearerGate
 
+from board.host.sign_in import refused_setting
 from board.web.api import serve_api
 from board.web.health import serve_health
 from board.web.pages import serve_pages
@@ -33,8 +35,9 @@ def create_app(
     lifespan: Lifespan | None = None,
 ) -> FastAPI:
     """The composition root: the app with its pages, its account, readiness and liveness paths, its MCP endpoint, and
-    webauth's sign-in routes and gates, installed after the last route, then the people routes. `lifespan` runs while
-    the app serves, with the MCP front running; `people` is none without a people client."""
+    webauth's sign-in routes, gates and people routes, installed after the last route. `lifespan` runs while the app
+    serves, with the MCP front running; `people` is none without a people client, and then no people route exists.
+    Raises `StartRefusedError` naming the setting webauth refuses."""
     # The pages are the whole surface; no schema or documentation routes.
     app = FastAPI(
         docs_url=None,
@@ -46,7 +49,8 @@ def create_app(
     serve_health(app, database_answers, mcp.alive)
     serve_api(app)
     mcp.add_route(app)
-    auth.install(app, bearer=_bearer_gate(mcp, people))
-    if people is not None:
-        people.install(app)
+    try:
+        auth.install(app, bearer=_bearer_gate(mcp, people), people=None if people is None else people.holdings)
+    except WebAuthSettingError as refusal:
+        raise refused_setting(refusal) from None
     return app

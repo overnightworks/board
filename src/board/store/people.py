@@ -1,4 +1,4 @@
-"""What Board holds about a person, for webauth's people routes (`webauth.people.install_people_routes`).
+"""What Board holds about a person, for webauth's people routes, which `WebAuth.install(..., people=)` mounts.
 
 webauth owns the routes, the caller check, the export's ZIP, both erasure bodies and the person's sessions; this module
 supplies the account and the cards that name the person through `webauth.ports.PersonHoldings`. webauth calls it on a
