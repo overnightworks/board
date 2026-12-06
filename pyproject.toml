@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.16",
     "fastapi>=0.123.7",
-    "overnightworks-aco @ git+https://github.com/overnightworks/aco@v11.0.1",
+    "overnightworks-aco @ git+https://github.com/overnightworks/aco@v11.1.0",
     "overnightworks-agents[mcp-server] @ git+https://github.com/overnightworks/agents@v0.95.0",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
     "overnightworks-webauth[postgres] @ git+https://github.com/overnightworks/webauth@v0.55.0",

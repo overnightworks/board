@@ -695,8 +695,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-aco"
-version = "11.0.1"
-source = { git = "https://github.com/overnightworks/aco?rev=v11.0.1#c015c3a8cdafa9327ef9e108d3a0e92630d2e93b" }
+version = "11.1.0"
+source = { git = "https://github.com/overnightworks/aco?rev=v11.1.0#79278aff1d1bce3aade9d5ed2608f0e637656a16" }
 
 [[package]]
 name = "overnightworks-agents"
@@ -760,7 +760,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
-    { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?rev=v11.0.1" },
+    { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?rev=v11.1.0" },
     { name = "overnightworks-agents", extras = ["mcp-server"], git = "https://github.com/overnightworks/agents?rev=v0.95.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.16.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.55.0" },
