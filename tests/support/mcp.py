@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 import httpx2
 from agents.mcp_client import open_member_session
 from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
+from agents.turn import Principal
 from mcp.shared.inbound import MCP_METHOD_HEADER
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
 from pydantic import SecretStr
@@ -17,15 +19,16 @@ from webauth.ports import AccountKind
 from tests.support.access_token import access_token
 from tests.support.loopback import LOOPBACK_HOST, ToLoopback
 from tests.support.people import seat_account, seed_account
-from tests.support.sign_in import AGENT_GROUP, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
+from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN, SEAT_GENERATION
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import MemberSession
     from agents.mcp_client.results import Relayed
-    from agents.member import CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal
+    from agents.mcp_server import AgentPlaceStore
+    from agents.member import CallMeta, MemberFacts, MemberStanding, PlaceRef, PlaceWindow, RelayedCallRefusal
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import JsonObject
     from webauth_testing import FakeIssuer
@@ -36,7 +39,6 @@ DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "
 AGENT_CLIENT_ID = "agent-mozart"
 AGENT_SUBJECT = "agent-subject"
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
-SEAT_GENERATION = "stay-1"
 
 
 def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[str, object] | None = None) -> str:
@@ -128,8 +130,10 @@ def _request_of_method(method: str, params: Mapping[str, object] | None = None) 
     return json.dumps(body), {PROTOCOL_VERSION_HEADER: PROTOCOL_VERSION, MCP_METHOD_HEADER: method}
 
 
-def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
-    """The addresses the acknowledgement of a listen on `uri` honors, the listen of `token`'s bearer."""
+@contextmanager
+def listening_on(port: int, token: str, uri: str) -> Generator[list[str]]:
+    """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the addresses the listen's
+    acknowledgement honors."""
     body, headers = _request_of_method("subscriptions/listen", {"notifications": {"resourceSubscriptions": [uri]}})
     with httpx2.stream(
         "POST",
@@ -144,10 +148,20 @@ def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
         },
     ) as response:
         assert response.status_code == HTTPStatus.OK, response.read()
-        for line in response.iter_lines():
-            if line.startswith("data:"):
-                return json.loads(line.removeprefix("data:"))["params"]["notifications"]["resourceSubscriptions"]
+        yield _honored_by(response)
+
+
+def _honored_by(response: httpx2.Response) -> list[str]:
+    for line in response.iter_lines():
+        if line.startswith("data:"):
+            return json.loads(line.removeprefix("data:"))["params"]["notifications"]["resourceSubscriptions"]
     raise AssertionError("the stream ended without an acknowledgement")
+
+
+def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
+    """The addresses the acknowledgement of a listen on `uri` honors, the listen of `token`'s bearer."""
+    with listening_on(port, token, uri) as honored:
+        return honored
 
 
 def resources_listed_to(port: int, token: str) -> list[str]:
@@ -156,6 +170,22 @@ def resources_listed_to(port: int, token: str) -> list[str]:
     answer = post_to_loopback(port, token, body=body, **headers)
     assert answer.status_code == HTTPStatus.OK, answer.text
     return [resource["uri"] for resource in answer.json()["result"]["resources"]]
+
+
+def standing_read_by(port: int, url: str, token: str) -> MemberStanding:
+    """The standing a member session that discovered the endpoint with `token` reads."""
+
+    async def read() -> MemberStanding:
+        async with member_session_on_loopback(port, url, token) as session:
+            return await session.read_standing()
+
+    return asyncio.run(read())
+
+
+def lease_of(store: AgentPlaceStore, subject: str) -> MemberFacts | None:
+    """The owner and the name the lease of the agent account `subject` keeps in `store`, or none while it holds none."""
+    principal = Principal(iss=ISSUER_URL, sub=subject)
+    return asyncio.run(store.facts([principal])).get(principal)
 
 
 def seat_the_agent(database: ScratchDatabase) -> None:

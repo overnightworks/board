@@ -9,7 +9,15 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from aco.card_contract import AskArguments, CardContractError, ask_arguments_schema
 from agents.mcp_client.results import Relayed
-from agents.member import AnswerParties, CallMeta, PlaceRef, PlaceWindow, RelayedCallRefusal, place_window_uri
+from agents.member import (
+    STANDING_URI,
+    AnswerParties,
+    CallMeta,
+    PlaceRef,
+    PlaceWindow,
+    RelayedCallRefusal,
+    place_window_uri,
+)
 from agents.tools import ToolOutcome
 from agents.turn import Principal
 
@@ -20,7 +28,6 @@ from board.web.centre import CENTRE
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
 from tests.support.mcp import (
     AGENT_SUBJECT,
-    SEAT_GENERATION,
     post_to_loopback,
     resource_token,
     resources_listed_to,
@@ -37,6 +44,7 @@ from tests.support.sign_in import (
     LOGIN_GROUP,
     MCP_CLIENT_ID,
     MCP_GROUP,
+    SEAT_GENERATION,
     issuer_arguments,
     refusing_place_store,
 )
@@ -80,7 +88,7 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
     assert migrated_database.rows(ACCOUNTS) == [(AGENT_SUBJECT, "user", "agent")]
 
 
-def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its_address(
+def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its_address_beside_its_standing(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
     def read(port: int) -> None:
@@ -90,7 +98,7 @@ def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its
         assert window_read_by(port, mcp_url, token, CENTRE) == PlaceWindow(
             generation=SEAT_GENERATION, starts_at=1, entries=()
         )
-        assert resources_listed_to(port, token) == [place_window_uri(CENTRE)]
+        assert resources_listed_to(port, token) == [STANDING_URI, place_window_uri(CENTRE)]
 
     serve_on_loopback(build_directory, issuer, read)
 
@@ -103,7 +111,7 @@ def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its
         pytest.param(True, PlaceRef(kind="table", id=CENTRE.id), id="another-kind-of-the-centres-id"),
     ],
 )
-def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_none(
+def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_only_its_standing(
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
@@ -117,7 +125,7 @@ def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_none(
             seat_the_agent(migrated_database)
 
         assert window_read_by(port, mcp_url, token, place) is None
-        assert resources_listed_to(port, token) == ([place_window_uri(CENTRE)] if seated else [])
+        assert resources_listed_to(port, token) == [STANDING_URI, *([place_window_uri(CENTRE)] if seated else [])]
 
     serve_on_loopback(build_directory, issuer, read)
 

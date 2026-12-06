@@ -4,7 +4,7 @@ app composed from them over webauth's single-process stores."""
 import secrets
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn, override
 
 from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
 from fastapi.testclient import TestClient
@@ -31,17 +31,21 @@ from board.config.settings import (
 from board.host.app import AppStores, create_app
 from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
+from board.web.calling import no_sharing_list
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Mapping
     from contextlib import AbstractContextManager
     from datetime import datetime, timedelta
     from pathlib import Path
 
-    from agents.mcp_server import PlaceStore
+    from agents.mcp_server import AgentPlaceStore
     from agents.mcp_server.place_store import ListeningTurn, PlaceSignal
+    from agents.sharing import SharingList
+    from agents.turn import Principal
     from fastapi import FastAPI
+    from webauth.config import SessionLifetime
     from webauth.ports import ErasureIncomplete, HeldExport, KindCount, PersonCounts
 
     from board.config.settings import RedisSettings
@@ -62,6 +66,7 @@ SENTINEL = "sentinel-value"
 REDIS_URL = "redis://redis.test:6379/0"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
+SEAT_GENERATION = "stay-1"
 
 
 def fake_issuer(client_secret: str, issuer_url: str = ISSUER_URL) -> FakeIssuer:
@@ -97,7 +102,7 @@ def serve_environment(
     }
 
 
-def in_memory_place_store(_settings: RedisSettings) -> PlaceStore:
+def in_memory_place_store(_settings: RedisSettings) -> AgentPlaceStore:
     """The place store of tests that need no Redis."""
     return InMemoryPlaceStore()
 
@@ -118,7 +123,23 @@ class RefusingPlaceStore(InMemoryPlaceStore):
         yield
 
 
-def refusing_place_store(_settings: RedisSettings) -> PlaceStore:
+class UnreadablePlaceStore(InMemoryPlaceStore):
+    """A place store that fails every read of who listens."""
+
+    @override
+    async def listeners(self, uri: str) -> frozenset[Principal]:
+        raise PlaceStoreError("unreadable")
+
+
+class StoppingLeaseStore(InMemoryPlaceStore):
+    """A place store whose service of lapsed leases ends in an error that is no failure of the store."""
+
+    @override
+    async def serve_lapses(self, handle: Callable[[Principal, str], Awaitable[None]]) -> NoReturn:
+        raise RuntimeError("stopped")
+
+
+def refusing_place_store(_settings: RedisSettings) -> AgentPlaceStore:
     """The place store of tests whose start the Redis refuses."""
     return RefusingPlaceStore()
 
@@ -167,6 +188,14 @@ def no_seat(_account_id: str) -> None:
     return None
 
 
+def these_accounts_are_live(*accounts: str) -> Callable[[datetime, SessionLifetime], frozenset[str]]:
+    """The read of who holds a live session, which answers `accounts` whatever the time."""
+    return lambda _at, _lifetime: frozenset(accounts)
+
+
+NOBODY_IS_LIVE = these_accounts_are_live()
+
+
 def keeps_no_card(**_card: object) -> bool:
     return False
 
@@ -195,17 +224,25 @@ def composed_app(
     build_directory: Path,
     issuer: FakeIssuer,
     database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
-    place_store: PlaceStore | None = None,
+    place_store: AgentPlaceStore | None = None,
+    *,
+    live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
+    seated: Collection[str] = (),
+    sharing_list: Callable[[], SharingList | None] = no_sharing_list,
 ) -> SignedOutApp:
+    """The app over single-process stores, in which `live_accounts` answers who holds a live session, the accounts of
+    `seated` hold the seat at the centre and `sharing_list` answers the list."""
     stores = AppStores(
         require_schema=lambda: None,
         web_auth=single_process_stores(),
         database_answers=database_answers,
-        seat_generation=no_seat,
+        seat_generation=lambda account_id: SEAT_GENERATION if account_id in seated else None,
         keep_card=keeps_no_card,
         person_holdings=HoldsNobody(),
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
+        live_accounts=live_accounts,
+        sharing_list=sharing_list,
     )
     return SignedOutApp(create_app(sign_in_configuration(issuer), build_directory, stores))
 

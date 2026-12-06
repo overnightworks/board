@@ -1,7 +1,8 @@
 """The start composes `/mcp` from the realm's names, over https or http on loopback, or refuses the one that webauth
 refuses; it follows the place store from the start and refuses a start the store refuses, and the liveness path answers
-503 once the front is dead."""
+503 once the front or the lease service is dead."""
 
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,7 @@ from tests.support.mcp import METADATA_PATH
 from tests.support.sign_in import (
     LOCAL_ORIGIN,
     RefusingPlaceStore,
+    StoppingLeaseStore,
     composed_app,
     keeps_no_card,
     no_seat,
@@ -26,11 +28,16 @@ from tests.support.sign_in import (
 from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from webauth_testing import FakeIssuer
 
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
+
+
+def the_time() -> datetime:
+    return datetime.now(UTC)
 
 
 @pytest.mark.parametrize(
@@ -48,7 +55,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
     configuration = sign_in_configuration(issuer)
 
     with pytest.raises(StartRefusedError, match=rf"^{setting} is refused: "):
-        build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, InMemoryPlaceStore())
+        build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, InMemoryPlaceStore(), the_time)
 
 
 def test_a_public_origin_over_http_on_loopback_serves_the_mcp_endpoint(
@@ -79,16 +86,31 @@ def test_a_place_store_that_refuses_the_subscription_ends_the_start_naming_the_s
     assert len(str(refusal.value).splitlines()) == 1
 
 
-def test_the_live_path_answers_503_once_the_subscription_failed_for_good_and_the_health_path_stays(
-    build_directory: Path, issuer: FakeIssuer
+def the_subscription_fails_for_good(client: TestClient, store: InMemoryPlaceStore) -> None:
+    assert client.get(LIVE_PATH).status_code == HTTPStatus.OK
+    assert client.portal is not None
+    client.portal.call(store.fail_subscriptions, PlaceStoreError("lost"))
+
+
+def the_lease_service_has_stopped(_client: TestClient, _store: InMemoryPlaceStore) -> None:
+    """The store's service of lapses ends as soon as the app starts it."""
+
+
+@pytest.mark.parametrize(
+    ("store", "stopped"),
+    [
+        pytest.param(InMemoryPlaceStore(), the_subscription_fails_for_good, id="the-subscription-failed-for-good"),
+        pytest.param(StoppingLeaseStore(), the_lease_service_has_stopped, id="the-lease-lapse-service-stopped"),
+    ],
+)
+def test_the_live_path_answers_503_once_the_front_or_the_lease_service_is_dead_and_the_health_path_stays(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    store: InMemoryPlaceStore,
+    stopped: Callable[[TestClient, InMemoryPlaceStore], None],
 ) -> None:
-    store = InMemoryPlaceStore()
-
     with TestClient(composed_app(build_directory, issuer, place_store=store).app) as client:
-        assert client.get(LIVE_PATH).status_code == HTTPStatus.OK
-
-        assert client.portal is not None
-        client.portal.call(store.fail_subscriptions, PlaceStoreError("lost"))
+        stopped(client, store)
         wait_for(lambda: client.get(LIVE_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE)
 
         assert client.get(HEALTH_PATH).status_code == HTTPStatus.OK

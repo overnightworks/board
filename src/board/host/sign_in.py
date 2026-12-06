@@ -15,6 +15,7 @@ from webauth.oidc import discover_oidc_client_config
 from webauth.policies import (
     BodySizePolicy,
     BodySizeRule,
+    CacheControlRule,
     CspDirective,
     CsrfPolicy,
     PathRules,
@@ -39,6 +40,7 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     SESSION_SECRET_FILE_SETTING,
 )
+from board.web.api import API_PREFIX
 from board.web.health import HEALTH_PATHS
 from board.web.languages import APP_LANGUAGES, request_language
 from board.web.pages import SIGN_IN_ADDRESSES
@@ -77,6 +79,8 @@ SETTING_OF_REFUSED_FIELD = {
 }
 PROBE_METHODS = frozenset({"GET", "HEAD"})
 HEALTH_PATH_RULES = PathRules(exact=HEALTH_PATHS)
+# What the API answers is about the signed-in person and changes under them, so no cache keeps it.
+API_NOT_STORED = CacheControlRule(PathRules(prefixes=(API_PREFIX,)), "no-store")
 # The front reads a body up to `MAX_EVENT_BYTES` and refuses more itself; webauth's smaller default would answer first.
 MCP_BODY_SIZE = BodySizePolicy(
     rules=(BodySizeRule(PathRules(exact=frozenset({MCP_ENDPOINT_PATH})), MAX_EVENT_BYTES, methods=frozenset({"POST"})),)
@@ -171,7 +175,8 @@ def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuth
             security_headers=SecurityHeadersPolicy(
                 content_security_policy=default_content_security_policy(
                     pages.shell.script_hashes, added_sources={CspDirective.STYLE_SRC: pages.shell.style_sources}
-                )
+                ),
+                cache_control_rules=(API_NOT_STORED,),
             ),
             csrf_origin=CsrfPolicy(),
             body_size=MCP_BODY_SIZE,

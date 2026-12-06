@@ -115,6 +115,14 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
     assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)
 
 
+@pytest.mark.parametrize("address", ["/api/account", "/api/centre/agents"])
+def test_an_api_answer_is_not_stored(client: TestClient, address: str) -> None:
+    response = client.get(address)
+
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+
+
 def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
     build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
 ) -> None:
