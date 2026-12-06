@@ -12,19 +12,24 @@ from fastapi.testclient import TestClient
 from webauth.ports import AccountKind
 
 from board.config.settings import DATABASE_URL_SETTING
+from tests.support.card import ASKED_BY, card
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
     ADMIN_SUBJECT,
+    ASKED_ON,
+    CARD_REPOSITORY,
     ID_TOKEN,
     PEOPLE_CLIENT_ID,
     REFRESH_TOKEN,
     Held,
     ask,
+    card_hash,
     erase,
     held,
     people_token,
     read_export,
     seed_account,
+    seed_card,
 )
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import (
@@ -50,6 +55,7 @@ if TYPE_CHECKING:
 PEOPLE_CLIENT_SETTING = "REALM_PEOPLE_CLIENT_ID"
 PERSON = "subject-anna"
 BYSTANDER = "subject-ben"
+AGENT = "subject-head"
 UNKNOWN = "subject-nobody"
 LOCAL_ORIGIN = "http://127.0.0.1:8000"
 BROWSER = {"Accept": "application/json"}
@@ -80,14 +86,20 @@ def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatab
     return held(stored)
 
 
-def counted(subject: str, *, dry_run: bool, sessions: int, accounts: int) -> dict[str, object]:
+def counted(
+    subject: str, *, dry_run: bool, sessions: int, accounts: int, cards: int = 0, kept_by_others: int = 0
+) -> dict[str, object]:
     return {
         "people_erasure": 1,
         "app": "board",
         "subject": subject,
         "dry_run": dry_run,
-        "kinds": [{"kind": "session", "count": sessions}, {"kind": "account", "count": accounts}],
-        "affects_others": [],
+        "kinds": [
+            {"kind": "session", "count": sessions},
+            {"kind": "account", "count": accounts},
+            {"kind": "card", "count": cards},
+        ],
+        "affects_others": [{"kind": "card", "count": kept_by_others, "action": "delete"}] if kept_by_others else [],
     }
 
 
@@ -129,7 +141,122 @@ def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_an
     assert held(stored) == (
         [row for row in before[0] if row[0] == BYSTANDER],
         [row for row in before[1] if row[1] == BYSTANDER],
+        [],
     )
+
+
+@pytest.fixture
+def with_cards(stored: ScratchDatabase) -> ScratchDatabase:
+    """The agent account `AGENT`, which asked three cards: one naming the person as a listener and the bystander, one
+    naming the person as concerned, and one naming the bystander alone."""
+    seed_account(stored, AGENT, kind=AccountKind.AGENT)
+    seed_card(stored, AGENT, item=1, listeners=[PERSON, BYSTANDER])
+    seed_card(stored, AGENT, item=2, concerned=[PERSON])
+    seed_card(stored, AGENT, item=3, listeners=[BYSTANDER])
+    return stored
+
+
+def test_an_erasure_deletes_every_card_naming_the_person_counts_it_and_a_second_dry_run_reads_zero(
+    with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    token = people_token(issuer)
+    before = held(with_cards)
+    answers: list[Response] = []
+    held_after_the_dry_run: list[Held] = []
+
+    def erasing(client: TestClient) -> None:
+        answers.append(erase(client, PERSON, token, dry_run=True))
+        held_after_the_dry_run.append(held(with_cards))
+        answers.extend([erase(client, PERSON, token), erase(client, PERSON, token, dry_run=True)])
+
+    asked(build_directory, issuer, erasing)
+
+    assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (200, counted(PERSON, dry_run=True, sessions=2, accounts=1, cards=2, kept_by_others=2)),
+        (200, counted(PERSON, dry_run=False, sessions=2, accounts=1, cards=2, kept_by_others=2)),
+        (200, counted(PERSON, dry_run=True, sessions=0, accounts=0)),
+    ]
+    assert held_after_the_dry_run == [before]
+    assert held(with_cards)[2] == [(3, AGENT)]
+
+
+def test_an_erasure_of_an_agent_account_deletes_every_card_it_asked_and_then_the_account(
+    with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    token = people_token(issuer)
+    before = held(with_cards)
+    answers: list[Response] = []
+    held_after_the_dry_run: list[Held] = []
+
+    def erasing(client: TestClient) -> None:
+        answers.append(erase(client, AGENT, token, dry_run=True))
+        held_after_the_dry_run.append(held(with_cards))
+        answers.extend([erase(client, AGENT, token), erase(client, AGENT, token, dry_run=True)])
+
+    asked(build_directory, issuer, erasing)
+
+    assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (200, counted(AGENT, dry_run=True, sessions=0, accounts=1, cards=3)),
+        (200, counted(AGENT, dry_run=False, sessions=0, accounts=1, cards=3)),
+        (200, counted(AGENT, dry_run=True, sessions=0, accounts=0)),
+    ]
+    assert held_after_the_dry_run == [before]
+    assert held(with_cards)[2] == []
+    assert AGENT not in [account_id for account_id, *_ in held(with_cards)[0]]
+
+
+def test_an_export_lists_the_cards_naming_the_person_and_withholds_the_other_people_they_name(
+    with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    answers: list[Response] = []
+
+    asked(build_directory, issuer, lambda client: answers.append(ask(client, PERSON, people_token(issuer))))
+
+    [answer] = answers
+    _, text, document = read_export(answer.content)
+    data = cast("dict[str, list[dict[str, object]]]", document["data"])
+    assert [(card["item"], card["as_listener"], card["as_concerned"], card["as_asker"]) for card in data["cards"]] == [
+        (1, True, False, False),
+        (2, False, True, False),
+    ]
+    assert {"kind": "card_people", "count": 3, "reason": "others"} in cast(
+        "list[dict[str, object]]", document["withheld"]
+    )
+    assert BYSTANDER not in text
+    assert AGENT not in text
+
+
+def test_an_export_of_an_account_lists_every_card_it_asked_as_sent_and_withholds_the_people_they_name(
+    with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    answers: list[Response] = []
+
+    asked(build_directory, issuer, lambda client: answers.append(ask(client, AGENT, people_token(issuer))))
+
+    [answer] = answers
+    _, text, document = read_export(answer.content)
+    data = cast("dict[str, list[dict[str, object]]]", document["data"])
+    assert [(card["item"], card["as_asker"], card["as_listener"], card["as_concerned"]) for card in data["cards"]] == [
+        (1, True, False, False),
+        (2, True, False, False),
+        (3, True, False, False),
+    ]
+    assert {key: value for key, value in data["cards"][0].items() if key != "received_at"} == {
+        "repository": CARD_REPOSITORY,
+        "item": 1,
+        "card_hash": card_hash(1),
+        "asked_by": ASKED_BY,
+        "asked_on": ASKED_ON,
+        "card": card(),
+        "as_asker": True,
+        "as_listener": False,
+        "as_concerned": False,
+    }
+    assert {"kind": "card_people", "count": 4, "reason": "others"} in cast(
+        "list[dict[str, object]]", document["withheld"]
+    )
+    assert PERSON not in text
+    assert BYSTANDER not in text
 
 
 @pytest.mark.parametrize("kind", list(AccountKind), ids=lambda kind: kind.value)

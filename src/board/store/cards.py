@@ -1,7 +1,9 @@
 """The cards asked at the centre: kept once by their repository, item and hash."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors
 
@@ -9,9 +11,33 @@ from board.store.schema import cards
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from datetime import date
+    from datetime import date, datetime
 
-    from sqlalchemy import Engine
+    from sqlalchemy import Connection, Engine
+
+
+@dataclass(frozen=True)
+class HeldCard:
+    """A kept card as the export lists it."""
+
+    repository: str
+    item: int
+    card_hash: str
+    asked_by: str
+    asked_on: date
+    received_at: datetime
+    card: Mapping[str, object]
+    account_id: str
+    listeners: tuple[str, ...]
+    concerned: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CardCount:
+    """The cards that name a subject: `named` in all, `kept_by_others` of them asked by another account."""
+
+    named: int
+    kept_by_others: int
 
 
 def keep_card(
@@ -47,3 +73,43 @@ def keep_card(
     )
     with database_errors_as_store_errors(), engine.begin() as connection:
         return connection.execute(statement).first() is not None
+
+
+def _names(subject: str) -> ColumnElement[bool]:
+    """The cards the subject's account asked and those whose wide set (listeners and concerned) holds the subject."""
+    return or_(cards.c.account_id == subject, cards.c.listeners.any(subject), cards.c.concerned.any(subject))
+
+
+def cards_naming(connection: Connection, subject: str) -> list[HeldCard]:
+    """The cards that name the subject, in the order they were kept."""
+    rows = connection.execute(select(cards).where(_names(subject)).order_by(cards.c.received_at, cards.c.card_hash))
+    return [
+        HeldCard(
+            repository=row.repository,
+            item=row.item,
+            card_hash=row.card_hash,
+            asked_by=row.asked_by,
+            asked_on=row.asked_on,
+            received_at=row.received_at,
+            card=row.card,
+            account_id=row.account_id,
+            listeners=tuple(row.listeners),
+            concerned=tuple(row.concerned),
+        )
+        for row in rows
+    ]
+
+
+def count_cards_naming(connection: Connection, subject: str) -> CardCount:
+    """How many cards name the subject, and how many of those another account asked."""
+    named, kept_by_others = connection.execute(
+        select(func.count(), func.count().filter(cards.c.account_id != subject)).where(_names(subject))
+    ).one()
+    return CardCount(named=named, kept_by_others=kept_by_others)
+
+
+def delete_cards_naming(connection: Connection, subject: str) -> CardCount:
+    """Deletes every card that names the subject on the caller's transaction and counts what went."""
+    asking_accounts = connection.execute(delete(cards).where(_names(subject)).returning(cards.c.account_id)).scalars()
+    accounts = list(asking_accounts)
+    return CardCount(named=len(accounts), kept_by_others=sum(account != subject for account in accounts))

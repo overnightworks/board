@@ -1,32 +1,64 @@
 """What Board holds about a person, for webauth's people routes (`webauth.people.install_people_routes`).
 
 webauth owns the routes, the caller check, the export's ZIP, both erasure bodies and the person's sessions; this module
-supplies the account through `webauth.ports.PersonHoldings`. webauth calls it on a worker thread, outside its own
-sign-in entry, so the erasure may take the sign-in lock itself.
+supplies the account and the cards that name the person through `webauth.ports.PersonHoldings`. webauth calls it on a
+worker thread, outside its own sign-in entry, so the erasure may take the sign-in lock itself.
 """
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from webauth.ports import HeldExport, KindCount, PersonCounts
+from webauth.ports import HeldExport, KindCount, OthersAction, OthersCount, PersonCounts, Withheld, WithheldReason
 from webauth.postgres import database_errors_as_store_errors
 
 from board.store.accounts import PostgresSubjectUserStore
+from board.store.cards import CardCount, cards_naming, count_cards_naming, delete_cards_naming
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping, Sequence
 
+    from sqlalchemy import Connection
     from webauth.ports import ExportValue
 
     from board.store.accounts import AccountRecord
+    from board.store.cards import HeldCard
     from board.store.postgres import PostgresSignIn
 
 ACCOUNT_DATA_KEY = "account"
 ACCOUNT_KIND = "account"
+CARDS_DATA_KEY = "cards"
+CARD_KIND = "card"
+CARD_PEOPLE_KIND = "card_people"
 
 
-def _counts(accounts: int) -> PersonCounts:
-    return PersonCounts(kinds=(KindCount(ACCOUNT_KIND, accounts),), affects_others=())
+def _counts(accounts: int, cards: CardCount) -> PersonCounts:
+    """A card another account asked is an object that account keeps and loses with the erasure."""
+    others = (OthersCount(CARD_KIND, cards.kept_by_others, OthersAction.DELETE),) if cards.kept_by_others else ()
+    return PersonCounts(
+        kinds=(KindCount(ACCOUNT_KIND, accounts), KindCount(CARD_KIND, cards.named)), affects_others=others
+    )
+
+
+def _card_export(subject: str, card: HeldCard) -> dict[str, ExportValue]:
+    """The subject's part of a card: the card as sent and the roles the subject has in it."""
+    return {
+        "repository": card.repository,
+        "item": card.item,
+        "card_hash": card.card_hash,
+        "asked_by": card.asked_by,
+        "asked_on": card.asked_on.isoformat(),
+        "received_at": card.received_at,
+        "card": cast("Mapping[str, ExportValue]", card.card),
+        "as_asker": card.account_id == subject,
+        "as_listener": subject in card.listeners,
+        "as_concerned": subject in card.concerned,
+    }
+
+
+def _other_people(subject: str, cards: Sequence[HeldCard]) -> int:
+    """How many people other than the subject the cards name, the asking account included, each counted once per
+    card."""
+    return sum(len({card.account_id, *card.listeners, *card.concerned} - {subject}) for card in cards)
 
 
 class PostgresPersonHoldings:
@@ -37,28 +69,39 @@ class PostgresPersonHoldings:
         self._sign_in = sign_in
 
     def export(self, subject: str) -> HeldExport:
-        account = self._account_of(subject)
+        with self._read(subject) as (connection, account):
+            cards = cards_naming(connection, subject)
         data: dict[str, ExportValue] = {}
         if account is not None:
             data[ACCOUNT_DATA_KEY] = {"username": account.username, "role": account.role, "kind": account.kind.value}
-        return HeldExport(data=data, withheld=())
+        if cards:
+            data[CARDS_DATA_KEY] = [_card_export(subject, card) for card in cards]
+        others = _other_people(subject, cards)
+        return HeldExport(
+            data=data, withheld=(Withheld(CARD_PEOPLE_KIND, others, WithheldReason.OTHERS),) if others else ()
+        )
 
     def census(self, subject: str) -> PersonCounts:
-        return _counts(int(self._account_of(subject) is not None))
+        with self._read(subject) as (connection, account):
+            return _counts(int(account is not None), count_cards_naming(connection, subject))
 
     @contextmanager
     def stop_work(self, subject: str) -> Generator[tuple[KindCount, ...]]:
         """Board runs no work for a person, so an erasure never finds any to wait for. The read ahead of the erasure
         makes an unreachable database answer 503, which promises that nothing changed, before anything is blocked."""
-        self._account_of(subject)
+        self.census(subject)
         yield ()
 
     def erase(self, subject: str) -> PersonCounts:
-        """The account goes in one sign-in entry, so every sign-in, logout and token admission of every pod waits for
-        the commit, and the cascade ends any session that arose meanwhile."""
-        with self._sign_in.account_entry() as (accounts, _):
-            return _counts(int(accounts.delete(subject)))
+        """The cards that name the person go before the account, in the account's one sign-in entry, so every sign-in,
+        logout and token admission of every pod waits for the commit, and the cascade ends any session that arose
+        meanwhile."""
+        with self._sign_in.account_entry() as (connection, accounts, _):
+            removed = delete_cards_naming(connection, subject)
+            return _counts(int(accounts.delete(subject)), removed)
 
-    def _account_of(self, subject: str) -> AccountRecord | None:
+    @contextmanager
+    def _read(self, subject: str) -> Generator[tuple[Connection, AccountRecord | None]]:
+        """The account of `subject` and the read connection it came from, in one transaction."""
         with database_errors_as_store_errors(), self._sign_in.engine.begin() as connection:
-            return PostgresSubjectUserStore(connection).get(subject)
+            yield connection, PostgresSubjectUserStore(connection).get(subject)

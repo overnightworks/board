@@ -13,7 +13,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import read_database_settings
 from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, require_head
 from board.store.schema import metadata
-from tests.support.people import seat_account, seed_account
+from tests.support.people import seat_account, seed_account, seed_card
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -98,13 +98,9 @@ def test_the_migration_lifts_the_seats_release_s_database_to_head_with_its_seats
 
 def test_an_account_that_asked_a_card_is_not_erased_while_the_card_is_kept(migrated_database: ScratchDatabase) -> None:
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
-    with migrated_database.connect() as connection:
-        connection.execute(
-            "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
-            " concerned) VALUES ('owner/a', 1, 'sha256:x', 'head', '2026-12-01', '{}', 'agent', '{}', '{}')"
-        )
-        with pytest.raises(psycopg.errors.RestrictViolation):
-            connection.execute("DELETE FROM accounts WHERE id = 'agent'")
+    seed_card(migrated_database, "agent", item=1)
+    with migrated_database.connect() as connection, pytest.raises(psycopg.errors.RestrictViolation):
+        connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
 
 def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> None:

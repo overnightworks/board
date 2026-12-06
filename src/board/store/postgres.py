@@ -251,12 +251,13 @@ class PostgresSignIn:
 
     @contextmanager
     def sign_in_transaction(self) -> Generator[SignInStores]:
-        with self.account_entry() as (_, stores):
+        with self.account_entry() as (_, _, stores):
             yield stores
 
     @contextmanager
-    def account_entry(self) -> Generator[tuple[PostgresSubjectUserStore, SignInStores]]:
-        """One sign-in entry with Board's account store, which holds the delete that webauth's port lacks."""
+    def account_entry(self) -> Generator[tuple[Connection, PostgresSubjectUserStore, SignInStores]]:
+        """One sign-in entry with its connection, which lets a caller write what belongs to the account in the same
+        transaction, and Board's account store, which holds the delete that webauth's port lacks."""
         with database_errors_as_store_errors(), self.engine.begin() as connection:
             accounts = PostgresSubjectUserStore(connection)
             with sign_in_entry(
@@ -266,7 +267,7 @@ class PostgresSignIn:
                 audit=self.audit,
                 sessions_table=sessions,
             ) as stores:
-                yield accounts, stores
+                yield connection, accounts, stores
 
     @contextmanager
     def session_transaction(self) -> Generator[SessionRecordStore]:
