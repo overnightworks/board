@@ -89,8 +89,7 @@ class PostgresPersonHoldings:
     def stop_work(self, subject: str) -> Generator[tuple[KindCount, ...]]:
         """Board runs no work for a person, so an erasure never finds any to wait for. The read ahead of the erasure
         makes an unreachable database answer 503, which promises that nothing changed, before anything is blocked."""
-        with self._read(subject):
-            pass
+        self.census(subject)
         yield ()
 
     def erase(self, subject: str) -> PersonCounts:
