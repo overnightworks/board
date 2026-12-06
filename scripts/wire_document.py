@@ -28,7 +28,7 @@ def paths_module() -> str:
         f'export const {name} = "{path}";\n'
         for name, path in (
             ("AUTH_START_PATH", SIGN_IN_PATHS.start),
-            ("LOGOUT_PATH", SIGN_IN_PATHS.logout),
+            ("LOGOUT_PATH", SIGN_IN_PATHS.logout_path),
             ("ACCOUNT_PATH", ACCOUNT_PATH),
         )
     )

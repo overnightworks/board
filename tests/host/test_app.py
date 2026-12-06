@@ -6,7 +6,9 @@ import anyio.to_thread
 import httpx2
 import pytest
 
-from scripts.wire_document import openapi_document
+from board.web.account import ACCOUNT_PATH
+from board.web.calling import CENTRE_AGENTS_PATH
+from scripts.wire_document import openapi_document, paths_module
 from tests.support.page_build import page_of
 from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
@@ -115,7 +117,22 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
     assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)
 
 
+@pytest.mark.parametrize("address", [ACCOUNT_PATH, CENTRE_AGENTS_PATH])
+def test_an_api_answer_is_not_stored(client: TestClient, address: str) -> None:
+    response = client.get(address)
+
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+
+
 def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
     build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
 ) -> None:
     assert composed_app(build_directory, issuer).app.openapi() == json.loads(openapi_document())
+
+
+def test_every_path_the_wire_document_writes_is_an_address_of_the_server() -> None:
+    written = [line.split('"')[1] for line in paths_module().splitlines() if line.startswith("export const")]
+
+    assert written
+    assert all(path.startswith("/") for path in written)

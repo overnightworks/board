@@ -26,6 +26,83 @@
         ],
         "title": "AppRole",
         "type": "string"
+      },
+      "AvailableAgentRow": {
+        "description": "An agent the person may call: an opaque key that names the row and grants nothing, and the agent's name.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "const": "available",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "state"
+        ],
+        "title": "AvailableAgentRow",
+        "type": "object"
+      },
+      "CentreAgentsAnswer": {
+        "description": "What the control shows: whether it shows at all, whether the centre is full, and its rows.",
+        "properties": {
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAgentRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shown",
+          "full",
+          "rows"
+        ],
+        "title": "CentreAgentsAnswer",
+        "type": "object"
+      },
+      "CentreRefusalAnswer": {
+        "properties": {
+          "refusal": {
+            "$ref": "#/components/schemas/ControlRefusal"
+          }
+        },
+        "required": [
+          "refusal"
+        ],
+        "title": "CentreRefusalAnswer",
+        "type": "object"
+      },
+      "ControlRefusal": {
+        "description": "The reasons the shared control has a sentence for. ``TRY_AGAIN`` is also the app's own answer\nto a failed read or a reused command id; the core maps ``NO_SHARING_LIST`` onto it.",
+        "enum": [
+          "not-allowed",
+          "owner-absent",
+          "place-full",
+          "agent-unavailable",
+          "not-everyone-agreed",
+          "try-again"
+        ],
+        "title": "ControlRefusal",
+        "type": "string"
       }
     }
   },
@@ -51,6 +128,35 @@
           }
         },
         "summary": "Account"
+      }
+    },
+    "/api/centre/agents": {
+      "get": {
+        "description": "The agents the signed-in person may call to the centre now. A group read the issuer cannot serve, and a store\nthat fails, answer 409 try-again; a session the issuer no longer refreshes, or that ended, answers 401.",
+        "operationId": "centre_agents_api_centre_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreAgentsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Centre Agents"
       }
     }
   }

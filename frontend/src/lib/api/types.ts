@@ -21,6 +21,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/centre/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Centre Agents
+         * @description The agents the signed-in person may call to the centre now. A group read the issuer cannot serve, and a store
+         *     that fails, answer 409 try-again; a session the issuer no longer refreshes, or that ended, answers 401.
+         */
+        get: operations["centre_agents_api_centre_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -38,6 +59,44 @@ export interface components {
          * @enum {string}
          */
         AppRole: "admin" | "user";
+        /**
+         * AvailableAgentRow
+         * @description An agent the person may call: an opaque key that names the row and grants nothing, and the agent's name.
+         */
+        AvailableAgentRow: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @constant
+             */
+            state: "available";
+        };
+        /**
+         * CentreAgentsAnswer
+         * @description What the control shows: whether it shows at all, whether the centre is full, and its rows.
+         */
+        CentreAgentsAnswer: {
+            /** Full */
+            full: boolean;
+            /** Rows */
+            rows: components["schemas"]["AvailableAgentRow"][];
+            /** Shown */
+            shown: boolean;
+        };
+        /** CentreRefusalAnswer */
+        CentreRefusalAnswer: {
+            refusal: components["schemas"]["ControlRefusal"];
+        };
+        /**
+         * ControlRefusal
+         * @description The reasons the shared control has a sentence for. ``TRY_AGAIN`` is also the app's own answer
+         *     to a failed read or a reused command id; the core maps ``NO_SHARING_LIST`` onto it.
+         * @enum {string}
+         */
+        ControlRefusal: "not-allowed" | "owner-absent" | "place-full" | "agent-unavailable" | "not-everyone-agreed" | "try-again";
     };
     responses: never;
     parameters: never;
@@ -63,6 +122,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountAnswer"];
+                };
+            };
+        };
+    };
+    centre_agents_api_centre_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreAgentsAnswer"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreRefusalAnswer"];
                 };
             };
         };
