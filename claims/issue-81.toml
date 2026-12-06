@@ -1,0 +1,8 @@
+claim_id = "2c249a0660054a90baad80157c3f0210"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "8c23025b173915655f075889dad8758ee631f263"
+branch = "claude/issue-81-redis-liveness"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "scripts/test_stores.sh", "src/board/config/settings.py", "src/board/host/app.py", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/store/redis.py", "src/board/web/health.py", "tests", "uv.lock"]
+opened_commit = "283b0ea0c000565990cc8428886649ae48b5a993"
+whole_reason = "The setting, the Redis client, the front's subscription and the liveness answer only run together; the docs that name Board's outgoing connections change with them."
