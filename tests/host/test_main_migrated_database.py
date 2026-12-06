@@ -6,7 +6,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from board.host.main import DEFAULT_HOST, DEFAULT_PORT, main
+from board.config.settings import DEFAULT_LISTEN_HOST, HOST_SETTING
+from board.host.main import DEFAULT_PORT, main
 from board.store.schema import metadata
 from tests.support.sign_in import issuer_arguments
 from tests.support.waiting import wait_for
@@ -38,19 +39,28 @@ class ServerRecord:
 
 
 @pytest.mark.parametrize(
-    ("arguments", "expected"),
+    ("setting", "arguments", "expected"),
     [
-        pytest.param([], {"host": DEFAULT_HOST, "port": DEFAULT_PORT}, id="the-default-address"),
-        pytest.param(["--host", "192.0.2.1", "--port", "9000"], {"host": "192.0.2.1", "port": 9000}, id="as-asked"),
+        pytest.param(None, [], {"host": DEFAULT_LISTEN_HOST, "port": DEFAULT_PORT}, id="the-default-address"),
+        pytest.param("192.0.2.2", [], {"host": "192.0.2.2", "port": DEFAULT_PORT}, id="the-setting-names-the-host"),
+        pytest.param(
+            "192.0.2.2", ["--host", "192.0.2.1", "--port", "9000"], {"host": "192.0.2.1", "port": 9000}, id="as-asked"
+        ),
     ],
 )
 def test_serve_listens_where_it_is_asked_to_and_is_ready(
+    monkeypatch: pytest.MonkeyPatch,
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
+    setting: str | None,
     arguments: list[str],
     expected: dict[str, Any],
 ) -> None:
+    if setting is None:
+        monkeypatch.delenv(HOST_SETTING, raising=False)
+    else:
+        monkeypatch.setenv(HOST_SETTING, setting)
     server = ServerRecord()
 
     main(["serve", *arguments], run_server=server, build_directory=build_directory, **issuer_arguments(issuer))
