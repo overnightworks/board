@@ -1,0 +1,8 @@
+claim_id = "b5360adddc7249aa8b486fad71fb42eb"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "b0f504044c8e4a9accc92def99ba7f108db959ed"
+branch = "claude/issue-111-board-moves-its-webauth-pin-to-0-56-0"
+scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "frontend/src/lib/api", "pyproject.toml", "src/board/host", "src/board/web", "tests", "uv.lock"]
+opened_commit = "668a53cfb8c105d64e6de6c43e7ca078dddebd5d"
+whole_reason = "One breaking pin move: webauth 0.56.0 needs every step at once, and the host, web, generated wire and tests only build together."
