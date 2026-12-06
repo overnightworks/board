@@ -17,7 +17,6 @@ from board.host.app import create_app
 from board.host.mcp import build_mcp
 from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
-from board.web.languages import language_decision
 from board.web.pages import load_pages
 from tests.support.readiness import the_database_answers
 
@@ -32,7 +31,6 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
 
     from board.config.settings import RedisSettings
-    from board.web.languages import LanguageOf
 
 REALM_PATH = "/realms/board"
 ISSUER_URL = f"https://issuer.example{REALM_PATH}"
@@ -147,10 +145,6 @@ class SignedOutApp:
         )
 
 
-# The language decision of a Board whose requests name no account language.
-language_of_the_browser = language_decision(lambda _request: None)
-
-
 def single_process_stores() -> WebAuthStores:
     stores = SingleProcessStores(audit=LoggingAuditSink())
     return WebAuthStores(sign_in=stores.transaction, sessions=lambda: nullcontext(stores.sessions))
@@ -168,13 +162,12 @@ def composed_app(
     build_directory: Path,
     issuer: FakeIssuer,
     database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
-    language_of: LanguageOf = language_of_the_browser,
     place_store: PlaceStore | None = None,
 ) -> SignedOutApp:
     place_store = InMemoryPlaceStore() if place_store is None else place_store
-    pages = load_pages(build_directory, language_of)
+    pages = load_pages(build_directory)
     configuration = sign_in_configuration(issuer)
-    auth = build_sign_in(configuration, pages=pages, language_of=language_of, stores=single_process_stores())
+    auth = build_sign_in(configuration, pages=pages, stores=single_process_stores())
     mcp = build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, place_store)
     return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
 

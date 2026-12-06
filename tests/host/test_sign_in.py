@@ -14,7 +14,7 @@ from board.config.secret_files import StartRefusedError
 from board.host import sign_in
 from board.host.sign_in import SETTING_OF_REFUSED_FIELD, build_sign_in
 from board.web.pages import load_pages
-from tests.support.sign_in import SENTINEL, language_of_the_browser, sign_in_configuration, single_process_stores
+from tests.support.sign_in import SENTINEL, sign_in_configuration, single_process_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,8 +33,7 @@ def refusal_error_of(build_directory: Path, issuer: FakeIssuer) -> StartRefusedE
     with pytest.raises(StartRefusedError) as refusal:
         build_sign_in(
             sign_in_configuration(issuer),
-            pages=load_pages(build_directory, language_of_the_browser),
-            language_of=language_of_the_browser,
+            pages=load_pages(build_directory),
             stores=single_process_stores(),
         )
     return refusal.value
@@ -137,7 +136,7 @@ def test_an_address_webauth_refuses_ends_the_start_naming_the_setting_at_fault_w
     assert forbidden not in refusal
 
 
-def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_the_admin_group_setting(
+def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_naming_both_settings(
     build_directory: Path, issuer: FakeIssuer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("REALM_ADMIN_GROUP", "/apps/other")
@@ -146,8 +145,10 @@ def test_an_admin_group_that_does_not_lie_below_the_login_group_ends_the_start_n
 
     webauth_refusal = refusal.__context__
     assert isinstance(webauth_refusal, WebAuthSettingError)
-    assert str(refusal) == f"REALM_ADMIN_GROUP is refused: {webauth_refusal.rule}"
+    assert str(refusal) == f"REALM_ADMIN_GROUP is refused: {webauth_refusal.rule} REALM_LOGIN_GROUP"
     assert webauth_refusal.field not in str(refusal)
+    assert isinstance(webauth_refusal.peer, str)
+    assert webauth_refusal.peer not in str(refusal)
 
 
 def test_every_field_the_map_blames_on_a_setting_is_a_field_of_webauths_config() -> None:
@@ -170,7 +171,6 @@ def test_a_refused_field_the_map_lacks_ends_the_start_as_boards_own_defect(
     with pytest.raises(WebAuthSettingError):
         build_sign_in(
             sign_in_configuration(issuer),
-            pages=load_pages(build_directory, language_of_the_browser),
-            language_of=language_of_the_browser,
+            pages=load_pages(build_directory),
             stores=single_process_stores(),
         )

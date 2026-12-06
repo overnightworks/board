@@ -25,7 +25,6 @@ from board.config.settings import (
 from board.host.app import create_app
 from board.host.mcp import build_mcp, start_refusal
 from board.host.people import build_people
-from board.host.session_language import session_account_language
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
@@ -41,7 +40,6 @@ from board.store.postgres import (
     require_head,
 )
 from board.store.redis import redis_place_store
-from board.web.languages import language_decision
 from board.web.pages import BUILD_DIRECTORY, load_pages
 
 if TYPE_CHECKING:
@@ -104,13 +102,11 @@ def serve_on_migrated_database(
     front follows `place_store` from the app's start."""
     with database_engine(settings) as engine:
         transactions = PostgresSignIn(engine, LoggingAuditSink())
-        language_of = language_decision(session_account_language(transactions.session_transaction))
-        pages = load_pages(build_directory, language_of)
+        pages = load_pages(build_directory)
         require_head(engine)
         auth = build_sign_in(
             sign_in,
             pages=pages,
-            language_of=language_of,
             stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         )
         mcp = build_mcp(

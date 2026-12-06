@@ -40,24 +40,20 @@ from board.config.settings import (
     SESSION_SECRET_FILE_SETTING,
 )
 from board.web.health import HEALTH_PATHS
+from board.web.languages import APP_LANGUAGES, request_language
 from board.web.pages import SIGN_IN_ADDRESSES
 from board.web.words import text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from fastapi import Request
     from pydantic import SecretStr
     from webauth.oidc import OidcClientConfig, ProviderMetadataFetch
     from webauth.web_auth import WebAuthStores
 
     from board.config.settings import RealmSettings, SignInSettings
-    from board.web.languages import LanguageOf
     from board.web.pages import Pages
 
-SIGN_IN_PATHS = SignInPaths(
-    start="/auth/start", callback="/auth/callback", logout="/logout", backchannel_logout="/auth/backchannel-logout"
-)
+SIGN_IN_PATHS = SignInPaths()
 OIDC_SCOPES = ("openid", "profile", "groups")
 OIDC_LEEWAY_SECONDS = 30
 SESSION_LIFETIME_SECONDS = 12 * 60 * 60
@@ -71,7 +67,8 @@ SETTING_OF_REFUSED_FIELD = {
     "allowed_hosts_exact": PUBLIC_ORIGIN_SETTING,
     "session_secret": SESSION_SECRET_FILE_SETTING,
     "admin_group": ADMIN_GROUP_SETTING,
-    # What `install_people_routes` refuses: the app's name is the login group's.
+    "login_group": LOGIN_GROUP_SETTING,
+    # What `install` refuses for the people routes: the app's name is the login group's.
     "oidc.groups.login_group": LOGIN_GROUP_SETTING,
     # What `ProtectedResource` refuses: the endpoint URL is the public origin's, the party is the MCP client's.
     "url": PUBLIC_ORIGIN_SETTING,
@@ -98,10 +95,12 @@ class SignInConfiguration:
 
 
 def refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
-    """The start's refusal naming the setting behind `refusal`; a field the map lacks is Board's own defect."""
-    if refusal.field not in SETTING_OF_REFUSED_FIELD:
+    """The start's refusal naming the setting behind `refusal`, and the setting of its peer when the rule relates two;
+    a field the map lacks is Board's own defect."""
+    if refusal.field not in SETTING_OF_REFUSED_FIELD or refusal.peer not in {None, *SETTING_OF_REFUSED_FIELD}:
         raise refusal
-    return StartRefusedError(f"{SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {refusal.rule}")
+    relation = refusal.rule if refusal.peer is None else f"{refusal.rule} {SETTING_OF_REFUSED_FIELD[refusal.peer]}"
+    return StartRefusedError(f"{SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {relation}")
 
 
 def _discovered_client(
@@ -152,21 +151,15 @@ def _admission(realm: RealmSettings, client: OidcClientConfig) -> AdmissionConfi
         raise refused_setting(refusal) from None
 
 
-def _logout_page_text(language_of: LanguageOf) -> Callable[[Request], LogoutPageText]:
-    def logout_page_text(request: Request) -> LogoutPageText:
-        language = language_of(request)
-        return LogoutPageText(language=language, button_label=text(language, "logout.button"))
-
-    return logout_page_text
+def _logout_page_text(request: Request) -> LogoutPageText:
+    language = request_language(request)
+    return LogoutPageText(language=language, button_label=text(language, "logout.button"))
 
 
-def build_sign_in(
-    sign_in: SignInConfiguration, *, pages: Pages, language_of: LanguageOf, stores: WebAuthStores
-) -> WebAuth:
+def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuthStores) -> WebAuth:
     """Board's auth, built before its routes: webauth serves the sign-in routes and the gate once `install` puts them
     on the app. Raises `StartRefusedError` for a secret file that cannot be read, a setting webauth refuses and a
-    discovery that fails. `language_of` is the language decision the pages were loaded with; the issuer's `ui_locales`
-    and the log-out page follow it."""
+    discovery that fails. The issuer's `ui_locales` and the log-out page follow the request's language."""
     settings, realm = sign_in.settings, sign_in.realm
     client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
     session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
@@ -183,6 +176,7 @@ def build_sign_in(
             csrf_origin=CsrfPolicy(),
             body_size=MCP_BODY_SIZE,
             rate_limit=RateLimitPolicy(exempt=HEALTH_PATH_RULES),
+            languages=APP_LANGUAGES,
         ),
         oidc=OidcSignIn(
             client=client,
@@ -191,8 +185,8 @@ def build_sign_in(
             groups=_admission(realm, client),
             pages=SignInPages(
                 refused=pages.sign_in_pages.refused,
-                logout_page_text=_logout_page_text(language_of),
-                ui_language=language_of,
+                logout_page_text=_logout_page_text,
+                ui_language=request_language,
             ),
             issuer_calls=sign_in.issuer_calls,
         ),
