@@ -1,8 +1,0 @@
-claim_id = "18cb0b2017ac4b7a99b8b371e1ef2e41"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "8c23025b173915655f075889dad8758ee631f263"
-branch = "claude/issue-96-wire-one-owner"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "Makefile", "docs/ARCHITECTURE.md", "frontend", "scripts", "sonar-project.properties", "src/board/host/app.py", "src/board/web", "src/board/web/account.py", "tests/conftest.py", "tests/e2e/test_sign_in.py", "tests/host/test_app.py", "tests/support"]
-opened_commit = "535bfa4e8eda0e29f09a15927502190d1dd7c283"
-whole_reason = "One generated chain from the server's models to the page's types, its gate in CI and its documentation only hold together."
