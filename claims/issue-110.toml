@@ -1,0 +1,8 @@
+claim_id = "122389f74d8c4820bd1f7b8a4ca3b688"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "7707056db80d28efc4ccce030069664342c221f7"
+branch = "claude/issue-110-one-composer-of-the-app-for-the-start-an"
+scope = ["docs/ARCHITECTURE.md", "src/board/host/app.py", "src/board/host/main.py", "src/board/host/mcp.py", "tests/support/sign_in.py"]
+opened_commit = "ddb3be9402fc9ace9fa1119d1d0edadd34731323"
+whole_reason = "One composer and its two callers, production and tests, change together, or the order of assembly has two deciders again."
