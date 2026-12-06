@@ -1,7 +1,0 @@
-claim_id = "ceb8d51e02634396a1f6cefc266769f8"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "7707056db80d28efc4ccce030069664342c221f7"
-branch = "antigravity-e7a98c23/issue-116-pyright-scripts"
-scope = ["pyproject.toml"]
-opened_commit = "3c1f9dde11c0c5bb2634bd7ce702211b55197962"
