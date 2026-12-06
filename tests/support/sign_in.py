@@ -12,7 +12,22 @@ from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores
 from webauth_testing import FakeIssuer
 
-from board.config.settings import read_realm_settings, read_sign_in_settings
+from board.config.settings import (
+    ADMIN_GROUP_SETTING,
+    CLIENT_ID_SETTING,
+    LOGIN_GROUP_SETTING,
+    MCP_CLIENT_ID_SETTING,
+    MCP_SCOPE_SETTING,
+    OIDC_CLIENT_SECRET_FILE_SETTING,
+    OIDC_ISSUER_SETTING,
+    PUBLIC_ORIGIN_SETTING,
+    REALM_PREFIX,
+    REDIS_URL_SETTING,
+    SESSION_SECRET_FILE_SETTING,
+    read_realm_settings,
+    read_sign_in_settings,
+    setting_name,
+)
 from board.host.app import AppStores, create_app
 from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
@@ -66,19 +81,19 @@ def serve_environment(
     client_secret_file = directory / "oidc-client-secret"
     client_secret_file.write_text(client_secret + "\n")
     return {
-        "BOARD_OIDC_ISSUER": issuer_url,
-        "BOARD_PUBLIC_ORIGIN": public_origin,
-        "BOARD_TRUSTED_PROXIES": TRUSTED_PROXIES,
-        "BOARD_SESSION_SECRET_FILE": str(session_secret_file),
-        "BOARD_OIDC_CLIENT_SECRET_FILE": str(client_secret_file),
-        "BOARD_REDIS_URL": REDIS_URL,
-        "REALM_CLIENT_ID": CLIENT_ID,
-        "REALM_LOGIN_GROUP": LOGIN_GROUP,
-        "REALM_ADMIN_GROUP": ADMIN_GROUP,
-        "REALM_MCP_GROUP": MCP_GROUP,
-        "REALM_MCP_SCOPE": MCP_SCOPE,
-        "REALM_AGENT_GROUP": AGENT_GROUP,
-        "REALM_MCP_CLIENT_ID": MCP_CLIENT_ID,
+        OIDC_ISSUER_SETTING: issuer_url,
+        PUBLIC_ORIGIN_SETTING: public_origin,
+        setting_name("trusted_proxies"): TRUSTED_PROXIES,
+        SESSION_SECRET_FILE_SETTING: str(session_secret_file),
+        OIDC_CLIENT_SECRET_FILE_SETTING: str(client_secret_file),
+        REDIS_URL_SETTING: REDIS_URL,
+        CLIENT_ID_SETTING: CLIENT_ID,
+        LOGIN_GROUP_SETTING: LOGIN_GROUP,
+        ADMIN_GROUP_SETTING: ADMIN_GROUP,
+        setting_name("mcp_group", REALM_PREFIX): MCP_GROUP,
+        MCP_SCOPE_SETTING: MCP_SCOPE,
+        setting_name("agent_group", REALM_PREFIX): AGENT_GROUP,
+        MCP_CLIENT_ID_SETTING: MCP_CLIENT_ID,
     }
 
 
