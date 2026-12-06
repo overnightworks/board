@@ -379,7 +379,6 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
         OIDC_CLIENT_SECRET_FILE_SETTING,
         LOGIN_GROUP_SETTING,
         ADMIN_GROUP_SETTING,
-        setting_name("mcp_group", REALM_PREFIX),
         MCP_SCOPE_SETTING,
         MCP_CLIENT_ID_SETTING,
     } <= every_setting()
