@@ -1,8 +1,0 @@
-claim_id = "dac55e4a66a74cbb95264954b2eccf91"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "7ce7b79356a7efe6b464d5905527f5527ec80664"
-branch = "claude/issue-107-test-tidy-one-proof-per-behaviour-findin"
-scope = [".github/workflows/ci.yml", "tests"]
-opened_commit = "ac7db1b295a26e62efe488f7f6ab74befa3d9ba5"
-whole_reason = "One proof per behaviour across the test layers: the duplicates span unit, migrated-database, e2e and image tests, and removing one copy without settling the others leaves the proof split."
