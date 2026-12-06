@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from design.words import text as kit_text  # pyright: ignore[reportMissingTypeStubs]
+from design.words import text as kit_text
 from playwright.sync_api import expect
 
 from board.web.words import LANGUAGES, text
