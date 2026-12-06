@@ -4,7 +4,7 @@ Board is the hosted centre for decisions, roles and sessions that aco serves. It
 
 ## Quick start
 
-You need Python 3.14, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), a Postgres whose URL and password file the settings below name, a Redis whose URL they name too (`redis://localhost:6379/0` for a local one), and an OpenID Connect realm that is reachable over https: point `BOARD_OIDC_ISSUER` at it and name the two secret files and the realm's names, which `board serve` reads and `make run` runs.
+You need Python 3.15, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), a Postgres whose URL and password file the settings below name, a Redis whose URL they name too (`redis://localhost:6379/0` for a local one), and an OpenID Connect realm that is reachable over https: point `BOARD_OIDC_ISSUER` at it and name the two secret files and the realm's names, which `board serve` reads and `make run` runs.
 
 ```sh
 make install   # the Python dependencies
