@@ -14,9 +14,9 @@ TOKEN_LIFETIME_SECONDS = 300
 ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105 - the JWT header's type word and no credential
 
 
-def access_token(issuer: FakeIssuer, claims: Mapping[str, object], *, header: Mapping[str, str] | None = None) -> str:
+def access_token(issuer: FakeIssuer, claims: Mapping[str, object]) -> str:
     """The token `issuer` signs for `claims`, which name at least the `sub`; the issuer, the times and the token id are
-    the realm's unless `claims` replace them, and `header` replaces the members of the JWT header."""
+    the realm's unless `claims` replace them."""
     now = int(time.time())
     return issuer.sign(
         {
@@ -26,5 +26,5 @@ def access_token(issuer: FakeIssuer, claims: Mapping[str, object], *, header: Ma
             "jti": f"token-of-{claims['sub']}",
             **claims,
         },
-        header={"typ": ACCESS_TOKEN_TYPE, **(header or {})},
+        header={"typ": ACCESS_TOKEN_TYPE},
     )

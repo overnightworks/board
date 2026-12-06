@@ -1,17 +1,16 @@
 """A database of its own on the Postgres the run provides, created before a test and dropped after it."""
 
 import contextlib
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, LiteralString
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import psycopg
-import pytest
 from psycopg import sql
 
 from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
+from tests.support.store_url import store_url
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -70,12 +69,7 @@ class ScratchDatabase:
 
 
 def postgres_server_url() -> str:
-    url = os.environ.get(POSTGRES_URL_VARIABLE)
-    if url is None:
-        pytest.fail(
-            f"{POSTGRES_URL_VARIABLE} names the Postgres these tests run against (scripts/test_stores.sh sets it)"
-        )
-    return url
+    return store_url(POSTGRES_URL_VARIABLE, "Postgres")
 
 
 @contextlib.contextmanager

@@ -5,6 +5,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from board.host.sign_in import SIGN_IN_PATHS
+from board.web.account import ACCOUNT_PATH
 from board.web.health import HEALTH_PATHS
 from board.web.pages import load_pages
 from tests.support.sign_in import composed_app, language_of_the_browser
@@ -23,7 +25,7 @@ def signed_out(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict
     return composed_app(build_directory, issuer).client()
 
 
-@pytest.mark.parametrize("address", ["/api/account", "/no-such-page"])
+@pytest.mark.parametrize("address", [ACCOUNT_PATH, "/no-such-page"])
 def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
     signed_out: TestClient, address: str
 ) -> None:
@@ -31,7 +33,7 @@ def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
 
     location = urlsplit(response.headers["location"])
     assert response.status_code == 302
-    assert (location.path, parse_qs(location.query)) == ("/auth/start", {"next": [address]})
+    assert (location.path, parse_qs(location.query)) == (SIGN_IN_PATHS.start, {"next": [address]})
 
 
 def test_an_api_call_without_a_session_gets_401(signed_out: TestClient) -> None:

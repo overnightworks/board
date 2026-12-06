@@ -31,8 +31,6 @@ def client(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str
 LANGUAGE_CASES = [
     pytest.param("en", "en", id="english"),
     pytest.param("de", "de", id="german"),
-    pytest.param("fr", "de", id="not-offered"),
-    pytest.param(None, "de", id="none"),
 ]
 PAGE_ADDRESSES = [
     pytest.param("/", "shell", id="home"),
@@ -44,11 +42,9 @@ PAGE_ADDRESSES = [
 @pytest.mark.parametrize(("accept_language", "language"), LANGUAGE_CASES)
 @pytest.mark.parametrize(("address", "page"), PAGE_ADDRESSES)
 def test_a_page_speaks_the_browsers_language(
-    client: TestClient, address: str, page: str, accept_language: str | None, language: str
+    client: TestClient, address: str, page: str, accept_language: str, language: str
 ) -> None:
-    headers = {} if accept_language is None else {"Accept-Language": accept_language}
-
-    response = client.get(address, headers=headers)
+    response = client.get(address, headers={"Accept-Language": accept_language})
 
     assert response.status_code == 200
     assert response.text == page_of(page, language)

@@ -14,15 +14,13 @@ from board.config.secret_files import StartRefusedError
 from board.host import sign_in
 from board.host.sign_in import SETTING_OF_REFUSED_FIELD, build_sign_in
 from board.web.pages import load_pages
-from tests.support.sign_in import language_of_the_browser, sign_in_configuration, single_process_stores
+from tests.support.sign_in import SENTINEL, language_of_the_browser, sign_in_configuration, single_process_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from webauth_testing import FakeIssuer
-
-SENTINEL = "sentinel-value"
 
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
 

@@ -9,7 +9,7 @@ from webauth.ports import AccountKind
 from board.store.accounts import LoggingAuditSink
 from board.store.people import PostgresPersonHoldings
 from board.store.postgres import SIGN_IN_LOCK_KEY, PostgresSignIn
-from tests.support.people import held, seed_account, seed_card
+from tests.support.people import AGENT, PERSON, held, seed_account, seed_card
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -18,9 +18,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.integration
-
-PERSON = "subject-anna"
-AGENT = "subject-head"
 
 
 def test_an_erasure_waits_for_a_sign_in_entry_that_holds_the_lock_and_then_removes_the_account_its_sessions_and_cards(
