@@ -1,13 +1,13 @@
 """Board's MCP endpoint at `/mcp`, for the agent accounts of the realm: the resource webauth guards, the front that
 serves it and the lifespan that keeps the front and the leases of its members running. Webauth's bearer gate, which
 `create_app` builds from this resource, decides who gets in, before any route; the front answers only those it
-admitted. It serves the centre's window (`board.web.centre`) to the account seated there, on the seat reader the store
-supplies, and declares the `ask` tool (`board.web.ask`), which keeps a card through the keeper the store supplies. An
-agent account exists from its admission, also when the endpoint then refuses its request. The store is synchronous, so
-the front reaches it on a worker thread. Its listens and wakes live in the place store, which the front's subscription
-follows from the start; the start is refused when the store refuses that. Every request the front admits from an agent
-renews the agent's lease in the same store, with the owner and the name its token states; a request the front refuses
-renews none."""
+admitted. It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account
+seated there, on the seat reader the store supplies, and declares the `ask` tool (`board.web.ask`), which keeps a card
+through the keeper the store supplies. An agent account exists from its admission, also when the endpoint then refuses
+its request. The store is synchronous, so the front reaches it on a worker thread. Its listens and wakes live in the
+place store, which the front's subscription follows from the start; the start is refused when the store refuses that.
+Every request the front admits from an agent renews the agent's lease in the same store, with the owner and the name
+its token states; a request the front refuses renews none."""
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
