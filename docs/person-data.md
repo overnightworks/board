@@ -9,7 +9,7 @@ Board admits only that client's access token, not a browser session, so a signed
 ## Export
 
 - **Listed:** the account's username, role and kind (`person` or `agent`), each session's start, end and language, and each card that names the person: the card as sent with its repository, item, hash, desk and day, and whether the person is its asker, a listener or concerned.
-- **Withheld, only counted:** session ids, refresh tokens and ID tokens (secrets), and the other people the listed cards name (`card_people`, reason `others`, each counted once per card).
+- **Withheld, only counted:** session ids, refresh tokens and ID tokens (secrets), and the other people the listed cards name, the asking account included (`card_people`, reason `others`, each counted once per card).
 - **Unknown id:** an id Board does not know answers an empty export (empty `data`, `files` and `withheld`) and creates nothing.
 
 ## Erasure

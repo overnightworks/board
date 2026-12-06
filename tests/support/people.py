@@ -113,6 +113,15 @@ def seed_account(
             )
 
 
+ASKED_ON = "2026-12-01"
+CARD_REPOSITORY = "owner/a"
+
+
+def card_hash(item: int) -> str:
+    """The hash `seed_card` writes for the item `item`."""
+    return f"sha256:{item}"
+
+
 def seed_card(
     database: ScratchDatabase,
     account_id: str,
@@ -126,8 +135,18 @@ def seed_card(
     with database.connect() as connection:
         connection.execute(
             "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
-            " concerned) VALUES ('owner/a', %s, %s, %s, '2026-12-01', %s, %s, %s, %s)",
-            [item, f"sha256:{item}", ASKED_BY, Jsonb(card()), account_id, list(listeners), list(concerned)],
+            " concerned) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                CARD_REPOSITORY,
+                item,
+                card_hash(item),
+                ASKED_BY,
+                ASKED_ON,
+                Jsonb(card()),
+                account_id,
+                list(listeners),
+                list(concerned),
+            ],
         )
 
 

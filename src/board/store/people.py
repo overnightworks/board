@@ -1,8 +1,8 @@
 """What Board holds about a person, for webauth's people routes (`webauth.people.install_people_routes`).
 
 webauth owns the routes, the caller check, the export's ZIP, both erasure bodies and the person's sessions; this module
-supplies the account through `webauth.ports.PersonHoldings`. webauth calls it on a worker thread, outside its own
-sign-in entry, so the erasure may take the sign-in lock itself.
+supplies the account and the cards that name the person through `webauth.ports.PersonHoldings`. webauth calls it on a
+worker thread, outside its own sign-in entry, so the erasure may take the sign-in lock itself.
 """
 
 from contextlib import contextmanager
@@ -17,6 +17,7 @@ from board.store.cards import CardCount, cards_naming, count_cards_naming, delet
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
 
+    from sqlalchemy import Connection
     from webauth.ports import ExportValue
 
     from board.store.accounts import AccountRecord
@@ -55,8 +56,9 @@ def _card_export(subject: str, card: HeldCard) -> dict[str, ExportValue]:
 
 
 def _other_people(subject: str, cards: Sequence[HeldCard]) -> int:
-    """How many people other than the subject the cards name, each counted once per card."""
-    return sum(len({*card.listeners, *card.concerned} - {subject}) for card in cards)
+    """How many people other than the subject the cards name, the asking account included, each counted once per
+    card."""
+    return sum(len({card.account_id, *card.listeners, *card.concerned} - {subject}) for card in cards)
 
 
 class PostgresPersonHoldings:
@@ -67,8 +69,7 @@ class PostgresPersonHoldings:
         self._sign_in = sign_in
 
     def export(self, subject: str) -> HeldExport:
-        with database_errors_as_store_errors(), self._sign_in.engine.begin() as connection:
-            account = PostgresSubjectUserStore(connection).get(subject)
+        with self._read(subject) as (connection, account):
             cards = cards_naming(connection, subject)
         data: dict[str, ExportValue] = {}
         if account is not None:
@@ -81,15 +82,15 @@ class PostgresPersonHoldings:
         )
 
     def census(self, subject: str) -> PersonCounts:
-        with database_errors_as_store_errors(), self._sign_in.engine.begin() as connection:
-            account = PostgresSubjectUserStore(connection).get(subject)
+        with self._read(subject) as (connection, account):
             return _counts(int(account is not None), count_cards_naming(connection, subject))
 
     @contextmanager
     def stop_work(self, subject: str) -> Generator[tuple[KindCount, ...]]:
         """Board runs no work for a person, so an erasure never finds any to wait for. The read ahead of the erasure
         makes an unreachable database answer 503, which promises that nothing changed, before anything is blocked."""
-        self._account_of(subject)
+        with self._read(subject):
+            pass
         yield ()
 
     def erase(self, subject: str) -> PersonCounts:
@@ -100,6 +101,8 @@ class PostgresPersonHoldings:
             removed = delete_cards_naming(connection, subject)
             return _counts(int(accounts.delete(subject)), removed)
 
-    def _account_of(self, subject: str) -> AccountRecord | None:
+    @contextmanager
+    def _read(self, subject: str) -> Generator[tuple[Connection, AccountRecord | None]]:
+        """The account of `subject` and the read connection it came from, in one transaction."""
         with database_errors_as_store_errors(), self._sign_in.engine.begin() as connection:
-            return PostgresSubjectUserStore(connection).get(subject)
+            yield connection, PostgresSubjectUserStore(connection).get(subject)

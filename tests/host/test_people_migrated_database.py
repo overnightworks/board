@@ -12,14 +12,18 @@ from fastapi.testclient import TestClient
 from webauth.ports import AccountKind
 
 from board.config.settings import DATABASE_URL_SETTING
+from tests.support.card import ASKED_BY, card
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
     ADMIN_SUBJECT,
+    ASKED_ON,
+    CARD_REPOSITORY,
     ID_TOKEN,
     PEOPLE_CLIENT_ID,
     REFRESH_TOKEN,
     Held,
     ask,
+    card_hash,
     erase,
     held,
     people_token,
@@ -180,17 +184,23 @@ def test_an_erasure_of_an_agent_account_deletes_every_card_it_asked_and_then_the
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
     token = people_token(issuer)
+    before = held(with_cards)
     answers: list[Response] = []
+    held_after_the_dry_run: list[Held] = []
 
     def erasing(client: TestClient) -> None:
+        answers.append(erase(client, AGENT, token, dry_run=True))
+        held_after_the_dry_run.append(held(with_cards))
         answers.extend([erase(client, AGENT, token), erase(client, AGENT, token, dry_run=True)])
 
     asked(build_directory, issuer, erasing)
 
     assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (200, counted(AGENT, dry_run=True, sessions=0, accounts=1, cards=3)),
         (200, counted(AGENT, dry_run=False, sessions=0, accounts=1, cards=3)),
         (200, counted(AGENT, dry_run=True, sessions=0, accounts=0)),
     ]
+    assert held_after_the_dry_run == [before]
     assert held(with_cards)[2] == []
     assert AGENT not in [account_id for account_id, *_ in held(with_cards)[0]]
 
@@ -209,11 +219,44 @@ def test_an_export_lists_the_cards_naming_the_person_and_withholds_the_other_peo
         (1, True, False, False),
         (2, False, True, False),
     ]
-    assert {"kind": "card_people", "count": 1, "reason": "others"} in cast(
+    assert {"kind": "card_people", "count": 3, "reason": "others"} in cast(
         "list[dict[str, object]]", document["withheld"]
     )
     assert BYSTANDER not in text
     assert AGENT not in text
+
+
+def test_an_export_of_an_account_lists_every_card_it_asked_as_sent_and_withholds_the_people_they_name(
+    with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    answers: list[Response] = []
+
+    asked(build_directory, issuer, lambda client: answers.append(ask(client, AGENT, people_token(issuer))))
+
+    [answer] = answers
+    _, text, document = read_export(answer.content)
+    data = cast("dict[str, list[dict[str, object]]]", document["data"])
+    assert [(card["item"], card["as_asker"], card["as_listener"], card["as_concerned"]) for card in data["cards"]] == [
+        (1, True, False, False),
+        (2, True, False, False),
+        (3, True, False, False),
+    ]
+    assert {key: value for key, value in data["cards"][0].items() if key != "received_at"} == {
+        "repository": CARD_REPOSITORY,
+        "item": 1,
+        "card_hash": card_hash(1),
+        "asked_by": ASKED_BY,
+        "asked_on": ASKED_ON,
+        "card": card(),
+        "as_asker": True,
+        "as_listener": False,
+        "as_concerned": False,
+    }
+    assert {"kind": "card_people", "count": 4, "reason": "others"} in cast(
+        "list[dict[str, object]]", document["withheld"]
+    )
+    assert PERSON not in text
+    assert BYSTANDER not in text
 
 
 @pytest.mark.parametrize("kind", list(AccountKind), ids=lambda kind: kind.value)
