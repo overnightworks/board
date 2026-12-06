@@ -14,7 +14,7 @@ from webauth_testing import FakeIssuer
 from board.config.settings import read_realm_settings, read_sign_in_settings
 from board.host.app import create_app
 from board.host.mcp import build_mcp
-from board.host.sign_in import SignInConfiguration, build_sign_in
+from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration, build_sign_in
 from board.store.accounts import LoggingAuditSink
 from board.web.languages import language_decision
 from board.web.pages import load_pages
@@ -141,6 +141,6 @@ def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "
 
 def sign_in(client: TestClient, issuer: FakeIssuer, subject: str, claims: Mapping[str, object]) -> None:
     """Walks the browser's way through the issuer for `subject`: the start route, the issuer's answer, the callback."""
-    authorization_url = client.get("/auth/start").headers["location"]
+    authorization_url = client.get(SIGN_IN_PATHS.start).headers["location"]
     callback_query = issuer.authorize(authorization_url, subject=subject, claims=claims)
-    client.get(f"/auth/callback?{callback_query}")
+    client.get(f"{SIGN_IN_PATHS.callback}?{callback_query}")

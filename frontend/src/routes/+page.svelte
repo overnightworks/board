@@ -3,7 +3,7 @@
     import { onMount } from "svelte";
     import type { PageProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
-    import { LOGOUT_PATH } from "#lib/wire.ts";
+    import { LOGOUT_PATH } from "#lib/api/paths.ts";
 
     const { data }: PageProps = $props();
 

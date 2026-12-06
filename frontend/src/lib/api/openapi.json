@@ -1,0 +1,57 @@
+{
+  "components": {
+    "schemas": {
+      "AccountAnswer": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/AppRole"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "role"
+        ],
+        "title": "AccountAnswer",
+        "type": "object"
+      },
+      "AppRole": {
+        "description": "The role an app's groups carry. Its values, ``\"admin\"`` and ``\"user\"``, are the\nstrings webauth stores and checks.",
+        "enum": [
+          "admin",
+          "user"
+        ],
+        "title": "AppRole",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/account": {
+      "get": {
+        "operationId": "account_api_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Account"
+      }
+    }
+  }
+}

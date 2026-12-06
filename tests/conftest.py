@@ -6,9 +6,8 @@ import pytest
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 
 from board.host.main import main
-from board.web.words import LANGUAGES
 from tests.support.loopback import LOOPBACK_HOST, free_port
-from tests.support.page_build import page_of
+from tests.support.page_build import write_page_build
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
 from tests.support.sign_in import PUBLIC_ORIGIN, fake_issuer, new_secret, sign_in_environment
 
@@ -19,27 +18,9 @@ if TYPE_CHECKING:
     from webauth_testing import FakeIssuer
 
 
-SIGN_IN_PAGE_NAMES = ("login", "login-failed", "no-access")
-ROUTE_ANNOUNCER_CHUNK = (
-    'const announcer=`<div id="svelte-announcer" aria-live="assertive" style="position: absolute; width: 1px">`;'
-)
-
-
 @pytest.fixture
 def build_directory(tmp_path: Path) -> Path:
-    """A page build as `make frontend` writes it: the shell, an asset, the chunk that writes the route announcer,
-    and the three sign-in pages for each language."""
-    directory = tmp_path / "build"
-    immutable = directory / "_app" / "immutable"
-    immutable.mkdir(parents=True)
-    (directory / "index.html").write_text(page_of("shell"))
-    (directory / "_app" / "entry.js").write_text("console.log('board');")
-    (immutable / "announcer.js").write_text(ROUTE_ANNOUNCER_CHUNK)
-    for language in LANGUAGES:
-        (directory / language).mkdir()
-        for name in SIGN_IN_PAGE_NAMES:
-            (directory / language / f"{name}.html").write_text(page_of(name, language))
-    return directory
+    return write_page_build(tmp_path / "build")
 
 
 @pytest.fixture
