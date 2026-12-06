@@ -16,6 +16,7 @@ from webauth_testing import signed_in_session
 from board.store.accounts import LoggingAuditSink
 from board.store.centre import accounts_with_a_live_session
 from board.store.postgres import PostgresSignIn
+from board.web.account import ACCOUNT_PATH
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import PUBLIC_ORIGIN
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 SUBJECT = "subject-anna"
-ACCOUNT_PATH = "/api/account"
 MINUTES = timedelta(minutes=10)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
