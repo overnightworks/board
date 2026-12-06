@@ -1,0 +1,8 @@
+claim_id = "2523d8918a14456b9493afe5c6e9d872"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "7707056db80d28efc4ccce030069664342c221f7"
+branch = "claude/issue-114-dead-python-code-goes-before-quality-s-d"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "Makefile", "quality/config.toml", "src/board/config/settings.py", "src/board/store/accounts.py", "src/board/store/people.py", "src/board/web/account.py", "src/board/web/centre.py", "tests/config/test_settings.py", "tests/host/test_people_migrated_database.py", "tests/support/access_token.py", "tests/support/people.py"]
+opened_commit = "8df453c2495d0bf2baaaac130dd6b0e271ab4f3c"
+whole_reason = "One cleanup toward quality v0.34.0 and its coming dead-code rule: the pin, the findings it judges and the suppressions it frees, over files that interlock (settings and their tests, the people harness and fixtures)."
