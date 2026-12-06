@@ -1,0 +1,8 @@
+claim_id = "1e59c3697c30406883a912e22be9f1be"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "65bddd7f34ff3703950c3031fd432ae2a06f65f0"
+branch = "claude/issue-82-board-host-loopback-default"
+scope = ["README.md", "src/board/config/settings.py", "src/board/host/main.py", "tests/config/test_settings.py", "tests/host/test_main.py"]
+opened_commit = "aadb7e42dd62ae429d70bce618b8ad3b0cf6f3c7"
+whole_reason = "The setting, its use as the default listen address, its README row and their tests only hold together."
