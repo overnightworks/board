@@ -16,6 +16,8 @@ from board.config.settings import (
     DATABASE_URL_SETTING,
     LOGIN_GROUP_SETTING,
     PUBLIC_ORIGIN_SETTING,
+    REALM_PREFIX,
+    setting_name,
 )
 from tests.support.card import ASKED_BY, card
 from tests.support.loopback import LOOPBACK_HOST
@@ -60,7 +62,7 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
-PEOPLE_CLIENT_SETTING = "REALM_PEOPLE_CLIENT_ID"
+PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 BYSTANDER = "subject-ben"
 UNKNOWN = "subject-nobody"
 BROWSER = {"Accept": "application/json"}
