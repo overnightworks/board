@@ -57,7 +57,7 @@ SIGN_IN_PATHS = SignInPaths()
 OIDC_SCOPES = ("openid", "profile", "groups")
 OIDC_LEEWAY_SECONDS = 30
 SESSION_LIFETIME_SECONDS = 12 * 60 * 60
-# The Board setting each `WebAuthSettingError.field` that Board's calls can raise is blamed on.
+# The Board setting each field or peer of a `WebAuthSettingError` that Board's calls can raise is blamed on.
 SETTING_OF_REFUSED_FIELD = {
     "issuer": OIDC_ISSUER_SETTING,
     "client_id": CLIENT_ID_SETTING,
