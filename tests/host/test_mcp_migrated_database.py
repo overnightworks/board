@@ -4,7 +4,7 @@ refused caller or ask leaves the store as it was."""
 
 import json
 from datetime import date
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from aco.card_contract import AskArguments, CardContractError, ask_arguments_schema
@@ -37,7 +37,7 @@ from tests.support.sign_in import (
     LOGIN_GROUP,
     MCP_CLIENT_ID,
     MCP_GROUP,
-    outside_arguments,
+    issuer_arguments,
     refusing_place_store,
 )
 
@@ -358,11 +358,16 @@ def test_a_redis_that_refuses_the_subscription_ends_the_served_start_in_one_line
     issuer: FakeIssuer,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    outside: dict[str, Any] = {**outside_arguments(issuer), "place_store": refusing_place_store}
     arguments = ["serve", "--host", "127.0.0.1", "--port", "0"]
 
     with pytest.raises(SystemExit) as refusal:
-        main(arguments, run_server=serve, build_directory=build_directory, **outside)
+        main(
+            arguments,
+            run_server=serve,
+            build_directory=build_directory,
+            place_store=refusing_place_store,
+            **issuer_arguments(issuer),
+        )
 
     assert refusal.value.code == 1
     [line] = [line for line in capsys.readouterr().err.splitlines() if REDIS_URL_SETTING in line]
