@@ -13,22 +13,21 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 from webauth_testing import FakeIssuer
 
 from board.config.settings import read_realm_settings, read_sign_in_settings
-from board.host.app import create_app
-from board.host.mcp import build_mcp
-from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration, build_sign_in
+from board.host.app import AppStores, create_app
+from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
-from board.web.pages import load_pages
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
-    from datetime import timedelta
+    from contextlib import AbstractContextManager
+    from datetime import datetime, timedelta
     from pathlib import Path
 
     from agents.mcp_server import PlaceStore
     from agents.mcp_server.place_store import ListeningTurn, PlaceSignal
     from fastapi import FastAPI
-    from webauth.config import WebAuthConfig
+    from webauth.ports import ErasureIncomplete, HeldExport, KindCount, PersonCounts
 
     from board.config.settings import RedisSettings
 
@@ -130,10 +129,9 @@ def sign_in_configuration(issuer: FakeIssuer) -> SignInConfiguration:
 
 @dataclass(frozen=True)
 class SignedOutApp:
-    """The composed app, with the config its session cookies are made under."""
+    """The composed app."""
 
     app: FastAPI
-    config: WebAuthConfig
 
     def client(self, *, raise_server_exceptions: bool = True) -> TestClient:
         # The cookies are `Secure`, so the client talks to the public origin's https address.
@@ -158,18 +156,43 @@ def keeps_no_card(**_card: object) -> bool:
     return False
 
 
+class HoldsNobody:
+    """The holdings of an app whose test names no people client, so no people route asks for them."""
+
+    def export(self, subject: str) -> HeldExport:
+        raise AssertionError(subject)
+
+    def census(self, subject: str) -> PersonCounts:
+        raise AssertionError(subject)
+
+    def stop_work(self, subject: str) -> AbstractContextManager[tuple[KindCount, ...]]:
+        raise AssertionError(subject)
+
+    def erase(self, subject: str) -> PersonCounts | ErasureIncomplete:
+        raise AssertionError(subject)
+
+
+def sweeps_nothing(_now: datetime) -> int:
+    return 0
+
+
 def composed_app(
     build_directory: Path,
     issuer: FakeIssuer,
     database_answers: Callable[[], Awaitable[bool]] = the_database_answers,
     place_store: PlaceStore | None = None,
 ) -> SignedOutApp:
-    place_store = InMemoryPlaceStore() if place_store is None else place_store
-    pages = load_pages(build_directory)
-    configuration = sign_in_configuration(issuer)
-    auth = build_sign_in(configuration, pages=pages, stores=single_process_stores())
-    mcp = build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, place_store)
-    return SignedOutApp(create_app(pages, database_answers, auth, mcp, None), auth.config)
+    stores = AppStores(
+        require_schema=lambda: None,
+        web_auth=single_process_stores(),
+        database_answers=database_answers,
+        seat_generation=no_seat,
+        keep_card=keeps_no_card,
+        person_holdings=HoldsNobody(),
+        sweep_sessions=sweeps_nothing,
+        places=InMemoryPlaceStore() if place_store is None else place_store,
+    )
+    return SignedOutApp(create_app(sign_in_configuration(issuer), build_directory, stores))
 
 
 def member_claims(*, groups: tuple[str, ...] = (LOGIN_GROUP,), username: str = "anna") -> Mapping[str, object]:

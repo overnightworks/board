@@ -23,11 +23,9 @@ from board.config.settings import (
     read_listen_settings,
     read_serve_settings,
 )
-from board.host.app import create_app
-from board.host.mcp import build_mcp, start_refusal
-from board.host.people import build_people
-from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
-from board.host.sign_in import SignInConfiguration, build_sign_in
+from board.host.app import AppStores, create_app
+from board.host.mcp import start_refusal
+from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.cards import keep_card
 from board.store.centre import centre_seat_generation
@@ -41,7 +39,7 @@ from board.store.postgres import (
     require_head,
 )
 from board.store.redis import redis_place_store
-from board.web.pages import BUILD_DIRECTORY, load_pages
+from board.web.pages import BUILD_DIRECTORY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -49,6 +47,7 @@ if TYPE_CHECKING:
 
     from agents.mcp_server import PlaceStore
     from fastapi import FastAPI
+    from sqlalchemy import Engine
     from webauth.oidc import ProviderMetadataFetch
 
     from board.config.settings import DatabaseSettings, RedisSettings
@@ -88,6 +87,21 @@ def command_line_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _outside_stores(engine: Engine, place_store: PlaceStore) -> AppStores:
+    """What the app keeps outside the process: Postgres through `engine`, and the place store."""
+    transactions = PostgresSignIn(engine, LoggingAuditSink())
+    return AppStores(
+        require_schema=partial(require_head, engine),
+        web_auth=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
+        database_answers=DatabaseReadiness(engine),
+        seat_generation=partial(centre_seat_generation, engine),
+        keep_card=partial(keep_card, engine),
+        person_holdings=PostgresPersonHoldings(transactions),
+        sweep_sessions=partial(delete_expired_sessions, engine),
+        places=place_store,
+    )
+
+
 def serve_on_migrated_database(
     settings: DatabaseSettings,
     sign_in: SignInConfiguration,
@@ -102,24 +116,8 @@ def serve_on_migrated_database(
     sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
     front follows `place_store` from the app's start."""
     with database_engine(settings) as engine:
-        transactions = PostgresSignIn(engine, LoggingAuditSink())
-        pages = load_pages(build_directory)
-        require_head(engine)
-        auth = build_sign_in(
-            sign_in,
-            pages=pages,
-            stores=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
-        )
-        mcp = build_mcp(
-            sign_in.settings,
-            sign_in.realm,
-            partial(centre_seat_generation, engine),
-            partial(keep_card, engine),
-            place_store,
-        )
-        people = build_people(sign_in.realm, PostgresPersonHoldings(transactions))
-        sweep = sweeping_while_serving(partial(delete_expired_sessions, engine), SESSION_SWEEP_INTERVAL_SECONDS)
-        run_server(create_app(pages, DatabaseReadiness(engine), auth, mcp, people, sweep), host=host, port=port)
+        stores = _outside_stores(engine, place_store)
+        run_server(create_app(sign_in, build_directory, stores), host=host, port=port)
 
 
 def migrate_database(settings: DatabaseSettings) -> None:
