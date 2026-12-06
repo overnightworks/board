@@ -33,5 +33,5 @@ export default ts.config(
         rules: { "svelte/no-inline-styles": ["error", { allowTransitions: false }], "svelte/no-at-html-tags": "error" },
     },
     { rules: { "@typescript-eslint/no-explicit-any": "error" } },
-    { ignores: ["build/", ".svelte-kit/", "coverage/", "../src/board/web/build/"] },
+    { ignores: ["build/", ".svelte-kit/", "coverage/", "../src/board/web/build/", "src/lib/api/"] },
 );
