@@ -1,0 +1,7 @@
+claim_id = "fee60ffaccfd4dd9867e039ac07043c9"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "a782eb7011e21e25acbc3891c322940f14846570"
+branch = "fix/sonar-app-shell"
+scope = ["sonar-project.properties"]
+opened_commit = "46c6a72a533c18925e40f899eb78580bccc3b98e"
