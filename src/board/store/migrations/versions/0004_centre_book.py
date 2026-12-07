@@ -11,20 +11,22 @@ from alembic import op
 revision = "0004"
 down_revision = "0003"
 
-ACCOUNT_ID = "accounts.id"
+ACCOUNTS_ID_COLUMN = "accounts.id"
 
 
 def upgrade() -> None:
     op.create_table(
         "centre_book",
-        sa.Column("agent_account_id", sa.Text(), sa.ForeignKey(ACCOUNT_ID, ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "agent_account_id", sa.Text(), sa.ForeignKey(ACCOUNTS_ID_COLUMN, ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("epoch", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("invitation_id", sa.Text()),
         sa.Column("invitation_expires_at", sa.DateTime(timezone=True)),
-        sa.Column("invitation_owner_id", sa.Text(), sa.ForeignKey(ACCOUNT_ID, ondelete="RESTRICT")),
+        sa.Column("invitation_owner_id", sa.Text(), sa.ForeignKey(ACCOUNTS_ID_COLUMN, ondelete="RESTRICT")),
         sa.Column("invitation_bound_to", sa.Text()),
-        sa.Column("invitation_inviter_id", sa.Text(), sa.ForeignKey(ACCOUNT_ID, ondelete="RESTRICT")),
-        sa.Column("ended_inviter_id", sa.Text(), sa.ForeignKey(ACCOUNT_ID, ondelete="RESTRICT")),
+        sa.Column("invitation_inviter_id", sa.Text(), sa.ForeignKey(ACCOUNTS_ID_COLUMN, ondelete="RESTRICT")),
+        sa.Column("ended_inviter_id", sa.Text(), sa.ForeignKey(ACCOUNTS_ID_COLUMN, ondelete="RESTRICT")),
         sa.Column("ended_outcome", sa.Text()),
         sa.Column("ended_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint("epoch >= 0", name="centre_book_epoch_is_not_negative"),
