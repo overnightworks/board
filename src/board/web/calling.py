@@ -24,7 +24,6 @@ from agents.calling import (
     ControlRowState,
     Invited,
     InviteRefusal,
-    OfferState,
     SeatedFacts,
     after_send_away,
     control_refusal,
@@ -253,9 +252,9 @@ def _send_away(
     if not isinstance(facts, SeatedFacts):
         return change, ControlRefusal.AGENT_UNAVAILABLE
     answer = offer(change.after[target], facts, now=reads.now).answer
-    if answer is not OfferState.HERE:
+    if isinstance(answer, InviteRefusal):
         # An offer on the facts of a seat is the here row or a refusal.
-        return change, control_refusal(cast("InviteRefusal", answer))
+        return change, control_refusal(answer)
     return sending_away(change, target, after_send_away(change.after[target])), None
 
 
