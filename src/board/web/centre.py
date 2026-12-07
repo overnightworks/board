@@ -174,19 +174,22 @@ def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = Fal
     """The change with the entry the act decided for the agent, which the act wrote, and with the agent seated when the
     act seated it."""
     return Change(
-        change.before,
-        {**change.after, agent: entry},
-        change.was_seated,
-        frozenset([*change.is_seated, *([agent] if seated else [])]),
-        change.seats,
+        before=change.before,
+        after={**change.after, agent: entry},
+        was_seated=change.was_seated,
+        is_seated=frozenset([*change.is_seated, *([agent] if seated else [])]),
+        seats=change.seats,
     )
 
 
 def sending_away(change: Change, agent: str, entry: BookEntry) -> Change:
     """The change with the entry the act wrote for the agent it sent away, and with the agent no longer seated."""
-    decided = deciding(change, agent, entry)
     return Change(
-        decided.before, decided.after, decided.was_seated, frozenset(change.is_seated) - {agent}, decided.seats
+        before=change.before,
+        after={**change.after, agent: entry},
+        was_seated=change.was_seated,
+        is_seated=frozenset(change.is_seated) - {agent},
+        seats=change.seats,
     )
 
 
