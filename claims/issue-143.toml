@@ -1,0 +1,7 @@
+claim_id = "7f07694319d9470a8fbaf5a1fe8642b7"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "523cf0d83f9412e32fc226b84a95854f3843b506"
+branch = "claude/issue-143-move-webauth-to-v0-58-0"
+scope = ["pyproject.toml", "tests/support/sign_in.py", "uv.lock"]
+opened_commit = "f18e84eed29d0ec35a7155c516606f1bf4554c3a"
