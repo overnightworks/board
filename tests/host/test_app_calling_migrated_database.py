@@ -31,10 +31,8 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
-    a_seat_of,
     an_invitation_by,
     put_in_the_book,
-    put_the_agent_in_a_seat,
     serve_the_centre,
     the_book_holds,
     the_owner_leaves,
@@ -43,7 +41,7 @@ from tests.support.calling import (
     the_viewer_and_the_owner_agree,
 )
 from tests.support.mcp import AGENT_SUBJECT
-from tests.support.people import seed_account
+from tests.support.people import seat_account, seed_account
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -423,7 +421,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
 
     def send_away(centre: ServedCentre) -> None:
         put_in_the_book(BookEntry(epoch=3))
-        put_the_agent_in_a_seat(a_seat_of())
+        seat_account(AGENT_SUBJECT, owner=OWNER, name=AGENT_NAME)
         seated_rows = centre.rows()
         window_before = centre.window()
 
@@ -453,7 +451,7 @@ def test_a_send_away_that_waited_on_the_lock_while_another_removed_the_seat_answ
 ) -> None:
     def send_away(centre: ServedCentre) -> None:
         put_in_the_book(BookEntry(epoch=3))
-        put_the_agent_in_a_seat(a_seat_of())
+        seat_account(AGENT_SUBJECT, owner=OWNER, name=AGENT_NAME)
         with (
             ThreadPoolExecutor(max_workers=1) as pool,
             database_engine(read_database_settings()) as engine,

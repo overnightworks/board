@@ -268,13 +268,6 @@ def put_in_the_book(entry: BookEntry) -> None:
         book.save(AGENT_SUBJECT, entry)
 
 
-def put_the_agent_in_a_seat(seat: Seat) -> None:
-    """The agent seated as `seat` says, the way the app seats it: under the lock of its row."""
-    with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
-        book.entries([AGENT_SUBJECT])
-        book.seat(AGENT_SUBJECT, generation=seat.generation, owner=seat.owner, name=seat.name, keep_days=None)
-
-
 def the_seats_hold() -> Mapping[str, Seat]:
     """The seats as the database holds them."""
     with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
