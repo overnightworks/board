@@ -130,6 +130,33 @@ def test_each_stay_reads_a_window_generation_of_its_own(
     assert len(set(generations)) == 2
 
 
+def test_an_accept_from_before_the_send_away_is_stale_and_leaves_no_seat_and_the_book_as_it_was(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def accept_after_the_send_away(centre: ServedCentre) -> None:
+        put_in_the_book(an_open_call())
+        centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+        assert centre.send_away().status_code == HTTPStatus.OK
+        put_in_the_book(BookEntry(epoch=the_book_holds().epoch, invitation=an_open_call().invitation))
+        before = the_book_holds()
+
+        answer = centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+
+        assert answer == ToolOutcome(
+            AcceptInvitationRefused(refused=AcceptInvitationRefusal.STALE_INVITATION).model_dump_json(), is_error=True
+        )
+        assert (seats_written(migrated_database), the_book_holds()) == ([], before)
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        accept_after_the_send_away,
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
 @dataclass(frozen=True)
 class RefusedAccept:
     """An accept agents refuses and what it leaves: the refusal, how the call ended (none when it stands), the inviter's
