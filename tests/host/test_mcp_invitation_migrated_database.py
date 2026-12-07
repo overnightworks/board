@@ -4,6 +4,7 @@ or changes nothing, and a decline ends the call busy."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -120,8 +121,7 @@ def test_each_stay_reads_a_window_generation_of_its_own(
             window = centre.window()
             assert window is not None
             generations.append(window.generation)
-            with migrated_database.connect() as connection:
-                connection.execute("DELETE FROM centre_seats")
+            assert centre.send_away().status_code == HTTPStatus.OK
 
     serve_the_centre(
         migrated_database, build_directory, issuer, mcp_url, stay_twice, **the_viewer_and_the_owner_agree()
