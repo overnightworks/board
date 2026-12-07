@@ -39,7 +39,7 @@ from webauth.oidc_login import AccessTokenRefusal, AccessTokenRefusalReason
 from webauth.ports import AuthenticatedUser, StoreUnavailableError
 from webauth.postgres import SessionStoreError
 
-from board.web.centre import CENTRE, TOLD_FOR, save_changes, settled, wake_changed_standings
+from board.web.centre import CENTRE, TOLD_FOR, save_changes, settle_locked, wake_changed_standings
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -184,10 +184,10 @@ async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member
 
 
 def _settle_and_call(book: CentreBook, reads: _Reads, target: str | None) -> _Settled:
-    """The one act of a read or a press: settles every listed agent's entry under its lock, lets the call to `target`
-    open an invitation or refuse, and writes what changed."""
-    before = book.entries(list(reads.facts))
-    after = {agent: settled(entry, reads.present, reads.now) for agent, entry in before.items()}
+    """The one act of a read or a press: settles every listed agent's entry under its lock, then lets the call to
+    `target` open an invitation or refuse, and writes what changed."""
+    before, settled_entries = settle_locked(book, list(reads.facts), reads.present, reads.now)
+    after = dict(settled_entries)
     refusal = None
     if target is not None:
         decision = invite(
@@ -197,7 +197,7 @@ def _settle_and_call(book: CentreBook, reads: _Reads, target: str | None) -> _Se
             after[target] = decision.entry
         else:
             refusal = control_refusal(decision)
-    save_changes(book, before, after)
+    save_changes(book, settled_entries, after)
     return _Settled(before, after, refusal)
 
 

@@ -90,13 +90,15 @@ def save_changes(book: CentreBook, before: Mapping[str, BookEntry], after: Mappi
             book.save(agent, entry)
 
 
-def settle_locked(book: CentreBook, agent: str, present: Collection[str], now: datetime) -> tuple[BookEntry, BookEntry]:
-    """The agent's entry as the transaction reads it under its lock, and settled; the settled entry is written when it
-    differs."""
-    before = book.entries([agent])
-    after = {agent: settled(before[agent], present, now)}
+def settle_locked(
+    book: CentreBook, agents: Collection[str], present: Collection[str], now: datetime
+) -> tuple[Mapping[str, BookEntry], Mapping[str, BookEntry]]:
+    """The entries of the agents as the transaction reads them under their lock, and settled; the settled entries that
+    differ are written."""
+    before = book.entries(agents)
+    after = {agent: settled(entry, present, now) for agent, entry in before.items()}
     save_changes(book, before, after)
-    return before[agent], after[agent]
+    return before, after
 
 
 async def wake_changed_standings(
@@ -165,14 +167,13 @@ class CentreResources(MemberResources):
         entry = await self._on_the_book(lambda book: book.entry_unlocked(agent))
         settled_entry = settled(entry, present, now)
         if settled_entry != entry:
-            before, settled_entry = await self._on_the_book(
-                partial(settle_locked, agent=agent, present=present, now=now)
-            )
+            before, after = await self._on_the_book(partial(settle_locked, agents=[agent], present=present, now=now))
+            settled_entry = after[agent]
             await wake_changed_standings(
                 self._wake,
                 caller.principal.iss,
-                before={agent: before},
-                after={agent: settled_entry},
+                before=before,
+                after=after,
                 seated={agent} if seated else (),
                 now=now,
             )
