@@ -1,5 +1,5 @@
 claim_id = "1b9ffe753cc642be98f35adc960373dd"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
 role = "builder"
 base = "62eb4dfc4a0188d3d665d88f82b65c69abb76ca6"
 branch = "claude/issue-139-3c-1b-he-sends-it-away-and-the-here-row"
