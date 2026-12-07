@@ -11,9 +11,9 @@ from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from fastapi.testclient import TestClient
 from webauth.postgres import SessionStoreError
-from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores
 from webauth_testing import FakeIssuer
+from webauth_testing.single_process_stores import SingleProcessStores
 
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
