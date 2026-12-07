@@ -11,7 +11,7 @@ from webauth.config import WebAuthSettingError
 from webauth.middleware import BearerGate
 from webauth.session_groups import SessionGroups
 
-from board.host.mcp import build_mcp, on_a_thread, standing_wake
+from board.host.mcp import build_mcp, on_a_thread
 from board.host.people import build_people
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in, refused_setting
@@ -42,15 +42,14 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
-    answer, the seat reader, the card keeper, the holdings of a person, the sweep of expired sessions, the place store
-    and the leases it keeps, the accounts that hold a live session at a time under a session lifetime, the list of who
-    shares places with agents, and the centre's book of calls, which `open_centre_book` opens as one transaction.
+    answer, the card keeper, the holdings of a person, the sweep of expired sessions, the place store and the leases it
+    keeps, the accounts that hold a live session at a time under a session lifetime, the list of who shares places with
+    agents, and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
     `require_schema` raises `StartRefusedError` for a store that is not at this image's schema."""
 
     require_schema: Callable[[], None]
     web_auth: WebAuthStores
     database_answers: Callable[[], Awaitable[bool]]
-    seat_generation: Callable[[str], str | None]
     keep_card: KeepsCard[bool]
     person_holdings: PersonHoldings
     sweep_sessions: Sweep
@@ -95,16 +94,16 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     mcp = build_mcp(
         sign_in.settings,
         sign_in.realm,
-        stores.seat_generation,
         stores.keep_card,
         stores.places,
         now,
         present,
+        stores.sharing_list,
         on_the_book,
     )
     people = build_people(sign_in.realm, stores.person_holdings)
     sweep = sweeping_while_serving(stores.sweep_sessions, SESSION_SWEEP_INTERVAL_SECONDS)
-    readers = _calling_readers(sign_in.settings.oidc_issuer, auth, mcp, stores, now, present, on_the_book)
+    readers = _calling_readers(auth, mcp, stores)
     return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers)
 
 
@@ -121,28 +120,14 @@ def _present(stores: AppStores, lifetime: SessionLifetime) -> PresentAt:
     return on_a_thread(present)
 
 
-def _calling_readers(
-    issuer: str,
-    auth: WebAuth,
-    mcp: McpMount,
-    stores: AppStores,
-    now: Callable[[], datetime],
-    present: PresentAt,
-    on_the_book: OnTheCentreBook,
-) -> CallingReaders:
-    """What the centre's agents route reads: the groups of a session fresh from the issuer, who is present, the members
-    that listen on their standing and their leases, the seats, and the book of calls with the wake of a standing."""
+def _calling_readers(auth: WebAuth, mcp: McpMount, stores: AppStores) -> CallingReaders:
+    """What the centre's agents route reads: the groups of a session fresh from the issuer, the members that listen on
+    their standing and their leases, and what an act on the centre's book reads and runs."""
     return CallingReaders(
-        now=now,
         groups_of=SessionGroups(auth.relying_party, stores.web_auth.sessions, auth.config).of_connection,
-        present=present,
         listeners=partial(mcp.changes.listeners, STANDING_URI),
         member_facts=mcp.leases.facts,
-        seat_generation=on_a_thread(stores.seat_generation),
-        sharing_list=stores.sharing_list,
-        on_the_book=on_the_book,
-        standing_changed=standing_wake(mcp.changes),
-        issuer=issuer,
+        centre=mcp.acts,
         row_key=partial(row_key, auth.config.signing_key),
     )
 

@@ -1,24 +1,31 @@
 """The centre as a place an agent account is a member of: its standing, which says where the account stands, the window
 the MCP front serves to its seated account, and the book of calls that the standing reads. The book holds each agent's
-epoch and its open invitation or the call that last ended without a seat; every read of it first settles it, and a
-change of what an account's standing says wakes the account's listen after the transaction that wrote it."""
+epoch and its open invitation or the call that last ended without a seat, and the seats of the agents that sit; every
+act on it locks the entry of the agents it names, settles it, then reads the seats, and a change of what an account's
+standing says wakes the account's listen after the transaction that wrote it. The window serves present: the people
+with a live session and the seated agents."""
 
 import logging
+import secrets
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Protocol, override
 
-from agents.calling import expired, forget_told, owner_left, standing
+from agents.calling import OwnerAt, expired, forget_told, owner_left, standing
 from agents.mcp_server import Caller, MemberResources, PlaceStoreError
 from agents.member import (
     STANDING_URI,
     MemberStanding,
+    Party,
+    PartyKind,
     PlaceRef,
     PlaceWindow,
     StandingState,
     place_ref_from_window_uri,
     place_window_uri,
 )
+from agents.sharing import shares_with_agents
 from agents.turn import Principal
 
 if TYPE_CHECKING:
@@ -27,16 +34,17 @@ if TYPE_CHECKING:
 
     from agents.calling import BookEntry
     from agents.member import MemberResourceRecord, Standing
+    from agents.sharing import Admission, SharingList
 
 CENTRE = PlaceRef(kind="centre", id="centre")
 # How long the book keeps a call that ended without a seat, and with it the inviter's id, for the inviter's row. It
 # exceeds the span the page shows the outcome plus its poll interval, or the row drops the outcome early.
 TOLD_FOR = timedelta(seconds=60)
+# The bytes of randomness behind an invitation's id and a stay's generation.
+TOKEN_BYTES = 16
 
 logger = logging.getLogger(__name__)
 
-# The generation of the account's seat, or none when it has none; host supplies it from the store.
-type SeatGenerationOf = Callable[[str], Awaitable[str | None]]
 # Signals every listen of an agent account on its standing, which the front owes the member after a change.
 type WakesStanding = Callable[[Principal], Awaitable[None]]
 # The accounts that hold a live session at a time.
@@ -45,14 +53,19 @@ type PresentAt = Callable[[datetime], Awaitable[frozenset[str]]]
 
 class CentreBook(Protocol):
     """One transaction on the book, keyed by the agent account's id: `entries` reads the entry of each agent locked
-    until the transaction ends (an agent no row holds has epoch 0), `entry_unlocked` reads one with no lock and `save`
-    writes the entry of an agent that `entries` locked."""
+    until the transaction ends (an agent no row holds has epoch 0), `entry_unlocked` reads one with no lock, `seats`
+    reads the generation of each seat as the transaction sees it, `save` writes the entry of an agent that `entries`
+    locked and `seat` seats such an agent. Every act reads `seats` after `entries`."""
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]: ...
 
     def entry_unlocked(self, agent: str) -> BookEntry: ...
 
+    def seats(self) -> Mapping[str, str]: ...
+
     def save(self, agent: str, entry: BookEntry) -> None: ...
+
+    def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None: ...
 
 
 class OnTheCentreBook(Protocol):
@@ -60,6 +73,46 @@ class OnTheCentreBook(Protocol):
     raises. A store that fails raises `StoreUnavailableError` or `SessionStoreError`."""
 
     async def __call__[Result](self, act: Callable[[CentreBook], Result], /) -> Result: ...
+
+
+@dataclass(frozen=True)
+class CentreActs:
+    """What an act on the centre's book reads and runs, each of the app's stores or clock: `now`, who is `present`, the
+    `sharing_list` of who shares places with agents, `on_the_book` the one transaction on the book, `wake` the wake of
+    an agent's listen on its standing and the `issuer` of every principal."""
+
+    now: Callable[[], datetime]
+    present: PresentAt
+    sharing_list: Callable[[], SharingList | None]
+    on_the_book: OnTheCentreBook
+    wake: WakesStanding
+    issuer: str
+
+
+@dataclass(frozen=True)
+class Change:
+    """What an act did to the agents it locked: their entries as it read them and as it left them, and the accounts that
+    held a seat before it and after it."""
+
+    before: Mapping[str, BookEntry]
+    after: Mapping[str, BookEntry]
+    was_seated: Collection[str]
+    is_seated: Collection[str]
+
+
+def new_token() -> str:
+    """A fresh random token, for an invitation's id and for the generation of a stay."""
+    return secrets.token_urlsafe(TOKEN_BYTES)
+
+
+def admission_of(sharing_list: SharingList | None, issuer: str, present: Collection[str], now: datetime) -> Admission:
+    """Whether everyone present is known to share places with agents, on `sharing_list`."""
+    return shares_with_agents(sharing_list, [Principal(iss=issuer, sub=sub) for sub in present], now, unidentified=0)
+
+
+def owner_at(owner: str, present: Collection[str]) -> OwnerAt:
+    """Where the agent's owner is: at the centre while the owner holds a live session, else absent from it."""
+    return OwnerAt.AT_BINDING if owner in present else OwnerAt.ABSENT
 
 
 def settled(entry: BookEntry, present: Collection[str], now: datetime) -> BookEntry:
@@ -90,64 +143,60 @@ def save_changes(book: CentreBook, before: Mapping[str, BookEntry], after: Mappi
             book.save(agent, entry)
 
 
-def settle_locked(
-    book: CentreBook, agents: Collection[str], present: Collection[str], now: datetime
-) -> tuple[Mapping[str, BookEntry], Mapping[str, BookEntry]]:
-    """The entries of the agents as the transaction reads them under their lock, and settled; the settled entries that
-    differ are written."""
+def settle_locked(book: CentreBook, agents: Collection[str], present: Collection[str], now: datetime) -> Change:
+    """The entries of the agents as the transaction reads them under their lock, and settled, then the seats read after
+    the lock; the settled entries that differ are written."""
     before = book.entries(agents)
     after = {agent: settled(entry, present, now) for agent, entry in before.items()}
     save_changes(book, before, after)
-    return before, after
+    seated = frozenset(book.seats())
+    return Change(before, after, seated, seated)
 
 
-async def wake_changed_standings(
-    wake: WakesStanding,
-    issuer: str,
-    *,
-    before: Mapping[str, BookEntry],
-    after: Mapping[str, BookEntry],
-    seated: Collection[str],
-    now: datetime,
-) -> None:
+def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = False) -> Change:
+    """The change with the entry the act decided for the agent, which the act wrote, and with the agent seated when the
+    act seated it."""
+    return Change(
+        before=change.before,
+        after={**change.after, agent: entry},
+        was_seated=change.was_seated,
+        is_seated=frozenset([*change.is_seated, *([agent] if seated else [])]),
+    )
+
+
+async def wake_changed_standings(wake: WakesStanding, issuer: str, change: Change, *, now: datetime) -> None:
     """Wakes the agent accounts whose standing at `now` is not what it was before the transaction, once each and after
     it committed. A wake the place store fails is logged, and the change stands: the listen reads today's standing at
     its next read."""
-    for agent, entry in after.items():
-        held = agent in seated
-        if standing_of(before[agent], seated=held, now=now) != standing_of(entry, seated=held, now=now):
+    for agent, entry in change.after.items():
+        was = standing_of(change.before[agent], seated=agent in change.was_seated, now=now)
+        if was != standing_of(entry, seated=agent in change.is_seated, now=now):
             try:
                 await wake(Principal(iss=issuer, sub=agent))
             except PlaceStoreError as failure:
                 logger.exception("centre_standing.wake_failed", extra={"why": type(failure).__name__})
 
 
+def _parties(issuer: str, kind: PartyKind, accounts: Collection[str]) -> tuple[Party, ...]:
+    return tuple(Party(principal=Principal(iss=issuer, sub=account), kind=kind) for account in sorted(accounts))
+
+
 class CentreResources(MemberResources):
     """The centre's standing for an agent account, which holds the centre when it has a seat and an invitation while it
-    holds one open, and its window for a seated account, with no line and no `present`; every other address, and every
-    account without a seat for the window, is unknown. The standing settles the account's entry in memory and writes
-    it, under the entry's lock, only when the settle changes it."""
+    holds one open, and its window for a seated account, which serves present (the people with a live session and the
+    seated agents) and no line; every other address, and every account without a seat for the window, is unknown. The
+    standing settles the account's entry in memory and writes it, under the entry's lock, only when the settle changes
+    it."""
 
-    def __init__(
-        self,
-        seat_generation: SeatGenerationOf,
-        now: Callable[[], datetime],
-        present: PresentAt,
-        on_the_book: OnTheCentreBook,
-        wake: WakesStanding,
-    ) -> None:
-        self._seat_generation = seat_generation
-        self._now = now
-        self._present = present
-        self._on_the_book = on_the_book
-        self._wake = wake
+    def __init__(self, acts: CentreActs) -> None:
+        self._acts = acts
 
     @override
     async def current(self, caller: Caller) -> Collection[str]:
-        seated = await self._seat_generation(caller.principal.sub) is not None
+        seats = await self._acts.on_the_book(lambda book: book.seats())
         return [
             *([STANDING_URI] if caller.agent_account else []),
-            *([place_window_uri(CENTRE)] if seated else []),
+            *([place_window_uri(CENTRE)] if caller.principal.sub in seats else []),
         ]
 
     @override
@@ -156,26 +205,31 @@ class CentreResources(MemberResources):
             return await self._standing(caller)
         if place_ref_from_window_uri(uri) != CENTRE:
             return None
-        generation = await self._seat_generation(caller.principal.sub)
-        return None if generation is None else PlaceWindow(generation=generation, starts_at=1, entries=())
+        seats = await self._acts.on_the_book(lambda book: book.seats())
+        generation = seats.get(caller.principal.sub)
+        if generation is None:
+            return None
+        people = await self._acts.present(self._acts.now())
+        issuer = caller.principal.iss
+        return PlaceWindow(
+            generation=generation,
+            starts_at=1,
+            entries=(),
+            present=(*_parties(issuer, PartyKind.PERSON, people), *_parties(issuer, PartyKind.AGENT, seats)),
+        )
 
     async def _standing(self, caller: Caller) -> MemberStanding:
+        acts = self._acts
         agent = caller.principal.sub
-        seated = await self._seat_generation(agent) is not None
-        now = self._now()
-        present = await self._present(now)
-        entry = await self._on_the_book(lambda book: book.entry_unlocked(agent))
+        now = acts.now()
+        present = await acts.present(now)
+        entry, seats = await acts.on_the_book(lambda book: (book.entry_unlocked(agent), book.seats()))
         settled_entry = settled(entry, present, now)
+        seated = agent in seats
         if settled_entry != entry:
-            before, after = await self._on_the_book(partial(settle_locked, agents=[agent], present=present, now=now))
-            settled_entry = after[agent]
-            await wake_changed_standings(
-                self._wake,
-                caller.principal.iss,
-                before=before,
-                after=after,
-                seated={agent} if seated else (),
-                now=now,
-            )
+            change = await acts.on_the_book(partial(settle_locked, agents=[agent], present=present, now=now))
+            await wake_changed_standings(acts.wake, caller.principal.iss, change, now=now)
+            settled_entry = change.after[agent]
+            seated = agent in change.is_seated
         held = standing_of(settled_entry, seated=seated, now=now)
         return MemberStanding(standings=() if held is None else (held,))

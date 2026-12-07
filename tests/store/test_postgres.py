@@ -6,7 +6,7 @@ import psycopg
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from webauth.ports import AccountKind
 
 from board.config.secret_files import StartRefusedError
@@ -28,9 +28,19 @@ STAMP_AS_THE_FIRST_RELEASE: Final = (
     "DROP TABLE centre_book; DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
 )
 STAMP_AS_THE_SEATS_RELEASE: Final = (
-    "DROP TABLE centre_book; DROP TABLE cards; UPDATE alembic_version SET version_num = '0002'"
+    "DROP TABLE centre_book; DROP TABLE cards; "
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0002'"
 )
-STAMP_AS_THE_CARDS_RELEASE: Final = "DROP TABLE centre_book; UPDATE alembic_version SET version_num = '0003'"
+STAMP_AS_THE_CARDS_RELEASE: Final = (
+    "DROP TABLE centre_book; "
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0003'"
+)
+STAMP_AS_THE_BOOK_REVISION: Final = (
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0004'"
+)
 ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
@@ -82,20 +92,19 @@ def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accou
     assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
 
 
-def test_the_migration_lifts_the_seats_release_s_database_to_head_with_its_seats_kept(
+def test_the_migration_refuses_a_seat_without_an_owner_and_leaves_the_seats_release_at_its_revision(
     migrated_database: ScratchDatabase,
 ) -> None:
     with migrated_database.connect() as connection:
         connection.execute(STAMP_AS_THE_SEATS_RELEASE)
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
-    seat_account(migrated_database, "agent", "stay-1")
+    with migrated_database.connect() as connection:
+        connection.execute("INSERT INTO centre_seats (account_id, generation) VALUES ('agent', 'stay-1')")
+
+    with pytest.raises(IntegrityError):
+        migrate_to_head()
+
     assert migrated_database.versions() == ["0002"]
-
-    migrate_to_head()
-
-    with database_engine(read_database_settings()) as engine:
-        require_head(engine)
-    assert {"cards", "centre_book"} <= set(migrated_database.tables())
     assert migrated_database.rows("SELECT account_id, generation FROM centre_seats") == [("agent", "stay-1")]
 
 
@@ -116,6 +125,23 @@ def test_the_migration_lifts_the_cards_release_s_database_to_head_with_its_cards
     assert migrated_database.rows("SELECT item, account_id FROM cards") == [(1, "agent")]
 
 
+def test_the_migration_lifts_the_book_release_s_database_to_head_with_its_book_kept(
+    migrated_database: ScratchDatabase,
+) -> None:
+    with migrated_database.connect() as connection:
+        connection.execute(STAMP_AS_THE_BOOK_REVISION)
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection:
+        connection.execute("INSERT INTO centre_book (agent_account_id, epoch) VALUES ('agent', 3)")
+    assert migrated_database.versions() == ["0004"]
+
+    migrate_to_head()
+
+    with database_engine(read_database_settings()) as engine:
+        require_head(engine)
+    assert migrated_database.rows("SELECT agent_account_id, epoch FROM centre_book") == [("agent", 3)]
+
+
 def test_an_account_that_asked_a_card_is_not_erased_while_the_card_is_kept(migrated_database: ScratchDatabase) -> None:
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
     seed_card(migrated_database, "agent", item=1)
@@ -123,9 +149,10 @@ def test_an_account_that_asked_a_card_is_not_erased_while_the_card_is_kept(migra
         connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
 
-def test_a_seat_ends_with_its_account(migrated_database: ScratchDatabase) -> None:
+def test_a_seat_ends_with_its_agent_account(migrated_database: ScratchDatabase) -> None:
+    seed_account(migrated_database, "owner")
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
-    seat_account(migrated_database, "agent", "stay-1")
+    seat_account("agent", owner="owner")
     with migrated_database.connect() as connection:
         connection.execute("DELETE FROM accounts WHERE id = 'agent'")
 
@@ -161,9 +188,14 @@ def test_a_book_row_ends_with_its_agent_account(migrated_database: ScratchDataba
             " VALUES ('agent', 'person', 'busy', now())",
             id="the-inviter-of-an-ended-call",
         ),
+        pytest.param(
+            "INSERT INTO centre_seats (account_id, generation, owner_account_id, name)"
+            " VALUES ('agent', 'stay-1', 'person', 'Mozart')",
+            id="the-owner-of-a-seat",
+        ),
     ],
 )
-def test_an_account_that_a_book_row_names_is_not_erased_while_the_row_keeps_it(
+def test_an_account_that_a_book_row_or_a_seat_names_is_not_erased_while_it_keeps_it(
     migrated_database: ScratchDatabase, insert_row: LiteralString
 ) -> None:
     seed_account(migrated_database, "person")
@@ -200,6 +232,20 @@ def test_the_book_refuses_a_row_that_is_no_epoch_alone_invitation_or_ended_call(
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
     with migrated_database.connect() as connection, pytest.raises(psycopg.errors.CheckViolation):
         connection.execute(insert_row)
+
+
+@pytest.mark.parametrize("keep_days", [0, -1], ids=["zero-days", "minus-one-day"])
+def test_the_seats_table_refuses_a_keep_period_below_one_day(
+    migrated_database: ScratchDatabase, keep_days: int
+) -> None:
+    seed_account(migrated_database, "owner")
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    with migrated_database.connect() as connection, pytest.raises(psycopg.errors.CheckViolation):
+        connection.execute(
+            "INSERT INTO centre_seats (account_id, generation, owner_account_id, name, keep_days)"
+            " VALUES ('agent', 'stay-1', 'owner', 'Mozart', %s)",
+            [keep_days],
+        )
 
 
 def test_the_accounts_table_refuses_a_kind_that_is_neither_person_nor_agent(

@@ -10,6 +10,7 @@ from agents.calling import BookEntry
 from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from fastapi.testclient import TestClient
+from webauth.postgres import SessionStoreError
 from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores
 from webauth_testing import FakeIssuer
@@ -70,7 +71,6 @@ SENTINEL = "sentinel-value"
 REDIS_URL = "redis://redis.test:6379/0"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
-SEAT_GENERATION = "stay-1"
 
 
 def fake_issuer(client_secret: str, issuer_url: str = ISSUER_URL) -> FakeIssuer:
@@ -188,10 +188,6 @@ def single_process_stores() -> WebAuthStores:
     return WebAuthStores(sign_in=stores.transaction, sessions=lambda: nullcontext(stores.sessions))
 
 
-def no_seat(_account_id: str) -> None:
-    return None
-
-
 def these_accounts_are_live(*accounts: str) -> Callable[[datetime, SessionLifetime], frozenset[str]]:
     """The read of who holds a live session, which answers `accounts` whatever the time."""
     return lambda _at, _lifetime: frozenset(accounts)
@@ -204,22 +200,85 @@ async def nobody_is_present(_at: datetime) -> frozenset[str]:
     return frozenset()
 
 
-class HoldsNoCall:
-    """A book that holds no call and takes none: it reads every agent at epoch 0, and a write fails the test."""
+@dataclass(frozen=True)
+class Seating:
+    """A seat an act wrote: the agent and the stay's generation, the owner and name and the keep period."""
+
+    agent: str
+    generation: str
+    owner: str
+    name: str
+    keep_days: int | None
+
+
+class InMemoryBook:
+    """A book in memory: it holds the entries and the seats it is given, reads an agent no entry holds at epoch 0, and
+    keeps what an act saves and seats."""
+
+    def __init__(self, entries: Mapping[str, BookEntry] | None = None, seats: Mapping[str, str] | None = None) -> None:
+        self._entries = dict(entries or {})
+        self._seats = dict(seats or {})
+        self.saved: list[tuple[str, BookEntry]] = []
+        self.seatings: list[Seating] = []
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
-        return {agent: BookEntry(epoch=0) for agent in agents}
+        return {agent: self.entry_unlocked(agent) for agent in agents}
 
     def entry_unlocked(self, agent: str) -> BookEntry:
-        return BookEntry(epoch=0)
+        return self._entries.get(agent, BookEntry(epoch=0))
 
+    def seats(self) -> Mapping[str, str]:
+        return dict(self._seats)
+
+    def save(self, agent: str, entry: BookEntry) -> None:
+        self.saved.append((agent, entry))
+        self._entries[agent] = entry
+
+    def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
+        self.seatings.append(Seating(agent, generation, owner, name, keep_days))
+        self._seats[agent] = generation
+
+
+class HoldsNoCall(InMemoryBook):
+    """A book that holds no call and takes none: it reads every agent at epoch 0, seats the agents it is given, and a
+    write fails the test."""
+
+    def __init__(self, *seated: str) -> None:
+        super().__init__(seats=dict.fromkeys(seated, "a-stay"))
+
+    @override
     def save(self, agent: str, entry: BookEntry) -> None:
         raise AssertionError((agent, entry))
 
+    @override
+    def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
+        raise AssertionError((agent, generation, owner, name, keep_days))
+
+
+class FailsToLock(HoldsNoCall):
+    """A book that reads its seats and fails at the lock an act takes first, as a store that fails under an act does."""
+
+    @override
+    def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
+        raise SessionStoreError("failed")
+
 
 @contextmanager
-def a_book_that_holds_no_call() -> Generator[CentreBook]:
-    yield HoldsNoCall()
+def a_book_that_fails_to_lock() -> Generator[CentreBook]:
+    yield FailsToLock()
+
+
+def a_book_that_seats(*accounts: str) -> Callable[[], AbstractContextManager[CentreBook]]:
+    """The opener of a book that holds no call and seats the `accounts`."""
+
+    @contextmanager
+    def open_book() -> Generator[CentreBook]:
+        yield HoldsNoCall(*accounts)
+
+    return open_book
+
+
+a_book_that_holds_no_call = a_book_that_seats()
 
 
 async def on_a_book_that_holds_no_call[Result](act: Callable[[CentreBook], Result], /) -> Result:
@@ -258,18 +317,15 @@ def composed_app(
     place_store: AgentPlaceStore | None = None,
     *,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
-    seated: Collection[str] = (),
     sharing_list: Callable[[], SharingList | None] = no_sharing_list,
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
 ) -> SignedOutApp:
-    """The app over single-process stores, in which `live_accounts` answers who holds a live session, the accounts of
-    `seated` hold the seat at the centre, `sharing_list` answers the list and `open_centre_book` opens the book of
-    calls, which by default holds none."""
+    """The app over single-process stores, in which `live_accounts` answers who holds a live session, `sharing_list`
+    answers the list and `open_centre_book` opens the book of calls and seats, which by default holds none."""
     stores = AppStores(
         require_schema=lambda: None,
         web_auth=single_process_stores(),
         database_answers=database_answers,
-        seat_generation=lambda account_id: SEAT_GENERATION if account_id in seated else None,
         keep_card=keeps_no_card,
         person_holdings=HoldsNobody(),
         sweep_sessions=sweeps_nothing,

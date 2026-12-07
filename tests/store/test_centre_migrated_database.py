@@ -1,6 +1,7 @@
 """Who the centre counts as present and what its book holds, over a migrated database: an account holds a live session
 exactly when webauth's session gate admits the session it opened, whatever the row's times say; the book reads back
-what it saved, locks the rows it reads until its transaction ends, and keeps nothing of a transaction that fails."""
+what it saved and the seats it wrote, locks the rows it reads until its transaction ends, and keeps nothing of a
+transaction that fails."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
+from agents.member import LARGEST_KEEP_DAYS
 from fastapi.testclient import TestClient
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
@@ -204,19 +206,49 @@ def test_an_agent_without_an_account_reads_epoch_zero_and_gets_no_row(
     assert (entries, rows_of_the_book(migrated_database)) == ({"agent-without-an-account": BookEntry(epoch=0)}, [])
 
 
-def save_and_fail(engine: Engine) -> None:
+def seat_save_and_fail(engine: Engine) -> None:
     with open_centre_book(engine) as book:
         book.entries([AGENT])
+        book.seat(AGENT, generation="stay-1", owner=OWNER, name="Mozart", keep_days=None)
         book.save(AGENT, BookEntry(epoch=5))
         raise ZeroDivisionError
 
 
 @pytest.mark.usefixtures("book_accounts")
-def test_an_act_that_raises_keeps_nothing(migrated_database: ScratchDatabase, engine: Engine) -> None:
+def test_an_act_that_raises_keeps_neither_the_seat_nor_the_entry(
+    migrated_database: ScratchDatabase, engine: Engine
+) -> None:
     with pytest.raises(ZeroDivisionError):
-        save_and_fail(engine)
+        seat_save_and_fail(engine)
 
-    assert rows_of_the_book(migrated_database) == []
+    assert (rows_of_the_book(migrated_database), migrated_database.rows("SELECT count(*) FROM centre_seats")) == (
+        [],
+        [(0,)],
+    )
+
+
+@pytest.mark.usefixtures("book_accounts")
+@pytest.mark.parametrize(
+    "keep_days",
+    [
+        pytest.param(None, id="no-keep-period"),
+        pytest.param(1, id="one-day"),
+        pytest.param(LARGEST_KEEP_DAYS, id="the-largest-keep-period"),
+    ],
+)
+def test_a_seat_reads_back_as_written(
+    migrated_database: ScratchDatabase, engine: Engine, keep_days: int | None
+) -> None:
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.seat(AGENT, generation="stay-1", owner=OWNER, name="Mozart", keep_days=keep_days)
+
+    with open_centre_book(engine) as book:
+        seats = book.seats()
+    assert seats == {AGENT: "stay-1"}
+    assert migrated_database.rows(
+        "SELECT account_id, generation, owner_account_id, name, keep_days FROM centre_seats"
+    ) == [(AGENT, "stay-1", OWNER, "Mozart", keep_days)]
 
 
 @pytest.mark.usefixtures("book_accounts")

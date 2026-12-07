@@ -34,7 +34,9 @@ from tests.support.mcp import AGENT_SUBJECT, listening_on, resource_token, resou
 from tests.support.sign_in import (
     LOGIN_GROUP,
     UnreadablePlaceStore,
+    a_book_that_fails_to_lock,
     a_book_that_holds_no_call,
+    a_book_that_seats,
     composed_app,
     member_claims,
     sign_in,
@@ -67,7 +69,7 @@ def centre_of(
     *,
     place_store: AgentPlaceStore | None = None,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] | None = None,
-    open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
+    open_centre_book: Callable[[], AbstractContextManager[CentreBook]] | None = None,
 ) -> Generator[TestClient]:
     """The viewer's client, signed in at the app, while the agent is as `scene` says and the app serves on a loopback
     port. `place_store`, `live_accounts` and `open_centre_book` replace what the scene arranges."""
@@ -76,9 +78,8 @@ def centre_of(
         issuer,
         place_store=place_store,
         live_accounts=live_accounts or these_accounts_are_live(*scene.present),
-        seated=(AGENT_SUBJECT,) if scene.seated else (),
         sharing_list=lambda: scene.sharing_list,
-        open_centre_book=open_centre_book,
+        open_centre_book=open_centre_book or a_book_that_seats(*([AGENT_SUBJECT] if scene.seated else [])),
     )
     viewer = served.client()
     sign_in(viewer, issuer, VIEWER, member_claims(groups=scene.groups))
@@ -167,10 +168,6 @@ def a_failing_session_store(_at: datetime, _lifetime: SessionLifetime) -> frozen
     raise SessionStoreError("failed")
 
 
-def a_failing_book() -> AbstractContextManager[CentreBook]:
-    raise SessionStoreError("failed")
-
-
 def press(viewer: TestClient, key: str) -> Response:
     """The viewer's call of the agent whose row key is `key`, as the page makes it."""
     return viewer.post(CENTRE_AGENT_CALL_PATH.format(key=key), headers=SAME_ORIGIN)
@@ -201,7 +198,7 @@ def press(viewer: TestClient, key: str) -> Response:
             a_book_that_holds_no_call,
             id="the-session-store-fails",
         ),
-        pytest.param(Scene(), None, None, a_failing_book, id="the-book-fails"),
+        pytest.param(Scene(), None, None, a_book_that_fails_to_lock, id="the-book-fails"),
     ],
 )
 def test_a_store_that_fails_answers_try_again(
@@ -326,7 +323,9 @@ def test_an_agents_row_key_is_stable_and_names_no_account(
 def test_an_agent_accounts_standing_holds_the_centre_exactly_when_it_has_a_seat(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str, seated: bool, standings: list[Standing]
 ) -> None:
-    served = composed_app(build_directory, issuer, seated=(AGENT_SUBJECT,) if seated else ())
+    served = composed_app(
+        build_directory, issuer, open_centre_book=a_book_that_seats(*([AGENT_SUBJECT] if seated else []))
+    )
     token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
     with bound_loopback_socket() as listener, serving_on_loopback(served.app, listener):
         standing = standing_read_by(listener.getsockname()[1], mcp_url, token)

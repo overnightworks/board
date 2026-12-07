@@ -5,33 +5,52 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, override
 
 import httpx2
+from agents.calling import OpenInvitation
 from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_server.place_store import ResourceChange
-from agents.member import STANDING_URI
+from agents.member import (
+    STANDING_URI,
+    AcceptInvitationArguments,
+    DeclineInvitationArguments,
+    DeclineInvitationReason,
+)
 from agents.sharing import SharingList
+from agents.tools import ToolOutcome
 from starlette.requests import Request
 
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
 from board.web.calling import CALLING_GROUP, CENTRE_AGENT_CALL_PATH, CENTRE_AGENTS_PATH, calling_readers
+from board.web.centre import CENTRE
 from tests.support.loopback import ToLoopbackSync, bound_loopback_socket, serving_on_loopback
-from tests.support.mcp import AGENT_SUBJECT, Listen, listening_on, resource_token, standing_read_by
+from tests.support.mcp import (
+    AGENT_OWNER,
+    AGENT_SUBJECT,
+    Listen,
+    listening_on,
+    resource_token,
+    standing_read_by,
+    tool_called_by,
+    window_read_by,
+)
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import ISSUER_URL, LOGIN_GROUP, PUBLIC_ORIGIN, member_claims, sign_in
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection, Mapping
     from pathlib import Path
 
     from agents.calling import BookEntry
     from agents.mcp_server.place_store import PlaceSignal
-    from agents.member import MemberStanding
+    from agents.member import MemberFacts, MemberStanding, PlaceRef, PlaceWindow
+    from agents.turn import JsonObject, Principal
     from fastapi import FastAPI
     from httpx2 import Response
     from starlette.types import ASGIApp
@@ -40,10 +59,13 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 VIEWER = "viewer-subject"
-OWNER = "owner-account"
+OWNER = AGENT_OWNER
 AGENT_NAME = "Beethoven"
 # What a press carries for webauth's origin check when its page made it.
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
+
+
+INVITATION_ID = "standing-invitation"
 
 
 class Agent(StrEnum):
@@ -60,6 +82,38 @@ def a_list_of(*yes: str) -> SharingList:
         public=frozenset(),
         agent_accounts=frozenset(),
     )
+
+
+def the_owner_leaves(database: ScratchDatabase) -> None:
+    """Ends every session of the agent's owner, so that the owner is no longer present."""
+    with database.connect() as connection:
+        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
+
+
+def the_viewer_and_the_owner_agree() -> dict[str, object]:
+    """What `main` takes so that a call or an accept is judged on a list on which everyone present said yes."""
+    return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}
+
+
+def an_invitation_by(inviter: str, ends: datetime) -> OpenInvitation:
+    """The invitation `inviter` holds open until `ends`, for the agent's owner at the centre."""
+    return OpenInvitation(id=INVITATION_ID, expires_at=ends, owner=OWNER, bound_to=CENTRE.id, inviter=inviter)
+
+
+def accept_arguments(
+    *, invitation: str = INVITATION_ID, epoch: int, place: PlaceRef = CENTRE, keep_days: int | None = None
+) -> JsonObject:
+    """The arguments of the agent's accept, as the library declares them."""
+    return AcceptInvitationArguments(place=place, invitation=invitation, epoch=epoch, keep_days=keep_days).model_dump(
+        mode="json"
+    )
+
+
+def decline_arguments(*, invitation: str = INVITATION_ID, epoch: int, place: PlaceRef = CENTRE) -> JsonObject:
+    """The arguments of the agent's decline, as the library declares them."""
+    return DeclineInvitationArguments(
+        place=place, invitation=invitation, epoch=epoch, reason=DeclineInvitationReason.BUSY
+    ).model_dump(mode="json")
 
 
 @dataclass(frozen=True)
@@ -103,6 +157,14 @@ class WakeRecordingPlaceStore(InMemoryPlaceStore):
         ]
 
 
+class LeaseFactsLosingPlaceStore(InMemoryPlaceStore):
+    """A place store that has lost the facts of every lease, as a store does that lost its data."""
+
+    @override
+    async def facts(self, principals: Collection[Principal]) -> Mapping[Principal, MemberFacts]:
+        return {}
+
+
 class PublishRefusingPlaceStore(InMemoryPlaceStore):
     """A place store that refuses to publish a signal."""
 
@@ -131,12 +193,27 @@ class ServedCentre:
     def agents(self) -> Response:
         return self.viewer.get(CENTRE_AGENTS_PATH)
 
+    def rows(self) -> list[tuple[str, str, str | None]]:
+        """The state and name of each row the viewer's control lists, and the outcome of a row that shows one."""
+        answer = self.agents()
+        assert answer.status_code == HTTPStatus.OK
+        return [(row["state"], row["name"], row.get("outcome")) for row in answer.json()["rows"]]
+
     def press(self) -> Response:
         key = row_key_of(self.app, AGENT_SUBJECT)
         return self.viewer.post(CENTRE_AGENT_CALL_PATH.format(key=key), headers=SAME_ORIGIN)
 
     def standing(self) -> MemberStanding:
         return standing_read_by(self.port, self.mcp_url, self.token)
+
+    def answer(self, tool: str, arguments: JsonObject) -> ToolOutcome:
+        """The outcome of the agent's call of `tool`."""
+        outcome = tool_called_by(self.port, self.mcp_url, self.token, tool, arguments, None)
+        assert isinstance(outcome, ToolOutcome)
+        return outcome
+
+    def window(self) -> PlaceWindow | None:
+        return window_read_by(self.port, self.mcp_url, self.token, CENTRE)
 
 
 def serve_the_centre(

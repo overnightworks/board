@@ -20,7 +20,7 @@ from webauth.ports import AccountKind
 from tests.support.access_token import access_token
 from tests.support.loopback import LOOPBACK_HOST, ToLoopback
 from tests.support.people import seat_account, seed_account
-from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN, SEAT_GENERATION
+from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator, Mapping
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}})
 AGENT_CLIENT_ID = "agent-mozart"
 AGENT_SUBJECT = "agent-subject"
+AGENT_OWNER = "owner-account"
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 
 
@@ -53,7 +54,7 @@ def resource_token(issuer: FakeIssuer, url: str, subject: str, claims: Mapping[s
             "azp": AGENT_CLIENT_ID,
             "scope": MCP_SCOPE,
             "groups": [AGENT_GROUP, MCP_GROUP],
-            "agent_owner": "owner-account",
+            "agent_owner": AGENT_OWNER,
             "agent_name": "Mozart",
             **(claims or {}),
         },
@@ -205,7 +206,8 @@ def lease_of(store: AgentPlaceStore, subject: str) -> MemberFacts | None:
     return asyncio.run(store.facts([principal])).get(principal)
 
 
-def seat_the_agent(database: ScratchDatabase) -> None:
-    """The agent's account and its seat at the centre."""
+def seat_the_agent(database: ScratchDatabase, generation: str = "stay-1") -> None:
+    """The agent's account and its owner's, and the agent's seat at the centre for the stay of `generation`."""
+    seed_account(database, AGENT_OWNER)
     seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
-    seat_account(database, AGENT_SUBJECT, SEAT_GENERATION)
+    seat_account(AGENT_SUBJECT, owner=AGENT_OWNER, generation=generation)

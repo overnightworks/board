@@ -1,6 +1,7 @@
-"""The centre's seats, who is present and its book of calls: which accounts sit at the centre, read for the window the
-MCP front serves, which accounts hold a live session, and each agent account's epoch with the invitation or ended call
-it holds. Nothing in the production code writes a seat yet."""
+"""The centre's seats, who is present and its book of calls: which accounts sit at the centre and with what generation,
+read for the window the MCP front serves, which accounts hold a live session, and each agent account's epoch with the
+invitation or ended call it holds. A seat is written only in the book's transaction, for an agent whose entry the same
+transaction locked, and read after that lock."""
 
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -21,15 +22,6 @@ if TYPE_CHECKING:
 
 # The columns that hold the invitation or the ended call, which a saved entry sets or clears together.
 _CALL_COLUMNS = tuple(column.name for column in centre_book.columns if column.name not in {"agent_account_id", "epoch"})
-
-
-def centre_seat_generation(engine: Engine, account_id: str) -> str | None:
-    """The generation of the account's stay at the centre, or none when the account has no seat, read in a connection
-    of its own. A database that fails raises `StoreUnavailableError` or `SessionStoreError`."""
-    with database_errors_as_store_errors(), engine.connect() as connection:
-        return connection.execute(
-            select(centre_seats.c.generation).where(centre_seats.c.account_id == account_id)
-        ).scalar_one_or_none()
 
 
 def accounts_with_a_live_session(engine: Engine, now: datetime, lifetime: SessionLifetime) -> frozenset[str]:
@@ -114,6 +106,21 @@ class PostgresCentreBook:
         the entry of epoch 0."""
         row = self._connection.execute(select(centre_book).where(centre_book.c.agent_account_id == agent)).one_or_none()
         return BookEntry(epoch=0) if row is None else _entry_of(row)
+
+    def seats(self) -> Mapping[str, str]:
+        """The generation of the stay of each account that holds a seat, as the transaction reads it."""
+        rows = self._connection.execute(select(centre_seats.c.account_id, centre_seats.c.generation))
+        return {row.account_id: row.generation for row in rows}
+
+    def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
+        """Seats the agent, whose entry an earlier `entries` of the same transaction holds locked, with its stay's
+        generation, its owner and name and the days its runner keeps what it remembers. The agent holds no seat: the
+        insert never replaces one."""
+        self._connection.execute(
+            insert(centre_seats).values(
+                account_id=agent, generation=generation, owner_account_id=owner, name=name, keep_days=keep_days
+            )
+        )
 
     def save(self, agent: str, entry: BookEntry) -> None:
         """Writes the entry as the agent's row, which an earlier `entries` of the same transaction holds locked."""
