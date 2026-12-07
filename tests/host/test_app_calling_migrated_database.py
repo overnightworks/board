@@ -369,6 +369,18 @@ def test_the_agents_own_standing_read_of_a_lapsed_invitation_reads_none_and_wake
     )
 
 
+def test_the_agents_own_standing_read_of_an_agent_with_no_row_in_the_book_reads_none_and_inserts_no_row(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def read(centre: ServedCentre) -> None:
+        standing = centre.standing()
+
+        assert list(standing.standings) == []
+        assert migrated_database.rows("SELECT agent_account_id FROM centre_book") == []
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **the_viewer_and_the_owner_agree())
+
+
 def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_invitation(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
