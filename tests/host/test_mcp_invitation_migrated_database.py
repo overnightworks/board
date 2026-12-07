@@ -115,13 +115,15 @@ def test_each_stay_reads_a_window_generation_of_its_own(
     generations: list[str] = []
 
     def stay_twice(centre: ServedCentre) -> None:
+        epoch = EPOCH
         for _ in range(2):
-            put_in_the_book(an_open_call())
-            centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+            put_in_the_book(BookEntry(epoch=epoch, invitation=an_open_call().invitation))
+            centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=epoch))
             window = centre.window()
             assert window is not None
             generations.append(window.generation)
             assert centre.send_away().status_code == HTTPStatus.OK
+            epoch = the_book_holds().epoch
 
     serve_the_centre(
         migrated_database, build_directory, issuer, mcp_url, stay_twice, **the_viewer_and_the_owner_agree()
