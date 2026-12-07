@@ -400,6 +400,7 @@ def test_a_press_on_a_key_no_listening_agent_has_answers_agent_unavailable(
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.AGENT_UNAVAILABLE})
 
 
+@pytest.mark.parametrize("path", EACH_PRESS)
 @pytest.mark.parametrize(
     "headers",
     [
@@ -408,16 +409,19 @@ def test_a_press_on_a_key_no_listening_agent_has_answers_agent_unavailable(
     ],
 )
 def test_a_press_that_another_site_made_is_refused_before_it_runs(
-    build_directory: Path, issuer: FakeIssuer, mcp_url: str, headers: dict[str, str]
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, headers: dict[str, str], path: str
 ) -> None:
     with centre_of(build_directory, issuer, mcp_url) as viewer:
-        answer = viewer.post(CENTRE_AGENT_CALL_PATH.format(key=row_key_of(viewer.app, AGENT_SUBJECT)), headers=headers)
+        answer = viewer.post(path.format(key=row_key_of(viewer.app, AGENT_SUBJECT)), headers=headers)
 
     assert answer.status_code == HTTPStatus.FORBIDDEN
 
 
-def test_a_press_without_a_session_is_refused_before_it_runs(build_directory: Path, issuer: FakeIssuer) -> None:
-    answer = press(composed_app(build_directory, issuer).client(), "a-key")
+@pytest.mark.parametrize("path", EACH_PRESS)
+def test_a_press_without_a_session_is_refused_before_it_runs(
+    build_directory: Path, issuer: FakeIssuer, path: str
+) -> None:
+    answer = press(composed_app(build_directory, issuer).client(), "a-key", path)
 
     assert answer.status_code == HTTPStatus.UNAUTHORIZED
 
