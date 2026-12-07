@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -10,7 +11,7 @@ from webauth.config import WebAuthSettingError
 from webauth.middleware import BearerGate
 from webauth.session_groups import SessionGroups
 
-from board.host.mcp import build_mcp, on_a_thread
+from board.host.mcp import build_mcp, on_a_thread, standing_wake
 from board.host.people import build_people
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in, refused_setting
@@ -21,6 +22,7 @@ from board.web.pages import load_pages, serve_pages
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from board.host.people import PeopleMount
     from board.host.session_sweep import Lifespan, Sweep
     from board.web.ask import KeepsCard
+    from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
     from board.web.pages import Pages
 
 
@@ -40,9 +43,9 @@ if TYPE_CHECKING:
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
     answer, the seat reader, the card keeper, the holdings of a person, the sweep of expired sessions, the place store
-    and the leases it keeps, the accounts that hold a live session at a time under a session lifetime, and the list of
-    who shares places with agents. `require_schema` raises `StartRefusedError` for a store that is not at this image's
-    schema."""
+    and the leases it keeps, the accounts that hold a live session at a time under a session lifetime, the list of who
+    shares places with agents, and the centre's book of calls, which `open_centre_book` opens as one transaction.
+    `require_schema` raises `StartRefusedError` for a store that is not at this image's schema."""
 
     require_schema: Callable[[], None]
     web_auth: WebAuthStores
@@ -54,6 +57,21 @@ class AppStores:
     places: AgentPlaceStore
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]]
     sharing_list: Callable[[], SharingList | None]
+    open_centre_book: Callable[[], AbstractContextManager[CentreBook]]
+
+
+def _on_the_book(open_centre_book: Callable[[], AbstractContextManager[CentreBook]]) -> OnTheCentreBook:
+    """The runner of one act on the book: the act runs on a worker thread inside one transaction, which commits when
+    the act returns and ends without a trace when it raises."""
+
+    def in_a_transaction[Result](act: Callable[[CentreBook], Result]) -> Result:
+        with open_centre_book() as book:
+            return act(book)
+
+    async def on_the_book[Result](act: Callable[[CentreBook], Result], /) -> Result:
+        return await asyncio.to_thread(in_a_transaction, act)
+
+    return on_the_book
 
 
 def _bearer_gate(mcp: McpMount, people: PeopleMount | None) -> BearerGate:
@@ -72,10 +90,21 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     stores.require_schema()
     auth = build_sign_in(sign_in, pages=pages, stores=stores.web_auth)
     now = partial(_wall_clock, auth.config.wall_clock)
-    mcp = build_mcp(sign_in.settings, sign_in.realm, stores.seat_generation, stores.keep_card, stores.places, now)
+    present = _present(stores, auth.config.session_lifetime)
+    on_the_book = _on_the_book(stores.open_centre_book)
+    mcp = build_mcp(
+        sign_in.settings,
+        sign_in.realm,
+        stores.seat_generation,
+        stores.keep_card,
+        stores.places,
+        now,
+        present,
+        on_the_book,
+    )
     people = build_people(sign_in.realm, stores.person_holdings)
     sweep = sweeping_while_serving(stores.sweep_sessions, SESSION_SWEEP_INTERVAL_SECONDS)
-    readers = _calling_readers(sign_in.settings.oidc_issuer, auth, mcp, stores, now)
+    readers = _calling_readers(sign_in.settings.oidc_issuer, auth, mcp, stores, now, present, on_the_book)
     return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers)
 
 
@@ -83,24 +112,36 @@ def _wall_clock(seconds_since_epoch: Callable[[], float]) -> datetime:
     return datetime.fromtimestamp(seconds_since_epoch(), UTC)
 
 
-def _calling_readers(
-    issuer: str, auth: WebAuth, mcp: McpMount, stores: AppStores, now: Callable[[], datetime]
-) -> CallingReaders:
-    """What the centre's agents route reads: the groups of a session fresh from the issuer, who holds a live session
-    under the gate's own lifetime, the members that listen on their standing and their leases, and the seats."""
-    lifetime = auth.config.session_lifetime
+def _present(stores: AppStores, lifetime: SessionLifetime) -> PresentAt:
+    """Who holds a live session at a time under the gate's own lifetime."""
 
     def present(at: datetime) -> frozenset[str]:
         return stores.live_accounts(at, lifetime)
 
+    return on_a_thread(present)
+
+
+def _calling_readers(
+    issuer: str,
+    auth: WebAuth,
+    mcp: McpMount,
+    stores: AppStores,
+    now: Callable[[], datetime],
+    present: PresentAt,
+    on_the_book: OnTheCentreBook,
+) -> CallingReaders:
+    """What the centre's agents route reads: the groups of a session fresh from the issuer, who is present, the members
+    that listen on their standing and their leases, the seats, and the book of calls with the wake of a standing."""
     return CallingReaders(
         now=now,
         groups_of=SessionGroups(auth.relying_party, stores.web_auth.sessions, auth.config).of_connection,
-        present=on_a_thread(present),
+        present=present,
         listeners=partial(mcp.changes.listeners, STANDING_URI),
         member_facts=mcp.leases.facts,
         seat_generation=on_a_thread(stores.seat_generation),
         sharing_list=stores.sharing_list,
+        on_the_book=on_the_book,
+        standing_changed=standing_wake(mcp.changes),
         issuer=issuer,
         row_key=partial(row_key, auth.config.signing_key),
     )

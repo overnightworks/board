@@ -58,6 +58,11 @@ class SignalingServer(uvicorn.Server):
         return self.started
 
 
+def on_loopback(url: httpx2.URL, port: int) -> httpx2.URL:
+    """`url`, whatever address it names, moved to a port on loopback."""
+    return url.copy_with(scheme="http", host=LOOPBACK_HOST, port=port)
+
+
 class ToLoopback(httpx2.AsyncBaseTransport):
     """Sends a request, whatever address it names, to a port on loopback, with the Host header it was made with."""
 
@@ -66,8 +71,27 @@ class ToLoopback(httpx2.AsyncBaseTransport):
         self._transport = httpx2.AsyncHTTPTransport()
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        request.url = request.url.copy_with(scheme="http", host=LOOPBACK_HOST, port=self._port)
+        request.url = on_loopback(request.url, self._port)
         return await self._transport.handle_async_request(request)
+
+
+class ToLoopbackSync(httpx2.BaseTransport):
+    """`ToLoopback` for a client that does not run on a loop. It sends a copy of the request, so that the client keeps
+    the address it was asked for, which decides the cookies it stores and sends."""
+
+    def __init__(self, port: int) -> None:
+        self._port = port
+        self._transport = httpx2.HTTPTransport()
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        to_loopback = httpx2.Request(
+            request.method,
+            on_loopback(request.url, self._port),
+            headers=request.headers,
+            stream=request.stream,
+            extensions=request.extensions,
+        )
+        return self._transport.handle_request(to_loopback)
 
 
 @contextmanager

@@ -18,6 +18,24 @@
         "title": "AccountAnswer",
         "type": "object"
       },
+      "AgentRow": {
+        "discriminator": {
+          "mapping": {
+            "available": "#/components/schemas/OpenAgentRow",
+            "ended": "#/components/schemas/EndedAgentRow",
+            "inviting": "#/components/schemas/OpenAgentRow"
+          },
+          "propertyName": "state"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OpenAgentRow"
+          },
+          {
+            "$ref": "#/components/schemas/EndedAgentRow"
+          }
+        ]
+      },
       "AppRole": {
         "description": "The role an app's groups carry. Its values, ``\"admin\"`` and ``\"user\"``, are the\nstrings webauth stores and checks.",
         "enum": [
@@ -26,31 +44,6 @@
         ],
         "title": "AppRole",
         "type": "string"
-      },
-      "AvailableAgentRow": {
-        "description": "An agent the person may call: an opaque key that names the row and grants nothing, and the agent's name.",
-        "properties": {
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "state": {
-            "const": "available",
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "name",
-          "state"
-        ],
-        "title": "AvailableAgentRow",
-        "type": "object"
       },
       "CentreAgentsAnswer": {
         "description": "What the control shows: whether it shows at all, whether the centre is full, and its rows.",
@@ -61,7 +54,7 @@
           },
           "rows": {
             "items": {
-              "$ref": "#/components/schemas/AvailableAgentRow"
+              "$ref": "#/components/schemas/AgentRow"
             },
             "title": "Rows",
             "type": "array"
@@ -91,6 +84,17 @@
         "title": "CentreRefusalAnswer",
         "type": "object"
       },
+      "ControlOutcome": {
+        "description": "The outcomes the shared control shows on an inviter's row.",
+        "enum": [
+          "no-answer",
+          "busy",
+          "owner-absent",
+          "not-everyone-agreed"
+        ],
+        "title": "ControlOutcome",
+        "type": "string"
+      },
       "ControlRefusal": {
         "description": "The reasons the shared control has a sentence for. ``TRY_AGAIN`` is also the app's own answer\nto a failed read or a reused command id; the core maps ``NO_SHARING_LIST`` onto it.",
         "enum": [
@@ -103,6 +107,116 @@
         ],
         "title": "ControlRefusal",
         "type": "string"
+      },
+      "EndedAgentRow": {
+        "description": "An agent whose call the person made and that ended without a seat, with how it ended.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ControlOutcome"
+          },
+          "state": {
+            "const": "ended",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "state",
+          "outcome"
+        ],
+        "title": "EndedAgentRow",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "OpenAgentRow": {
+        "description": "An agent the person may call, or whom the person's call is waiting on: an opaque key that names the row and\ngrants nothing, and the agent's name.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "available",
+              "inviting"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "state"
+        ],
+        "title": "OpenAgentRow",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -132,7 +246,7 @@
     },
     "/api/centre/agents": {
       "get": {
-        "description": "The agents the signed-in person may call to the centre now. A group read the issuer cannot serve, and a store\nthat fails, answer 409 try-again; a session the issuer no longer refreshes, or that ended, answers 401.",
+        "description": "The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the\nissuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or\nthat ended, answers 401.",
         "operationId": "centre_agents_api_centre_agents_get",
         "responses": {
           "200": {
@@ -157,6 +271,56 @@
           }
         },
         "summary": "Centre Agents"
+      }
+    },
+    "/api/centre/agents/{key}/call": {
+      "post": {
+        "description": "The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after\nit. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row\nlock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening agent has,\nand every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.",
+        "operationId": "call_centre_agent_api_centre_agents__key__call_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreAgentsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Call Centre Agent"
       }
     }
   }
