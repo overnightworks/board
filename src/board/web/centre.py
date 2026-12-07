@@ -119,7 +119,7 @@ async def wake_changed_standings(
             try:
                 await wake(Principal(iss=issuer, sub=agent))
             except PlaceStoreError as failure:
-                logger.error("centre_standing.wake_failed", extra={"why": type(failure).__name__})
+                logger.exception("centre_standing.wake_failed", extra={"why": type(failure).__name__})
 
 
 class CentreResources(MemberResources):
