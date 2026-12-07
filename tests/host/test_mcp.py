@@ -5,7 +5,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.mcp_server import InMemoryPlaceStore
+from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.member import MemberFacts
 

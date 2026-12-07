@@ -544,8 +544,8 @@ source = { git = "https://github.com/overnightworks/aco?rev=v11.1.0#79278aff1d1b
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.104.0"
-source = { git = "https://github.com/overnightworks/agents?rev=v0.104.0#28d13d29ac8ba55f2d60ef9be8dc7ffcacb813b8" }
+version = "0.105.0"
+source = { git = "https://github.com/overnightworks/agents?rev=v0.105.0#1ade3f74cd5a6aacb17d5b49fb7e0ad8c2b26328" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -613,7 +613,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?rev=v11.1.0" },
-    { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.104.0" },
+    { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.105.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.16.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.57.0" },
@@ -630,7 +630,7 @@ dev = [
     { name = "coverage", specifier = ">=7.10" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
-    { name = "overnightworks-agents", extras = ["mcp-client"], git = "https://github.com/overnightworks/agents?rev=v0.104.0" },
+    { name = "overnightworks-agents", extras = ["mcp-client"], git = "https://github.com/overnightworks/agents?rev=v0.105.0" },
     { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.47.0" },
     { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.57.0" },
     { name = "pyright", specifier = ">=1.1.414" },

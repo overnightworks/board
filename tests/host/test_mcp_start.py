@@ -7,7 +7,8 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
+from agents.mcp_server import PlaceStoreError
+from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from fastapi.testclient import TestClient
 
