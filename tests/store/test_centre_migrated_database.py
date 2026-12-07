@@ -2,6 +2,7 @@
 exactly when webauth's session gate admits the session it opened, whatever the row's times say; the book reads back
 what it saved, locks the rows it reads until its transaction ends, and keeps nothing of a transaction that fails."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
@@ -25,8 +26,10 @@ from board.web.centre import CENTRE
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import PUBLIC_ORIGIN
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from fastapi import FastAPI
@@ -220,6 +223,9 @@ def test_an_act_that_raises_keeps_nothing(migrated_database: ScratchDatabase, en
 def test_a_read_waits_on_the_transaction_that_holds_the_agents_row_and_answers_a_store_error_at_the_lock_timeout(
     engine: Engine,
 ) -> None:
+    with open_centre_book(engine) as committing:
+        committing.entries([AGENT])
+
     with open_centre_book(engine) as holder:
         holder.entries([AGENT])
 
@@ -231,16 +237,22 @@ def test_a_read_waits_on_the_transaction_that_holds_the_agents_row_and_answers_a
             waiting.entries([AGENT])
 
 
+def first_read_of_the_agent(engine: Engine) -> Mapping[str, BookEntry]:
+    with open_centre_book(engine) as book:
+        return book.entries([AGENT])
+
+
 @pytest.mark.usefixtures("book_accounts")
-def test_a_first_read_waits_on_the_transaction_that_has_inserted_the_agents_row_and_answers_a_store_error(
+def test_a_first_read_waits_for_the_transaction_that_inserted_the_agents_row_and_reads_the_row_it_wrote(
     migrated_database: ScratchDatabase,
 ) -> None:
-    with migrated_database.connect() as inserting, inserting.transaction():
-        inserting.execute("INSERT INTO centre_book (agent_account_id) VALUES (%s)", [AGENT])
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        database_engine(read_database_settings(), lock_timeout=None) as patient,
+    ):
+        with migrated_database.connect() as inserting, inserting.transaction():
+            inserting.execute("INSERT INTO centre_book (agent_account_id, epoch) VALUES (%s, %s)", [AGENT, 7])
+            read = pool.submit(first_read_of_the_agent, patient)
+            wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
 
-        with (
-            database_engine(read_database_settings(), lock_timeout=IMPATIENT) as impatient,
-            pytest.raises(SessionStoreError),
-            open_centre_book(impatient) as waiting,
-        ):
-            waiting.entries([AGENT])
+        assert read.result(WAIT_SECONDS) == {AGENT: BookEntry(epoch=7)}
