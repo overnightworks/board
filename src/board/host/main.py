@@ -1,10 +1,10 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
-`/api/centre/agents` with its call, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's people client,
-the people routes once the database is at this image's schema; the front follows the Redis `BOARD_REDIS_URL` names, and
-the start ends where that Redis does not confirm its subscription. Webauth serves `/auth/start`, `/auth/callback`,
-`/logout`, `/auth/backchannel-logout` and the gated session probe `GET /auth/session`. `board migrate` brings the
-database to that schema and reads only the database settings. A start refused for a known reason ends in one stderr
-line per refused setting or cause and a nonzero exit."""
+`/api/centre/agents` with its call and its send-away, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's
+people client, the people routes once the database is at this image's schema; the front follows the Redis
+`BOARD_REDIS_URL` names, and the start ends where that Redis does not confirm its subscription. Webauth serves
+`/auth/start`, `/auth/callback`, `/logout`, `/auth/backchannel-logout` and the gated session probe `GET /auth/session`.
+`board migrate` brings the database to that schema and reads only the database settings. A start refused for a known
+reason ends in one stderr line per refused setting or cause and a nonzero exit."""
 
 import argparse
 from functools import partial
