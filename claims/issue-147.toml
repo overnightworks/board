@@ -1,0 +1,8 @@
+claim_id = "13c2fcee000c4b339cbe0cf22cd038ca"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "847740ab042f72b0fdc1fe443e0562b61d27b4bc"
+branch = "claude/issue-147-take-design-v0-49-0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "src/board/web/words.py", "uv.lock"]
+opened_commit = "93f291fe514b2ab2c2422673ac01592d2f397877"
+whole_reason = "One design release is pinned once in each manifest with its lockfile, and the words it generates change with it."
