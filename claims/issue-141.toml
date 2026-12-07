@@ -1,0 +1,7 @@
+claim_id = "906d311311974a3fb5ff3d447b13ee4e"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "523cf0d83f9412e32fc226b84a95854f3843b506"
+branch = "claude/issue-141-the-type-check-fails-when-the-app-offers"
+scope = ["frontend/src/lib/words.ts"]
+opened_commit = "a669ded26c916c868a3a36e10e4822302ebb6d61"
