@@ -71,19 +71,18 @@ DECLINE_DECLARATION = ToolDeclaration(
 
 @dataclass(frozen=True)
 class _Lease:
-    """What an accept reads of the agent's lease: whether it holds one, and the owner and name it carries."""
+    """The lease an agent holds, with the owner and name it carries."""
 
-    holds: bool
     owner: str
     name: str
 
 
 @dataclass(frozen=True)
 class _AcceptReads:
-    """What an accept reads before its transaction: the agent's lease, who is present, whether everyone present shares
-    places with agents, and the time."""
+    """What an accept reads before its transaction: the agent's lease, none when it holds none, who is present, whether
+    everyone present shares places with agents, and the time."""
 
-    lease: _Lease
+    lease: _Lease | None
     present: Collection[str]
     admission: Admission
     now: datetime
@@ -97,13 +96,11 @@ class _Decided[Refusal]:
     refusal: Refusal | None
 
 
-async def _lease_of(leases: MemberLeases, principal: Principal) -> _Lease:
+async def _lease_of(leases: MemberLeases, principal: Principal) -> _Lease | None:
     facts = (await leases.facts([principal])).get(principal)
-    if facts is None:
-        # Agents asks the owner of a lease that holds none; the agent's own subject stands in, and without a lease the
-        # accept is stale whatever it is.
-        return _Lease(holds=False, owner=principal.sub, name="")
-    return _Lease(holds=(await leases.state(principal)).holds, owner=facts.owner, name=facts.name)
+    if facts is None or not (await leases.state(principal)).holds:
+        return None
+    return _Lease(owner=facts.owner, name=facts.name)
 
 
 def _accept_refused(refusal: AcceptInvitationRefusal) -> ToolOutcome:
@@ -117,7 +114,7 @@ def _decline_refused(refusal: DeclineInvitationRefusal) -> ToolOutcome:
 def _stale_accept(accepted: AcceptInvitationArguments, now: datetime) -> AcceptInvitationRefusal:
     """Why agents refuses an accept for which Board holds no entry to judge: a caller that is no agent account and a
     place that is not the centre. No transaction opens."""
-    facts = AcceptFacts(holds_lease=False, owner="none", owner_at=OwnerAt.ABSENT, agent_seated=False, seat_free=False)
+    facts = AcceptFacts(lease_owner=None, owner_at=OwnerAt.ABSENT, agent_seated=False, seat_free=False)
     decided = check_accept(None, accepted, facts, now=now)
     # Agents refuses an accept that finds no entry, as stale.
     return decided.refusal if isinstance(decided, AcceptRefused) else AcceptInvitationRefusal.STALE_INVITATION
@@ -134,9 +131,8 @@ def _accept_act(
     lease = reads.lease
     change = settle_locked(book, [agent], reads.present, reads.now)
     facts = AcceptFacts(
-        holds_lease=lease.holds,
-        owner=lease.owner,
-        owner_at=owner_at(lease.owner, reads.present),
+        lease_owner=None if lease is None else lease.owner,
+        owner_at=OwnerAt.ABSENT if lease is None else owner_at(lease.owner, reads.present),
         agent_seated=agent in change.is_seated,
         # The centre seats every agent that is let in: it has no limit of its own.
         seat_free=True,
@@ -144,7 +140,9 @@ def _accept_act(
     )
     decided = check_accept(change.after[agent], accepted, facts, now=reads.now)
     if isinstance(decided, Accepted):
-        book.seat(agent, generation=new_token(), owner=lease.owner, name=lease.name, keep_days=accepted.keep_days)
+        # An accept stands only on the lease that carries the invitation's owner.
+        held = cast("_Lease", lease)
+        book.seat(agent, generation=new_token(), owner=held.owner, name=held.name, keep_days=accepted.keep_days)
         book.save(agent, decided.entry)
         return _Decided(deciding(change, agent, decided.entry, seated=True), None)
     if decided.ended is None:
