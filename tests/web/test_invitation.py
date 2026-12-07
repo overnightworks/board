@@ -40,6 +40,7 @@ from tests.support.sign_in import (
     a_book_that_fails_to_lock,
     composed_app,
     member_claims,
+    opening,
     sign_in,
     these_accounts_are_live,
 )
@@ -84,14 +85,6 @@ def accept_refused(refusal: AcceptInvitationRefusal) -> ToolOutcome:
 
 def decline_refused(refusal: DeclineInvitationRefusal) -> ToolOutcome:
     return ToolOutcome(DeclineInvitationRefused(refused=refusal).model_dump_json(), is_error=True)
-
-
-def opening(book: CentreBook) -> Callable[[], AbstractContextManager[CentreBook]]:
-    @contextmanager
-    def open_book() -> Generator[CentreBook]:
-        yield book
-
-    return open_book
 
 
 @contextmanager
