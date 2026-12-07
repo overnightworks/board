@@ -24,9 +24,15 @@ from agents.tools import ToolOutcome
 from starlette.requests import Request
 
 from board.config.settings import read_database_settings
-from board.store.centre import open_centre_book
+from board.store.centre import Seat, open_centre_book
 from board.store.postgres import database_engine
-from board.web.calling import CALLING_GROUP, CENTRE_AGENT_CALL_PATH, CENTRE_AGENTS_PATH, calling_readers
+from board.web.calling import (
+    CALLING_GROUP,
+    CENTRE_AGENT_CALL_PATH,
+    CENTRE_AGENT_SEND_AWAY_PATH,
+    CENTRE_AGENTS_PATH,
+    calling_readers,
+)
 from board.web.centre import CENTRE
 from tests.support.loopback import ToLoopbackSync, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import (
@@ -71,6 +77,11 @@ INVITATION_ID = "standing-invitation"
 class Agent(StrEnum):
     LISTENS = "listens on its standing"
     HOLDS_A_LEASE_ONLY = "was admitted but listens to nothing"
+
+
+def a_seat_of(owner: str = OWNER, name: str = AGENT_NAME) -> Seat:
+    """The seat the agent holds for `owner` under `name`."""
+    return Seat(generation="a-stay", owner=owner, name=name)
 
 
 def a_list_of(*yes: str) -> SharingList:
@@ -118,13 +129,13 @@ def decline_arguments(*, invitation: str = INVITATION_ID, epoch: int, place: Pla
 
 @dataclass(frozen=True)
 class Scene:
-    """The viewer's groups, who is present, the agent's standing in the realm and the sharing list; each default is a
-    call that lists the agent."""
+    """The viewer's groups, who is present, the agent's standing in the realm, the seat it holds and the sharing list;
+    each default is a call that lists the agent."""
 
     present: tuple[str, ...] = (VIEWER, OWNER)
     groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP)
     agent: Agent = Agent.LISTENS
-    seated: bool = False
+    seat: Seat | None = None
     sharing_list: SharingList | None = field(default=None)
 
 
@@ -203,6 +214,10 @@ class ServedCentre:
         key = row_key_of(self.app, AGENT_SUBJECT)
         return self.viewer.post(CENTRE_AGENT_CALL_PATH.format(key=key), headers=SAME_ORIGIN)
 
+    def send_away(self) -> Response:
+        key = row_key_of(self.app, AGENT_SUBJECT)
+        return self.viewer.post(CENTRE_AGENT_SEND_AWAY_PATH.format(key=key), headers=SAME_ORIGIN)
+
     def standing(self) -> MemberStanding:
         return standing_read_by(self.port, self.mcp_url, self.token)
 
@@ -251,6 +266,19 @@ def put_in_the_book(entry: BookEntry) -> None:
     with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
         book.entries([AGENT_SUBJECT])
         book.save(AGENT_SUBJECT, entry)
+
+
+def put_the_agent_in_a_seat(seat: Seat) -> None:
+    """The agent seated as `seat` says, the way the app seats it: under the lock of its row."""
+    with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
+        book.entries([AGENT_SUBJECT])
+        book.seat(AGENT_SUBJECT, generation=seat.generation, owner=seat.owner, name=seat.name, keep_days=None)
+
+
+def the_seats_hold() -> Mapping[str, Seat]:
+    """The seats as the database holds them."""
+    with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
+        return book.seats()
 
 
 def the_book_holds() -> BookEntry:

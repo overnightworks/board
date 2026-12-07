@@ -56,10 +56,34 @@ export interface paths {
          * Call Centre Agent
          * @description The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after
          *     it. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row
-         *     lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening agent has,
-         *     and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.
+         *     lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening or seated agent
+         *     has, and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.
          */
         post: operations["call_centre_agent_api_centre_agents__key__call_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/centre/agents/{key}/send-away": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Centre Agent Away
+         * @description The signed-in person's send-away of the agent whose row key is `key`, answered with the control after it. The
+         *     agent's seat is removed and its epoch raised in one transaction under the agent's row lock, and its standing is
+         *     woken, exactly when agents' offer to the person is the here row for it. A refused send-away answers 409 with the
+         *     control's reason: not-allowed for a person who may not send it away, agent-unavailable for a key no listening or
+         *     seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers.
+         */
+        post: operations["send_centre_agent_away_api_centre_agents__key__send_away_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -136,8 +160,8 @@ export interface components {
         };
         /**
          * OpenAgentRow
-         * @description An agent the person may call, or whom the person's call is waiting on: an opaque key that names the row and
-         *     grants nothing, and the agent's name.
+         * @description An agent the person may call, whom the person's call is waiting on, or that sits where the person may send it
+         *     away: an opaque key that names the row and grants nothing, and the agent's name.
          */
         OpenAgentRow: {
             /** Key */
@@ -148,7 +172,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            state: "available" | "inviting";
+            state: "available" | "here" | "inviting";
         };
         /** ValidationError */
         ValidationError: {
@@ -222,6 +246,46 @@ export interface operations {
         };
     };
     call_centre_agent_api_centre_agents__key__call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreAgentsAnswer"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreRefusalAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_centre_agent_away_api_centre_agents__key__send_away_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,13 +1,14 @@
-"""The centre's seats, who is present and its book of calls: which accounts sit at the centre and with what generation,
-read for the window the MCP front serves, which accounts hold a live session, and each agent account's epoch with the
-invitation or ended call it holds. A seat is written only in the book's transaction, for an agent whose entry the same
-transaction locked, and read after that lock."""
+"""The centre's seats, who is present and its book of calls: which accounts sit at the centre, with what generation,
+owner and name, read for the window the MCP front serves and the control's rows, which accounts hold a live session,
+and each agent account's epoch with the invitation or ended call it holds. A seat is written and removed only in the
+book's transaction, for an agent whose entry the same transaction locked, and read after that lock."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors, live_session_clause
 
@@ -22,6 +23,15 @@ if TYPE_CHECKING:
 
 # The columns that hold the invitation or the ended call, which a saved entry sets or clears together.
 _CALL_COLUMNS = tuple(column.name for column in centre_book.columns if column.name not in {"agent_account_id", "epoch"})
+
+
+@dataclass(frozen=True)
+class Seat:
+    """The stay of an agent account that holds a seat: its generation, the account of its owner and its name."""
+
+    generation: str
+    owner: str
+    name: str
 
 
 def accounts_with_a_live_session(engine: Engine, now: datetime, lifetime: SessionLifetime) -> frozenset[str]:
@@ -107,10 +117,17 @@ class PostgresCentreBook:
         row = self._connection.execute(select(centre_book).where(centre_book.c.agent_account_id == agent)).one_or_none()
         return BookEntry(epoch=0) if row is None else _entry_of(row)
 
-    def seats(self) -> Mapping[str, str]:
-        """The generation of the stay of each account that holds a seat, as the transaction reads it."""
-        rows = self._connection.execute(select(centre_seats.c.account_id, centre_seats.c.generation))
-        return {row.account_id: row.generation for row in rows}
+    def seats(self) -> Mapping[str, Seat]:
+        """The stay of each account that holds a seat, as the transaction reads it."""
+        rows = self._connection.execute(
+            select(
+                centre_seats.c.account_id,
+                centre_seats.c.generation,
+                centre_seats.c.owner_account_id,
+                centre_seats.c.name,
+            )
+        )
+        return {row.account_id: Seat(row.generation, row.owner_account_id, row.name) for row in rows}
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         """Seats the agent, whose entry an earlier `entries` of the same transaction holds locked, with its stay's
@@ -121,6 +138,10 @@ class PostgresCentreBook:
                 account_id=agent, generation=generation, owner_account_id=owner, name=name, keep_days=keep_days
             )
         )
+
+    def unseat(self, agent: str) -> None:
+        """Removes the agent's seat, whose entry an earlier `entries` of the same transaction holds locked."""
+        self._connection.execute(delete(centre_seats).where(centre_seats.c.account_id == agent))
 
     def save(self, agent: str, entry: BookEntry) -> None:
         """Writes the entry as the agent's row, which an earlier `entries` of the same transaction holds locked."""

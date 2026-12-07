@@ -1,6 +1,7 @@
 """The centre's calling control composed by `board serve` over a migrated database: a press opens an invitation bound to
-the centre that the agent's standing reads and that wakes its listen, every read first settles the book, and the
-inviter's row reads by what the book holds."""
+the centre that the agent's standing reads and that wakes its listen, every read first settles the book, the inviter's
+row reads by what the book holds, and a send-away removes the seat of a seated agent in one transaction under its row
+lock, raises its epoch and wakes its listen."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -30,12 +31,15 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
+    a_seat_of,
     an_invitation_by,
     put_in_the_book,
+    put_the_agent_in_a_seat,
     serve_the_centre,
     the_book_holds,
     the_owner_leaves,
     the_place_store,
+    the_seats_hold,
     the_viewer_and_the_owner_agree,
 )
 from tests.support.mcp import AGENT_SUBJECT
@@ -410,3 +414,59 @@ def test_a_press_that_waited_on_the_lock_while_the_agent_was_seated_answers_agen
         assert the_book_holds() == BookEntry(epoch=0)
 
     serve_the_centre(migrated_database, build_directory, issuer, mcp_url, press, **the_viewer_and_the_owner_agree())
+
+
+def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_listen_once(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def send_away(centre: ServedCentre) -> None:
+        put_in_the_book(BookEntry(epoch=3))
+        put_the_agent_in_a_seat(a_seat_of())
+        seated_rows = centre.rows()
+        window_before = centre.window()
+
+        answer = centre.send_away()
+        pulse = centre.listen.next_pulse()
+
+        assert (seated_rows, window_before is not None) == ([(ControlRowState.HERE, AGENT_NAME, None)], True)
+        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.AVAILABLE, AGENT_NAME, None)])
+        assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
+        assert (list(centre.standing().standings), centre.window()) == ([], None)
+        assert pulse == STANDING_URI
+        assert store.standings_woken() == [AGENT_SUBJECT]
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        send_away,
+        place_store=the_place_store(store),
+        **the_viewer_and_the_owner_agree(),
+    )
+
+
+def test_a_send_away_that_waited_on_the_lock_while_another_removed_the_seat_answers_agent_unavailable(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def send_away(centre: ServedCentre) -> None:
+        put_in_the_book(BookEntry(epoch=3))
+        put_the_agent_in_a_seat(a_seat_of())
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            database_engine(read_database_settings()) as engine,
+            open_centre_book(engine) as holder,
+        ):
+            holder.entries([AGENT_SUBJECT])
+            answer = pool.submit(centre.send_away)
+            wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            holder.unseat(AGENT_SUBJECT)
+            holder.save(AGENT_SUBJECT, BookEntry(epoch=4))
+        sent = answer.result(WAIT_SECONDS)
+
+        assert (sent.status_code, sent.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.AGENT_UNAVAILABLE})
+        assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, send_away, **the_viewer_and_the_owner_agree())
