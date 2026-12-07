@@ -84,6 +84,12 @@ def a_list_of(*yes: str) -> SharingList:
     )
 
 
+def the_owner_leaves(database: ScratchDatabase) -> None:
+    """Ends every session of the agent's owner, so that the owner is no longer present."""
+    with database.connect() as connection:
+        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
+
+
 def the_viewer_and_the_owner_agree() -> dict[str, object]:
     """What `main` takes so that a call or an accept is judged on a list on which everyone present said yes."""
     return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}

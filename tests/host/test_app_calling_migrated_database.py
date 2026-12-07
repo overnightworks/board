@@ -34,6 +34,7 @@ from tests.support.calling import (
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
+    the_owner_leaves,
     the_place_store,
     the_viewer_and_the_owner_agree,
 )
@@ -167,11 +168,6 @@ def an_invitation_of_another_person(now: datetime) -> BookEntry:
 
 def no_call(_now: datetime) -> BookEntry:
     return BookEntry(epoch=0)
-
-
-def the_owner_leaves(database: ScratchDatabase) -> None:
-    with database.connect() as connection:
-        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
 
 
 @pytest.mark.parametrize(

@@ -118,8 +118,9 @@ def _stale_accept(accepted: AcceptInvitationArguments, now: datetime) -> AcceptI
     """Why agents refuses an accept for which Board holds no entry to judge: a caller that is no agent account and a
     place that is not the centre. No transaction opens."""
     facts = AcceptFacts(holds_lease=False, owner="none", owner_at=OwnerAt.ABSENT, agent_seated=False, seat_free=False)
-    # Agents refuses an accept that finds no entry.
-    return cast("AcceptRefused", check_accept(None, accepted, facts, now=now)).refusal
+    decided = check_accept(None, accepted, facts, now=now)
+    # Agents refuses an accept that finds no entry, as stale.
+    return decided.refusal if isinstance(decided, AcceptRefused) else AcceptInvitationRefusal.STALE_INVITATION
 
 
 def _stale_decline(declined: DeclineInvitationArguments, now: datetime) -> DeclineInvitationRefusal:

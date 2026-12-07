@@ -27,16 +27,20 @@ INSERT_ROBOT_ACCOUNT: Final = (
 STAMP_AS_THE_FIRST_RELEASE: Final = (
     "DROP TABLE centre_book; DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
 )
-DROP_THE_SEAT_HOLDER: Final = (
-    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days;"
-)
 STAMP_AS_THE_SEATS_RELEASE: Final = (
-    f"DROP TABLE centre_book; DROP TABLE cards; {DROP_THE_SEAT_HOLDER} UPDATE alembic_version SET version_num = '0002'"
+    "DROP TABLE centre_book; DROP TABLE cards; "
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0002'"
 )
 STAMP_AS_THE_CARDS_RELEASE: Final = (
-    f"DROP TABLE centre_book; {DROP_THE_SEAT_HOLDER} UPDATE alembic_version SET version_num = '0003'"
+    "DROP TABLE centre_book; "
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0003'"
 )
-STAMP_AS_THE_BOOK_REVISION: Final = f"{DROP_THE_SEAT_HOLDER} UPDATE alembic_version SET version_num = '0004'"
+STAMP_AS_THE_BOOK_REVISION: Final = (
+    "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
+    "UPDATE alembic_version SET version_num = '0004'"
+)
 ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"

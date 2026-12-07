@@ -36,6 +36,7 @@ from tests.support.calling import (
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
+    the_owner_leaves,
     the_place_store,
     the_viewer_and_the_owner_agree,
 )
@@ -64,11 +65,6 @@ def an_open_call() -> BookEntry:
 
 def seats_written(database: ScratchDatabase) -> list[tuple[str, str, str, int | None]]:
     return database.rows(SEATS)
-
-
-def the_owner_s_session_ends(database: ScratchDatabase) -> None:
-    with database.connect() as connection:
-        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
 
 
 @pytest.mark.parametrize(
@@ -213,7 +209,7 @@ def test_an_accept_check_accept_refuses_answers_its_code_and_ends_the_call_as_it
         put_in_the_book(an_open_call())
         before = the_book_holds()
         if case.owner_leaves:
-            the_owner_s_session_ends(migrated_database)
+            the_owner_leaves(migrated_database)
 
         answer = centre.answer(ACCEPT_INVITATION_TOOL, case.arguments)
 
