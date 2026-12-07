@@ -1,8 +1,0 @@
-claim_id = "9f91dec30d1d44d9bd164f4574607059"
-agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
-role = "builder"
-base = "fd530549ab235b928dd5a954a536a545fbb8dc39"
-branch = "claude/issue-136-3c-1a-its-accept-makes-the-centre-active"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/board/host/app.py", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/store/centre.py", "src/board/store/migrations/versions/0005_centre_seat_holder.py", "src/board/store/schema.py", "src/board/web/calling.py", "src/board/web/centre.py", "src/board/web/invitation.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_mcp_invitation_migrated_database.py", "tests/host/test_mcp_keep_conformance_migrated_database.py", "tests/host/test_mcp_migrated_database.py", "tests/host/test_mcp_start.py", "tests/store/test_centre_migrated_database.py", "tests/store/test_postgres.py", "tests/support/calling.py", "tests/support/mcp.py", "tests/support/people.py", "tests/support/sign_in.py", "tests/web/test_calling.py", "tests/web/test_invitation.py", "uv.lock"]
-opened_commit = "3fc082e9eeb31b81f363ee3387b1efca50f0cdae"
-whole_reason = "The tools, the seat write in the book's act, the window's present, 0005 and the folded seat reader prove one sentence together; send-away is 3c.1b."
