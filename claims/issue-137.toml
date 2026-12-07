@@ -1,0 +1,8 @@
+claim_id = "192c1a805ea64c8babf64d9191aed815"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "62eb4dfc4a0188d3d665d88f82b65c69abb76ca6"
+branch = "claude/issue-137-move-design-to-v0-48-0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words", "pyproject.toml", "src/board/web/words.py", "uv.lock"]
+opened_commit = "e8c58ce034de706a00c02f06467519d7af9a8bdf"
+whole_reason = "Both design pins, both locks and the words they regenerate are one change; split, the catalog check fails."
