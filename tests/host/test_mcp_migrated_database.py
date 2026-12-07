@@ -30,6 +30,9 @@ from board.web.centre import CENTRE
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
 from tests.support.mcp import (
     AGENT_SUBJECT,
+    CONCERNED,
+    LISTENER,
+    people_meta,
     post_to_loopback,
     resource_token,
     resources_listed_to,
@@ -61,8 +64,6 @@ if TYPE_CHECKING:
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
 CARDS = "SELECT repository, item, card_hash, asked_by, asked_on, card, account_id, listeners, concerned FROM cards"
 PERSON_SUBJECT = "person-subject"
-LISTENER = "listener-anna"
-CONCERNED = "concerned-berta"
 AN_HOUR = timedelta(hours=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -181,22 +182,6 @@ def test_a_refused_caller_leaves_the_store_untouched(
     serve_on_loopback(build_directory, issuer, refuse)
 
     assert migrated_database.rows(ACCOUNTS) == []
-
-
-def people_meta(
-    *,
-    told_present: tuple[Party, ...] = (),
-    listeners: tuple[str, ...] | None = (LISTENER,),
-    concerned: tuple[str, ...] | None = (CONCERNED,),
-    issuer: str = ISSUER_URL,
-) -> CallMeta:
-    """The meta of a call told `told_present`, whose turn reached `listeners` and drew on `concerned`, named under
-    `issuer`."""
-
-    def principals(subjects: tuple[str, ...] | None) -> tuple[Principal, ...] | None:
-        return None if subjects is None else tuple(Principal(iss=issuer, sub=subject) for subject in subjects)
-
-    return CallMeta(told_present=told_present, listeners=principals(listeners), concerned=principals(concerned))
 
 
 def card_asked(
