@@ -31,10 +31,6 @@ STAMP_AS_THE_SEATS_RELEASE: Final = (
     "DROP TABLE centre_book; DROP TABLE cards; UPDATE alembic_version SET version_num = '0002'"
 )
 STAMP_AS_THE_CARDS_RELEASE: Final = "DROP TABLE centre_book; UPDATE alembic_version SET version_num = '0003'"
-AN_INVITATION: Final = (
-    "invitation_id, invitation_expires_at, invitation_owner_id, invitation_bound_to, invitation_inviter_id"
-)
-AN_ENDED_CALL: Final = "ended_inviter_id, ended_outcome, ended_at"
 ACCOUNTS_AND_SESSIONS: Final = "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions)"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
@@ -149,17 +145,20 @@ def test_a_book_row_ends_with_its_agent_account(migrated_database: ScratchDataba
     "insert_row",
     [
         pytest.param(
-            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION})"
+            "INSERT INTO centre_book (agent_account_id, invitation_id, invitation_expires_at, invitation_owner_id,"
+            " invitation_bound_to, invitation_inviter_id)"
             " VALUES ('agent', 'invitation', now(), 'person', 'centre', 'agent')",
             id="the-owner-of-an-invitation",
         ),
         pytest.param(
-            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION})"
+            "INSERT INTO centre_book (agent_account_id, invitation_id, invitation_expires_at, invitation_owner_id,"
+            " invitation_bound_to, invitation_inviter_id)"
             " VALUES ('agent', 'invitation', now(), 'agent', 'centre', 'person')",
             id="the-inviter-of-an-invitation",
         ),
         pytest.param(
-            f"INSERT INTO centre_book (agent_account_id, {AN_ENDED_CALL}) VALUES ('agent', 'person', 'busy', now())",
+            "INSERT INTO centre_book (agent_account_id, ended_inviter_id, ended_outcome, ended_at)"
+            " VALUES ('agent', 'person', 'busy', now())",
             id="the-inviter-of-an-ended-call",
         ),
     ],
@@ -188,7 +187,8 @@ def test_an_account_that_a_book_row_names_is_not_erased_while_the_row_keeps_it(
             id="an-ended-call-with-only-its-outcome",
         ),
         pytest.param(
-            f"INSERT INTO centre_book (agent_account_id, {AN_INVITATION}, {AN_ENDED_CALL})"
+            "INSERT INTO centre_book (agent_account_id, invitation_id, invitation_expires_at, invitation_owner_id,"
+            " invitation_bound_to, invitation_inviter_id, ended_inviter_id, ended_outcome, ended_at)"
             " VALUES ('agent', 'invitation', now(), 'agent', 'centre', 'agent', 'agent', 'busy', now())",
             id="an-invitation-together-with-an-ended-call",
         ),

@@ -30,12 +30,36 @@ export interface paths {
         };
         /**
          * Centre Agents
-         * @description The agents the signed-in person may call to the centre now. A group read the issuer cannot serve, and a store
-         *     that fails, answer 409 try-again; a session the issuer no longer refreshes, or that ended, answers 401.
+         * @description The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the
+         *     issuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or
+         *     that ended, answers 401.
          */
         get: operations["centre_agents_api_centre_agents_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/centre/agents/{key}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Centre Agent
+         * @description The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after
+         *     it. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row
+         *     lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening agent has,
+         *     and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.
+         */
+        post: operations["call_centre_agent_api_centre_agents__key__call_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -52,6 +76,7 @@ export interface components {
             /** Username */
             username: string;
         };
+        AgentRow: components["schemas"]["OpenAgentRow"] | components["schemas"]["EndedAgentRow"];
         /**
          * AppRole
          * @description The role an app's groups carry. Its values, ``"admin"`` and ``"user"``, are the
@@ -60,21 +85,6 @@ export interface components {
          */
         AppRole: "admin" | "user";
         /**
-         * AvailableAgentRow
-         * @description An agent the person may call: an opaque key that names the row and grants nothing, and the agent's name.
-         */
-        AvailableAgentRow: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
-            /**
-             * State
-             * @constant
-             */
-            state: "available";
-        };
-        /**
          * CentreAgentsAnswer
          * @description What the control shows: whether it shows at all, whether the centre is full, and its rows.
          */
@@ -82,7 +92,7 @@ export interface components {
             /** Full */
             full: boolean;
             /** Rows */
-            rows: components["schemas"]["AvailableAgentRow"][];
+            rows: components["schemas"]["AgentRow"][];
             /** Shown */
             shown: boolean;
         };
@@ -91,12 +101,68 @@ export interface components {
             refusal: components["schemas"]["ControlRefusal"];
         };
         /**
+         * ControlOutcome
+         * @description The outcomes the shared control shows on an inviter's row.
+         * @enum {string}
+         */
+        ControlOutcome: "no-answer" | "busy" | "owner-absent" | "not-everyone-agreed";
+        /**
          * ControlRefusal
          * @description The reasons the shared control has a sentence for. ``TRY_AGAIN`` is also the app's own answer
          *     to a failed read or a reused command id; the core maps ``NO_SHARING_LIST`` onto it.
          * @enum {string}
          */
         ControlRefusal: "not-allowed" | "owner-absent" | "place-full" | "agent-unavailable" | "not-everyone-agreed" | "try-again";
+        /**
+         * EndedAgentRow
+         * @description An agent whose call the person made and that ended without a seat, with how it ended.
+         */
+        EndedAgentRow: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            outcome: components["schemas"]["ControlOutcome"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "ended";
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * OpenAgentRow
+         * @description An agent the person may call, or whom the person's call is waiting on: an opaque key that names the row and
+         *     grants nothing, and the agent's name.
+         */
+        OpenAgentRow: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "available" | "inviting";
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -151,6 +217,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CentreRefusalAnswer"];
+                };
+            };
+        };
+    };
+    call_centre_agent_api_centre_agents__key__call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreAgentsAnswer"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentreRefusalAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
