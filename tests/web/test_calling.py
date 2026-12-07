@@ -308,6 +308,11 @@ def test_a_store_that_fails_answers_try_again(
             Scene(seat=a_seat_of()), ControlRefusal.TRY_AGAIN, id="try-again-for-a-seated-agent-under-no-list"
         ),
         pytest.param(
+            Scene(agent=Agent.HOLDS_A_LEASE_ONLY, seat=a_seat_of()),
+            ControlRefusal.TRY_AGAIN,
+            id="try-again-for-a-seated-agent-whose-runner-stopped",
+        ),
+        pytest.param(
             Scene(present=(OWNER,), seat=a_seat_of()),
             ControlRefusal.NOT_ALLOWED,
             id="not-allowed-while-not-present-for-a-seated-agent",
