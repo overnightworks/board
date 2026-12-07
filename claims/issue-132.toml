@@ -1,0 +1,8 @@
+claim_id = "ff28dec2ea9f44ffa1f5adf76896cedb"
+agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
+role = "builder"
+base = "bdbd0f742df02811b65b3220b435f08842e8593b"
+branch = "claude/issue-132-board-pins-quality-v0-35-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml"]
+opened_commit = "fe17e5f157605b34f419e27d954728eebf0283dd"
+whole_reason = "One release's pin in every workflow that calls quality, and the baseline that release rewrites, are one change."
