@@ -3,6 +3,6 @@ agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
 role = "builder"
 base = "62eb4dfc4a0188d3d665d88f82b65c69abb76ca6"
 branch = "claude/issue-139-3c-1b-he-sends-it-away-and-the-here-row"
-scope = ["README.md", "docs/ARCHITECTURE.md", "frontend/src/lib/api", "src/board/host/main.py", "src/board/store/centre.py", "src/board/web/calling.py", "src/board/web/centre.py", "tests/host/test_app_calling_migrated_database.py", "tests/store/test_centre_migrated_database.py", "tests/support/calling.py", "tests/support/sign_in.py", "tests/web/test_calling.py", "tests/web/test_invitation.py"]
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "src/board/host/main.py", "src/board/store/centre.py", "src/board/web/calling.py", "src/board/web/centre.py", "tests/host/test_app_calling_migrated_database.py", "tests/store/test_centre_migrated_database.py", "tests/support/calling.py", "tests/support/sign_in.py", "tests/web/test_calling.py", "tests/web/test_invitation.py"]
 opened_commit = "b72fcbaba9486a916ede5cece21f59858a5bd160"
 whole_reason = "The send-away act, the here row, the route and its wire prove one sentence together."
