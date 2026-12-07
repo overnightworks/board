@@ -2,6 +2,7 @@
 the centre that the agent's standing reads and that wakes its listen, every read first settles the book, and the
 inviter's row reads by what the book holds."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -14,10 +15,12 @@ from agents.calling import (
     ControlRefusal,
     ControlRowState,
     EndedCall,
-    OpenInvitation,
 )
 from agents.member import STANDING_URI, Invitation, Standing, StandingState
 
+from board.config.settings import read_database_settings
+from board.store.centre import open_centre_book
+from board.store.postgres import database_engine
 from board.web.centre import CENTRE, TOLD_FOR
 from tests.support.calling import (
     AGENT_NAME,
@@ -27,13 +30,16 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
+    an_invitation_by,
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
     the_place_store,
+    the_viewer_and_the_owner_agree,
 )
 from tests.support.mcp import AGENT_SUBJECT
 from tests.support.people import seed_account
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,24 +56,8 @@ JUST_NOW = timedelta(seconds=1)
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-def the_viewer_and_the_owner_agree() -> dict[str, object]:
-    """What `main` takes so that a call is judged on a list on which everyone present said yes."""
-    return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}
-
-
-def an_invitation_by(inviter: str, ends: datetime) -> OpenInvitation:
-    return OpenInvitation(id="standing-invitation", expires_at=ends, owner=OWNER, bound_to=CENTRE.id, inviter=inviter)
-
-
 def an_ended_call_of(inviter: str, outcome: CallOutcome, at: datetime) -> EndedCall:
     return EndedCall(inviter=inviter, outcome=outcome, at=at)
-
-
-def rows_of(centre: ServedCentre) -> list[tuple[str, str, str | None]]:
-    """The state and name of each row the viewer's control lists, and the outcome of a row that shows one."""
-    answer = centre.agents()
-    assert answer.status_code == HTTPStatus.OK
-    return [(row["state"], row["name"], row.get("outcome")) for row in answer.json()["rows"]]
 
 
 def test_a_press_opens_an_invitation_that_the_agents_standing_reads_and_that_wakes_its_listen_once(
@@ -83,7 +73,7 @@ def test_a_press_opens_an_invitation_that_the_agents_standing_reads_and_that_wak
         standing = centre.standing()
         pulse = centre.listen.next_pulse()
 
-        assert (answer.status_code, rows_of(centre)) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
+        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
         assert held is not None
         assert (held.inviter, held.owner, held.bound_to) == (VIEWER, OWNER, CENTRE.id)
         assert list(standing.standings) == [
@@ -231,7 +221,7 @@ def test_the_inviters_row_reads_what_the_book_holds(
     def read(centre: ServedCentre) -> None:
         put_in_the_book(book(datetime.now(UTC)))
 
-        assert rows_of(centre) == rows
+        assert centre.rows() == rows
 
     serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **the_viewer_and_the_owner_agree())
 
@@ -295,7 +285,7 @@ def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_th
         put_in_the_book(an_open_invitation(datetime.now(UTC)))
         the_owner_leaves(migrated_database)
 
-        rows = rows_of(centre)
+        rows = centre.rows()
 
         ended = the_book_holds().ended_call
         assert rows == [(ControlRowState.ENDED, AGENT_NAME, ControlOutcome.OWNER_ABSENT)]
@@ -387,7 +377,7 @@ def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_inv
     def press(centre: ServedCentre) -> None:
         answer = centre.press()
 
-        assert (answer.status_code, rows_of(centre)) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
+        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.INVITING, AGENT_NAME, None)])
         assert the_book_holds().invitation is not None
 
     serve_the_centre(
@@ -399,3 +389,28 @@ def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_inv
         place_store=the_place_store(PublishRefusingPlaceStore()),
         **the_viewer_and_the_owner_agree(),
     )
+
+
+def test_a_press_that_waited_on_the_lock_while_the_agent_was_seated_answers_agent_unavailable_and_opens_nothing(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def press(centre: ServedCentre) -> None:
+        put_in_the_book(BookEntry(epoch=0))
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            database_engine(read_database_settings()) as engine,
+            open_centre_book(engine) as holder,
+        ):
+            holder.entries([AGENT_SUBJECT])
+            answer = pool.submit(centre.press)
+            wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            holder.seat(AGENT_SUBJECT, generation="stay-1", owner=OWNER, name=AGENT_NAME, keep_days=None)
+        pressed = answer.result(WAIT_SECONDS)
+
+        assert (pressed.status_code, pressed.json()) == (
+            HTTPStatus.CONFLICT,
+            {"refusal": ControlRefusal.AGENT_UNAVAILABLE},
+        )
+        assert the_book_holds() == BookEntry(epoch=0)
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, press, **the_viewer_and_the_owner_agree())

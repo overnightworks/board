@@ -7,15 +7,12 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.calling import BookEntry, OpenInvitation
+from agents.calling import BookEntry
 from agents.member import (
     ACCEPT_INVITATION_TOOL,
     DECLINE_INVITATION_TOOL,
-    AcceptInvitationArguments,
     AcceptInvitationRefusal,
     AcceptInvitationRefused,
-    DeclineInvitationArguments,
-    DeclineInvitationReason,
     DeclineInvitationRefusal,
     DeclineInvitationRefused,
     PlaceRef,
@@ -24,7 +21,15 @@ from agents.tools import ToolOutcome
 from agents.turn import TOOL_FAILED_TEXT
 
 from board.web.centre import CENTRE
-from tests.support.calling import OWNER, VIEWER, LeaseFactsLosingPlaceStore, a_list_of
+from tests.support.calling import (
+    OWNER,
+    VIEWER,
+    LeaseFactsLosingPlaceStore,
+    a_list_of,
+    accept_arguments,
+    an_invitation_by,
+    decline_arguments,
+)
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token, tool_called_by, tools_declared_to
 from tests.support.sign_in import (
@@ -54,7 +59,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
 
-INVITATION_ID = "standing-invitation"
 EPOCH = 2
 PERSON = "person-subject"
 OTHER_PLACE = PlaceRef(kind=CENTRE.kind, id="elsewhere")
@@ -63,26 +67,15 @@ EVERYONE_AGREES = a_list_of(VIEWER, OWNER)
 
 
 def a_standing_invitation() -> BookEntry:
-    return BookEntry(
-        epoch=EPOCH,
-        invitation=OpenInvitation(
-            id=INVITATION_ID,
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
-            owner=OWNER,
-            bound_to=CENTRE.id,
-            inviter=VIEWER,
-        ),
-    )
+    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + timedelta(hours=1)))
 
 
 def an_accept(place: PlaceRef = CENTRE) -> JsonObject:
-    return AcceptInvitationArguments(place=place, invitation=INVITATION_ID, epoch=EPOCH).model_dump(mode="json")
+    return accept_arguments(epoch=EPOCH, place=place)
 
 
 def a_decline(place: PlaceRef = CENTRE) -> JsonObject:
-    return DeclineInvitationArguments(
-        place=place, invitation=INVITATION_ID, epoch=EPOCH, reason=DeclineInvitationReason.BUSY
-    ).model_dump(mode="json")
+    return decline_arguments(epoch=EPOCH, place=place)
 
 
 def accept_refused(refusal: AcceptInvitationRefusal) -> ToolOutcome:
