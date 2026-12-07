@@ -18,7 +18,7 @@ from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
 from board.web.calling import CALLING_GROUP, CENTRE_AGENT_CALL_PATH, CENTRE_AGENTS_PATH, calling_readers
-from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
+from tests.support.loopback import ToLoopbackSync, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, Listen, listening_on, resource_token, standing_read_by
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
@@ -113,25 +113,6 @@ class PublishRefusingPlaceStore(InMemoryPlaceStore):
 def the_place_store(store: InMemoryPlaceStore) -> Callable[[object], InMemoryPlaceStore]:
     """The factory `main` takes, which hands out `store`."""
     return lambda _settings: store
-
-
-class ToLoopbackSync(httpx2.BaseTransport):
-    """Sends a request, whatever address it names, to a port on loopback, with the Host header it was made with."""
-
-    def __init__(self, port: int) -> None:
-        self._port = port
-        self._transport = httpx2.HTTPTransport()
-
-    @override
-    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
-        to_loopback = httpx2.Request(
-            request.method,
-            request.url.copy_with(scheme="http", host=LOOPBACK_HOST, port=self._port),
-            headers=request.headers,
-            stream=request.stream,
-            extensions=request.extensions,
-        )
-        return self._transport.handle_request(to_loopback)
 
 
 @dataclass(frozen=True)
