@@ -11,7 +11,10 @@ from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
 
+from board.config.settings import read_database_settings
 from board.host.sign_in import SESSION_LIFETIME_SECONDS
+from board.store.centre import open_centre_book
+from board.store.postgres import database_engine
 from tests.support.access_token import access_token
 from tests.support.card import ASKED_BY, card
 from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
@@ -162,12 +165,14 @@ def seed_card(
         )
 
 
-def seat_account(database: ScratchDatabase, account_id: str, generation: str) -> None:
-    """The seat at the centre of the account `account_id`, for the stay of `generation`."""
-    with database.connect() as connection:
-        connection.execute(
-            "INSERT INTO centre_seats (account_id, generation) VALUES (%s, %s)", [account_id, generation]
-        )
+def seat_account(
+    account_id: str, *, owner: str, generation: str = "stay-1", name: str = "Mozart", keep_days: int | None = None
+) -> None:
+    """The seat at the centre of the account `account_id` for the stay of `generation`, written as the app writes it:
+    through the book's port, under the entry's lock. The account and its `owner` exist."""
+    with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
+        book.entries([account_id])
+        book.seat(account_id, generation=generation, owner=owner, name=name, keep_days=keep_days)
 
 
 type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow]]

@@ -552,6 +552,13 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+conformance = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "mcp" },
+    { name = "overnightworks-logline" },
+    { name = "pytest" },
+]
 mcp-client = [
     { name = "anyio" },
     { name = "httpx2" },
@@ -595,7 +602,7 @@ dev = [
     { name = "coverage" },
     { name = "httpx2" },
     { name = "import-linter" },
-    { name = "overnightworks-agents", extra = ["mcp-client"] },
+    { name = "overnightworks-agents", extra = ["conformance", "mcp-client"] },
     { name = "overnightworks-design", extra = ["catalogs"] },
     { name = "overnightworks-webauth-testing" },
     { name = "pyright" },
@@ -630,7 +637,7 @@ dev = [
     { name = "coverage", specifier = ">=7.10" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
-    { name = "overnightworks-agents", extras = ["mcp-client"], git = "https://github.com/overnightworks/agents?rev=v0.105.0" },
+    { name = "overnightworks-agents", extras = ["conformance", "mcp-client"], git = "https://github.com/overnightworks/agents?rev=v0.105.0" },
     { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.47.0" },
     { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.57.0" },
     { name = "pyright", specifier = ">=1.1.414" },

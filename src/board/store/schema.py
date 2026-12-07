@@ -35,12 +35,21 @@ accounts = Table(
 
 sessions = session_table(metadata, accounts.c.id)
 
+# One row per agent account seated at the centre, which only the book's act writes. The agent's row goes with its
+# account; an account a seat names as the owner is not erased until the seat ends.
 centre_seats = Table(
     "centre_seats",
     metadata,
     Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
     # The stay's generation, which names the run of lines the window belongs to.
     Column("generation", Text, nullable=False),
+    # The owner and the name the agent's lease carried at its accept.
+    Column("owner_account_id", Text, ForeignKey(accounts.c.id, ondelete="RESTRICT"), nullable=False),
+    Column("name", Text, nullable=False),
+    # How many days the agent's runner keeps what it remembers of its stay, when it named a period; a signed 32-bit
+    # integer, the largest period agents' `LARGEST_KEEP_DAYS` allows.
+    Column("keep_days", Integer),
+    CheckConstraint("keep_days >= 1", name="centre_seats_keep_days_is_a_day_or_more"),
 )
 
 # One row per agent account: its removal epoch and either an open invitation or the call that last ended without a
