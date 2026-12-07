@@ -1,0 +1,8 @@
+claim_id = "d226700286ce41b49ce605e90094b262"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "1de41a68299dcc57c37757974b9ed5cd617f1490"
+branch = "claude/issue-148-pin-quality-v0-36-0-and-lock-the-fleet-p"
+scope = [".github/dependabot.yml", ".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "AGENTS.md", "pyproject.toml", "quality/baseline.toml", "uv.lock"]
+opened_commit = "8147bd4e0e01cdd548dfb33d9ca0f9e34ef1528b"
+whole_reason = "The new quality pin enforces the sources form at once, so the pin, the form, the lock and the Dependabot entry the form requires land together."
