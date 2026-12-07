@@ -7,11 +7,11 @@ requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.16",
     "fastapi>=0.123.7",
-    "overnightworks-aco @ git+https://github.com/overnightworks/aco@v11.1.0",
-    "overnightworks-agents[mcp-server,redis] @ git+https://github.com/overnightworks/agents@v0.106.0",
-    "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.16.0",
-    "overnightworks-tandem @ git+https://github.com/overnightworks/tandem@v0.19.0",
-    "overnightworks-webauth[postgres] @ git+https://github.com/overnightworks/webauth@v0.58.0",
+    "overnightworks-aco",
+    "overnightworks-agents[mcp-server,redis]",
+    "overnightworks-logline",
+    "overnightworks-tandem",
+    "overnightworks-webauth[postgres]",
     "psycopg[binary]>=3.2",
     "pydantic>=2.10",
     "pydantic-settings>=2.7",
@@ -41,6 +41,15 @@ no-binary-package = [
 ]
 # Their build backends run with these exact tools, hatchling the one Board builds with.
 build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "wheel==0.48.0"]
+
+[tool.uv.sources]
+overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v11.1.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.106.0" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.48.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.16.0" }
+overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.19.0" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0" }
+overnightworks-webauth-testing = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0", subdirectory = "packages/testing" }
 
 [tool.hatch.metadata]
 allow-direct-references = true
@@ -209,9 +218,9 @@ dev = [
     "coverage>=7.10",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
-    "overnightworks-agents[conformance,mcp-client] @ git+https://github.com/overnightworks/agents@v0.106.0",
-    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.48.0",
-    "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.58.0#subdirectory=packages/testing",
+    "overnightworks-agents[conformance,mcp-client]",
+    "overnightworks-design[catalogs]",
+    "overnightworks-webauth-testing",
     "pyright>=1.1.414",
     "pytest>=9.0.2",
     "pytest-playwright>=0.10.0",

@@ -23,7 +23,7 @@
 - Never edit `frontend/src/lib/words/` or `src/board/web/words.py` by hand; `de.po` is the source catalog, so change it and regenerate. Every text a page shows is a catalog key; no literal text and no language switch.
 - A new Python package is placed in a layer of the import-linter contract in `pyproject.toml`, which is exhaustive: `host` composes `web` and `store`, which do not import each other, above `config`.
 - Migration `0001` is never edited once a release has applied it; a change to its columns is a new migration.
-- Fleet libraries (aco, agents, webauth, logline, tandem, design) are pinned by release tag, the kit's npm package by release tarball; Dependabot ignores `overnightworks-*`.
+- Fleet libraries (aco, agents, webauth, logline, tandem, design) are pinned by release tag in `[tool.uv.sources]` and locked by `uv lock`, the kit's npm package by release tarball; Dependabot moves the fleet pins in one group.
 - A release is `gh workflow run release.yml -R overnightworks/board -f version=YYYY.MM.DD.N`, dispatched only once `main`'s review and CI are green; `gh attestation verify` checks the image it publishes.
 - `quality/config.toml` holds the gate's settings, and `quality/baseline.toml` is written only by `quality check --fix`.
 
