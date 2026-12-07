@@ -23,6 +23,8 @@ from tests.support.sign_in import (
     composed_app,
     keeps_no_card,
     no_seat,
+    nobody_is_present,
+    on_a_book_that_holds_no_call,
     sign_in_configuration,
 )
 from tests.support.waiting import wait_for
@@ -55,7 +57,16 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
     configuration = sign_in_configuration(issuer)
 
     with pytest.raises(StartRefusedError, match=rf"^{setting} is refused: "):
-        build_mcp(configuration.settings, configuration.realm, no_seat, keeps_no_card, InMemoryPlaceStore(), the_time)
+        build_mcp(
+            configuration.settings,
+            configuration.realm,
+            no_seat,
+            keeps_no_card,
+            InMemoryPlaceStore(),
+            the_time,
+            nobody_is_present,
+            on_a_book_that_holds_no_call,
+        )
 
 
 def test_a_public_origin_over_http_on_loopback_serves_the_mcp_endpoint(

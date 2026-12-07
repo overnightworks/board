@@ -2,21 +2,22 @@
 serves it and the lifespan that keeps the front and the leases of its members running. Webauth's bearer gate, which
 `create_app` builds from this resource, decides who gets in, before any route; the front answers only those it
 admitted. It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account
-seated there, on the seat reader the store supplies, and declares the `ask` tool (`board.web.ask`), which keeps a card
-through the keeper the store supplies. An agent account exists from its admission, also when the endpoint then refuses
-its request. The store is synchronous, so the front reaches it on a worker thread. Its listens and wakes live in the
-place store, which the front's subscription follows from the start; the start is refused when the store refuses that.
-Every request the front admits from an agent renews the agent's lease in the same store, with the owner and the name
-its token states; a request the front refuses renews none."""
+seated there, on the seat reader and the book of calls the store supplies, and declares the `ask` tool
+(`board.web.ask`), which keeps a card through the keeper the store supplies. An agent account exists from its
+admission, also when the endpoint then refuses its request. The store is synchronous, so the front reaches it on a
+worker thread. Its listens and wakes live in the place store, which the front's subscription follows from the start;
+the start is refused when the store refuses that. Every request the front admits from an agent renews the agent's lease
+in the same store, with the owner and the name its token states; a request the front refuses renews none."""
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from agents.mcp_server import Caller, McpPersonFront, MemberLeases, PlaceStoreError, ResourceChanges
 from agents.mcp_wire import MCP_ENDPOINT_PATH, Scope
-from agents.member import MemberFacts
+from agents.member import STANDING_URI, MemberFacts
 from agents.turn import Principal
 from starlette.requests import HTTPConnection
 from starlette.routing import Route
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
 
     from board.config.settings import RealmSettings, SignInSettings
     from board.host.session_sweep import Lifespan
+    from board.web.centre import OnTheCentreBook, PresentAt, WakesStanding
 
 
 START_REFUSAL_STATE = "start_refusal"
@@ -113,6 +115,11 @@ async def _lapse_unseats_nobody(_principal: Principal, _generation: str) -> None
     """A lapsed lease ends no seat: Board seats an agent only by its own row."""
 
 
+def standing_wake(changes: ResourceChanges) -> WakesStanding:
+    """The wake of an agent account's listen on its standing, through the place store `changes` publishes to."""
+    return partial(changes.changed, uri=STANDING_URI)
+
+
 def _renewing(leases: MemberLeases) -> AdmittedCall:
     """The hook that renews an agent's lease with the owner and the name its verified token states; a person's token
     carries neither and renews nothing."""
@@ -132,10 +139,14 @@ def build_mcp(
     keep_card: KeepsCard[bool],
     place_store: AgentPlaceStore,
     now: Callable[[], datetime],
+    present: PresentAt,
+    on_the_book: OnTheCentreBook,
 ) -> McpMount:
     """The mount for the realm's names. The front reads a seat through `seat_generation` and keeps a card through
     `keep_card`, each on a worker thread, follows the listens and wakes of `place_store` and keeps its agents' leases
-    there; `now` is the app's clock. Raises `StartRefusedError` naming the setting webauth refuses."""
+    there; `now` is the app's clock, `present` tells who holds a live session and `on_the_book` runs an act on the book
+    of calls, which the front's standing settles and whose changes wake the listens of `place_store`. Raises
+    `StartRefusedError` naming the setting webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
@@ -152,7 +163,7 @@ def build_mcp(
     front = McpPersonFront(
         [ask_tool(on_a_thread(keep_card))],
         resolve_person=_resolve_caller(settings.oidc_issuer),
-        resources=CentreResources(on_a_thread(seat_generation), now),
+        resources=CentreResources(on_a_thread(seat_generation), now, present, on_the_book, standing_wake(changes)),
         changes=changes,
         admitted=_renewing(leases),
     )

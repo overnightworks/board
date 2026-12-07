@@ -1,32 +1,40 @@
-"""The centre's agents route over the composed app: a signed-in person in the calling group sees an agent that listens
-on its standing, whose owner is present, as available; an agent whose owner is away, that does not listen, that sits
-or that is called by a person outside the group lists no row. The agent listens through a real `/mcp` call on the
-loopback server, which also makes its lease."""
+"""The centre's agents route over the composed app, on a book that holds no call: a signed-in person in the calling
+group sees an agent that listens on its standing, whose owner is present, as available; an agent whose owner is away,
+that does not listen, that sits or that is called by a person outside the group lists no row. A press that the control
+refuses answers the control's reason and writes nothing. The agent listens through a real `/mcp` call on the loopback
+server, which also makes its lease."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from agents.calling import ControlRefusal, ControlRowState
 from agents.member import STANDING_URI, Standing, StandingState
-from agents.sharing import SharingList
 from fastapi import FastAPI
 from starlette.requests import Request
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
 
-from board.web.calling import CALLING_GROUP, CENTRE_AGENTS_PATH, calling_readers
+from board.web.calling import CALLING_GROUP, CENTRE_AGENT_CALL_PATH, CENTRE_AGENTS_PATH, calling_readers
 from board.web.centre import CENTRE
+from tests.support.calling import (
+    AGENT_NAME,
+    DEFAULT_SCENE,
+    OWNER,
+    SAME_ORIGIN,
+    VIEWER,
+    Agent,
+    Scene,
+    a_list_of,
+    row_key_of,
+)
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, listening_on, resource_token, resources_listed_to, standing_read_by
 from tests.support.sign_in import (
-    ISSUER_URL,
     LOGIN_GROUP,
     UnreadablePlaceStore,
+    a_book_that_holds_no_call,
     composed_app,
     member_claims,
     sign_in,
@@ -35,46 +43,19 @@ from tests.support.sign_in import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+    from contextlib import AbstractContextManager
+    from datetime import datetime
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
     from fastapi.testclient import TestClient
+    from httpx2 import Response
     from webauth.config import SessionLifetime
     from webauth_testing import FakeIssuer
 
+    from board.web.centre import CentreBook
+
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
-
-VIEWER = "viewer-subject"
-OWNER = "owner-account"
-AGENT_NAME = "Beethoven"
-
-
-class Agent(StrEnum):
-    LISTENS = "listens on its standing"
-    HOLDS_A_LEASE_ONLY = "was admitted but listens to nothing"
-
-
-def a_list_of(*yes: str) -> SharingList:
-    return SharingList(
-        version=1,
-        issuer=ISSUER_URL,
-        valid_until=datetime.now(UTC) + timedelta(days=1),
-        agents=frozenset(yes),
-        public=frozenset(),
-        agent_accounts=frozenset(),
-    )
-
-
-@dataclass(frozen=True)
-class Scene:
-    """The viewer's groups, who is present, the agent's standing in the realm and the sharing list; each default is a
-    call that lists the agent."""
-
-    present: tuple[str, ...] = (VIEWER, OWNER)
-    groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP)
-    agent: Agent = Agent.LISTENS
-    seated: bool = False
-    sharing_list: SharingList | None = field(default=None)
 
 
 @contextmanager
@@ -82,13 +63,14 @@ def centre_of(
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
-    scene: Scene = Scene(),
+    scene: Scene = DEFAULT_SCENE,
     *,
     place_store: AgentPlaceStore | None = None,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] | None = None,
+    open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
 ) -> Generator[TestClient]:
     """The viewer's client, signed in at the app, while the agent is as `scene` says and the app serves on a loopback
-    port. `place_store` and `live_accounts` replace what the scene arranges."""
+    port. `place_store`, `live_accounts` and `open_centre_book` replace what the scene arranges."""
     served = composed_app(
         build_directory,
         issuer,
@@ -96,6 +78,7 @@ def centre_of(
         live_accounts=live_accounts or these_accounts_are_live(*scene.present),
         seated=(AGENT_SUBJECT,) if scene.seated else (),
         sharing_list=lambda: scene.sharing_list,
+        open_centre_book=open_centre_book,
     )
     viewer = served.client()
     sign_in(viewer, issuer, VIEWER, member_claims(groups=scene.groups))
@@ -184,28 +167,129 @@ def a_failing_session_store(_at: datetime, _lifetime: SessionLifetime) -> frozen
     raise SessionStoreError("failed")
 
 
+def a_failing_book() -> AbstractContextManager[CentreBook]:
+    raise SessionStoreError("failed")
+
+
+def press(viewer: TestClient, key: str) -> Response:
+    """The viewer's call of the agent whose row key is `key`, as the page makes it."""
+    return viewer.post(CENTRE_AGENT_CALL_PATH.format(key=key), headers=SAME_ORIGIN)
+
+
+@pytest.mark.parametrize("pressing", [pytest.param(False, id="a-read"), pytest.param(True, id="a-press")])
 @pytest.mark.parametrize(
-    ("place_store", "live_accounts"),
+    ("scene", "place_store", "live_accounts", "open_centre_book"),
     [
-        pytest.param(UnreadablePlaceStore(), None, id="the-place-store-fails"),
-        pytest.param(None, an_unreachable_session_store, id="the-session-store-is-unreachable"),
-        pytest.param(None, a_failing_session_store, id="the-session-store-fails"),
+        pytest.param(
+            Scene(agent=Agent.HOLDS_A_LEASE_ONLY),
+            UnreadablePlaceStore(),
+            None,
+            a_book_that_holds_no_call,
+            id="the-place-store-fails",
+        ),
+        pytest.param(
+            Scene(agent=Agent.HOLDS_A_LEASE_ONLY),
+            None,
+            an_unreachable_session_store,
+            a_book_that_holds_no_call,
+            id="the-session-store-is-unreachable",
+        ),
+        pytest.param(
+            Scene(agent=Agent.HOLDS_A_LEASE_ONLY),
+            None,
+            a_failing_session_store,
+            a_book_that_holds_no_call,
+            id="the-session-store-fails",
+        ),
+        pytest.param(Scene(), None, None, a_failing_book, id="the-book-fails"),
     ],
 )
 def test_a_store_that_fails_answers_try_again(
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
+    scene: Scene,
     place_store: AgentPlaceStore | None,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] | None,
+    open_centre_book: Callable[[], AbstractContextManager[CentreBook]],
+    *,
+    pressing: bool,
 ) -> None:
-    scene = Scene(agent=Agent.HOLDS_A_LEASE_ONLY)
     with centre_of(
-        build_directory, issuer, mcp_url, scene, place_store=place_store, live_accounts=live_accounts
+        build_directory,
+        issuer,
+        mcp_url,
+        scene,
+        place_store=place_store,
+        live_accounts=live_accounts,
+        open_centre_book=open_centre_book,
     ) as viewer:
-        answer = viewer.get(CENTRE_AGENTS_PATH)
+        answer = press(viewer, row_key_of(viewer.app, AGENT_SUBJECT)) if pressing else viewer.get(CENTRE_AGENTS_PATH)
 
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.TRY_AGAIN})
+
+
+@pytest.mark.parametrize(
+    ("scene", "refusal"),
+    [
+        pytest.param(Scene(), ControlRefusal.TRY_AGAIN, id="try-again-under-no-list"),
+        pytest.param(
+            Scene(sharing_list=a_list_of(VIEWER)),
+            ControlRefusal.NOT_EVERYONE_AGREED,
+            id="not-everyone-agreed-under-a-no",
+        ),
+        pytest.param(Scene(groups=(LOGIN_GROUP,)), ControlRefusal.NOT_ALLOWED, id="not-allowed-outside-the-group"),
+        pytest.param(Scene(present=(OWNER,)), ControlRefusal.NOT_ALLOWED, id="not-allowed-while-not-present"),
+        pytest.param(
+            Scene(present=(VIEWER,), sharing_list=a_list_of(VIEWER)),
+            ControlRefusal.OWNER_ABSENT,
+            id="owner-absent-while-the-owner-is-away",
+        ),
+        pytest.param(
+            Scene(seated=True, sharing_list=a_list_of(VIEWER, OWNER)),
+            ControlRefusal.AGENT_UNAVAILABLE,
+            id="agent-unavailable-for-a-seated-agent",
+        ),
+    ],
+)
+def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, scene: Scene, refusal: ControlRefusal
+) -> None:
+    with centre_of(build_directory, issuer, mcp_url, scene) as viewer:
+        answer = press(viewer, row_key_of(viewer.app, AGENT_SUBJECT))
+
+    assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": refusal})
+
+
+def test_a_press_on_a_key_no_listening_agent_has_answers_agent_unavailable(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    with centre_of(build_directory, issuer, mcp_url) as viewer:
+        answer = press(viewer, "a-key-no-agent-has")
+
+    assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.AGENT_UNAVAILABLE})
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({}, id="a-press-that-names-no-origin"),
+        pytest.param({"Sec-Fetch-Site": "cross-site"}, id="a-press-from-another-site"),
+    ],
+)
+def test_a_press_that_another_site_made_is_refused_before_it_runs(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, headers: dict[str, str]
+) -> None:
+    with centre_of(build_directory, issuer, mcp_url) as viewer:
+        answer = viewer.post(CENTRE_AGENT_CALL_PATH.format(key=row_key_of(viewer.app, AGENT_SUBJECT)), headers=headers)
+
+    assert answer.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_a_press_without_a_session_is_refused_before_it_runs(build_directory: Path, issuer: FakeIssuer) -> None:
+    answer = press(composed_app(build_directory, issuer).client(), "a-key")
+
+    assert answer.status_code == HTTPStatus.UNAUTHORIZED
 
 
 def test_a_session_the_issuer_no_longer_refreshes_is_sent_to_sign_in(

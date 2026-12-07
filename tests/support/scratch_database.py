@@ -29,6 +29,10 @@ WAITING_FOR_ADVISORY_LOCK: Final = """
     WHERE locktype = 'advisory' AND NOT granted
       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
 """
+WAITING_FOR_A_LOCK: Final = """
+    SELECT count(*) FROM pg_stat_activity
+    WHERE datname = current_database() AND wait_event_type = 'Lock'
+"""
 
 
 def database_environment(url: str, password_file: Path) -> dict[str, str]:
@@ -65,6 +69,11 @@ class ScratchDatabase:
         """How many connections to this database wait for an advisory lock; a lock wait on another database of the
         shared server does not count."""
         [(waiting,)] = self.rows(WAITING_FOR_ADVISORY_LOCK)
+        return waiting
+
+    def waiting_for_a_lock(self) -> int:
+        """How many connections to this database wait for a lock, of a row, a transaction or an advisory one."""
+        [(waiting,)] = self.rows(WAITING_FOR_A_LOCK)
         return waiting
 
 
