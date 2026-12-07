@@ -3,6 +3,6 @@ agent = "Claude b6eeca53-e541-4acf-ba36-c840cb2084d3"
 role = "builder"
 base = "7decbfc8857324049be0918b412acf66c5ea0192"
 branch = "claude/issue-130-board-pins-agents-v0-105-0"
-scope = ["pyproject.toml", "tests/host/test_mcp.py", "tests/host/test_mcp_start.py", "tests/support/sign_in.py", "uv.lock"]
+scope = ["pyproject.toml", "tests/host/test_mcp.py", "tests/host/test_mcp_start.py", "tests/support/calling.py", "tests/support/sign_in.py", "uv.lock"]
 opened_commit = "66970f898aa172452581bb3574f79cf56d6250f6"
 whole_reason = "A pin move and the three imports it breaks are one change."
