@@ -7,7 +7,7 @@ with a live session and the seated agents."""
 
 import logging
 import secrets
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Protocol, override
@@ -156,10 +156,11 @@ def settle_locked(book: CentreBook, agents: Collection[str], present: Collection
 def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = False) -> Change:
     """The change with the entry the act decided for the agent, which the act wrote, and with the agent seated when the
     act seated it."""
-    return replace(
-        change,
+    return Change(
+        before=change.before,
         after={**change.after, agent: entry},
-        is_seated=frozenset(change.is_seated) | ({agent} if seated else set()),
+        was_seated=change.was_seated,
+        is_seated=frozenset([*change.is_seated, *([agent] if seated else [])]),
     )
 
 

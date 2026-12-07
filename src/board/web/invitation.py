@@ -89,11 +89,11 @@ class _AcceptReads:
 
 
 @dataclass(frozen=True)
-class _Decided[Refusal]:
+class _Decided[Why]:
     """What an act on the book left: the change it made and the refusal it decided, none for an answer it took."""
 
     change: Change
-    refusal: Refusal | None
+    refusal: Why | None
 
 
 async def _lease_of(leases: MemberLeases, principal: Principal) -> _Lease | None:
