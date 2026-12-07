@@ -304,6 +304,19 @@ def test_a_store_that_fails_answers_try_again(
             ControlRefusal.AGENT_UNAVAILABLE,
             id="agent-unavailable-for-a-seated-agent",
         ),
+        pytest.param(
+            Scene(seat=a_seat_of()), ControlRefusal.TRY_AGAIN, id="try-again-for-a-seated-agent-under-no-list"
+        ),
+        pytest.param(
+            Scene(present=(OWNER,), seat=a_seat_of()),
+            ControlRefusal.NOT_ALLOWED,
+            id="not-allowed-while-not-present-for-a-seated-agent",
+        ),
+        pytest.param(
+            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(), sharing_list=a_list_of(VIEWER, OWNER)),
+            ControlRefusal.NOT_ALLOWED,
+            id="not-allowed-outside-the-group-for-a-seated-agent",
+        ),
     ],
 )
 def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(

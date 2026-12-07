@@ -198,15 +198,19 @@ async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member
     )
 
 
-def _call_facts(reads: _Reads, member: MemberFacts) -> CallFacts:
+def _call_facts(reads: _Reads, agent: str, seats: Mapping[str, Seat]) -> CallFacts:
+    """What a call to `agent` is judged on: it listens when its standing says so, and its owner is the one its lease
+    carries, or its seat's when it sits and does not listen."""
+    member = reads.members.get(agent)
+    owner = seats[agent].owner if member is None else member.owner
     return CallFacts(
         inviter=reads.viewer.sub,
         inviter_present=reads.viewer.sub in reads.present,
         inviter_is_member=reads.viewer_is_member,
-        agent_listens=True,
-        agent_seated=False,
-        owner=member.owner,
-        owner_at=owner_at(member.owner, reads.present),
+        agent_listens=member is not None,
+        agent_seated=agent in seats,
+        owner=owner,
+        owner_at=owner_at(owner, reads.present),
         bound_to=CENTRE.id,
         seat_free=True,
         present_admission=reads.admission,
@@ -228,16 +232,13 @@ def _seats_after(change: Change) -> Mapping[str, Seat]:
 
 def _facts(reads: _Reads, seats: Mapping[str, Seat]) -> Mapping[str, CallFacts | SeatedFacts]:
     """What a press is judged on for each listed agent: a seated one by its seat, a listening one by the call."""
-    called = {agent: _call_facts(reads, member) for agent, member in reads.members.items() if agent not in seats}
+    called = {agent: _call_facts(reads, agent, seats) for agent in reads.members if agent not in seats}
     return called | {agent: _seated_facts(reads, seat) for agent, seat in seats.items()}
 
 
-def _call(
-    reads: _Reads, change: Change, target: str, facts: CallFacts | SeatedFacts
-) -> tuple[Change, ControlRefusal | None]:
-    """The call to `target`: its invitation opens, or the call refuses; a seated agent is called by no one."""
-    if isinstance(facts, SeatedFacts):
-        return change, control_refusal(InviteRefusal.ALREADY_THERE)
+def _call(reads: _Reads, change: Change, target: str) -> tuple[Change, ControlRefusal | None]:
+    """The call to `target`: its invitation opens, or the call refuses as agents says, a seated agent included."""
+    facts = _call_facts(reads, target, _seats_after(change))
     decision = invite(change.after[target], facts, invitation_id=new_token(), now=reads.now)
     if isinstance(decision, Invited):
         return deciding(change, target, decision.entry), None
@@ -245,7 +246,7 @@ def _call(
 
 
 def _send_away(
-    book: CentreBook, reads: _Reads, change: Change, target: str, facts: CallFacts | SeatedFacts
+    reads: _Reads, change: Change, target: str, facts: CallFacts | SeatedFacts
 ) -> tuple[Change, ControlRefusal | None]:
     """The send-away of `target`: its seat goes and its row's epoch rises exactly when agents' offer to the person is
     the here row; any other offer refuses as agents says, and an agent that holds no seat is unavailable."""
@@ -255,10 +256,7 @@ def _send_away(
     if answer is not OfferState.HERE:
         # An offer on the facts of a seat is the here row or a refusal.
         return change, control_refusal(cast("InviteRefusal", answer))
-    entry = after_send_away(change.after[target])
-    book.unseat(target)
-    book.save(target, entry)
-    return sending_away(change, target, entry), None
+    return sending_away(change, target, after_send_away(change.after[target])), None
 
 
 def _agent_of(key: str, agents: Collection[str], row_key: Callable[[str], str]) -> str | None:
@@ -278,10 +276,12 @@ def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Cal
     if target is None or target not in facts:
         return _Pressing(change, ControlRefusal.AGENT_UNAVAILABLE)
     if pressed.kind is Press.CALL:
-        decided, refusal = _call(reads, change, target, facts[target])
-        save_changes(book, change.after, decided.after)
+        decided, refusal = _call(reads, change, target)
     else:
-        decided, refusal = _send_away(book, reads, change, target, facts[target])
+        decided, refusal = _send_away(reads, change, target, facts[target])
+    for agent in set(change.is_seated) - set(decided.is_seated):
+        book.unseat(agent)
+    save_changes(book, change.after, decided.after)
     return _Pressing(decided, refusal)
 
 
