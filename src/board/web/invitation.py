@@ -116,7 +116,8 @@ def _stale_accept(accepted: AcceptInvitationArguments, now: datetime) -> AcceptI
     place that is not the centre. No transaction opens."""
     facts = AcceptFacts(lease_owner=None, owner_at=OwnerAt.ABSENT, agent_seated=False, seat_free=False)
     # Agents refuses an accept that finds no entry.
-    return cast("AcceptRefused", check_accept(None, accepted, facts, now=now)).refusal
+    refused: AcceptRefused = cast("AcceptRefused", check_accept(None, accepted, facts, now=now))
+    return refused.refusal
 
 
 def _stale_decline(declined: DeclineInvitationArguments, now: datetime) -> DeclineInvitationRefusal:
