@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NoReturn, override
 
 from agents.calling import BookEntry
-from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
+from agents.mcp_server import PlaceStoreError
+from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from fastapi.testclient import TestClient
 from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import IssuerCalls, WebAuthStores

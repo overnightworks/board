@@ -8,7 +8,8 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
 import httpx2
-from agents.mcp_server import InMemoryPlaceStore, PlaceStoreError
+from agents.mcp_server import PlaceStoreError
+from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_server.place_store import ResourceChange
 from agents.member import STANDING_URI
 from agents.sharing import SharingList
