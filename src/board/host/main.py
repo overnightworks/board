@@ -28,7 +28,7 @@ from board.host.mcp import start_refusal
 from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.cards import keep_card
-from board.store.centre import accounts_with_a_live_session, centre_seat_generation, open_centre_book
+from board.store.centre import accounts_with_a_live_session, open_centre_book
 from board.store.people import PostgresPersonHoldings
 from board.store.postgres import (
     DatabaseReadiness,
@@ -99,7 +99,6 @@ def _outside_stores(
         require_schema=partial(require_head, engine),
         web_auth=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         database_answers=DatabaseReadiness(engine),
-        seat_generation=partial(centre_seat_generation, engine),
         keep_card=partial(keep_card, engine),
         person_holdings=PostgresPersonHoldings(transactions),
         sweep_sessions=partial(delete_expired_sessions, engine),

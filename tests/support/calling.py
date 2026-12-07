@@ -20,18 +20,19 @@ from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
 from board.web.calling import CALLING_GROUP, CENTRE_AGENT_CALL_PATH, CENTRE_AGENTS_PATH, calling_readers
 from tests.support.loopback import ToLoopbackSync, bound_loopback_socket, serving_on_loopback
-from tests.support.mcp import AGENT_SUBJECT, Listen, listening_on, resource_token, standing_read_by
+from tests.support.mcp import AGENT_OWNER, AGENT_SUBJECT, Listen, listening_on, resource_token, standing_read_by
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import ISSUER_URL, LOGIN_GROUP, PUBLIC_ORIGIN, member_claims, sign_in
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection, Mapping
     from pathlib import Path
 
     from agents.calling import BookEntry
     from agents.mcp_server.place_store import PlaceSignal
-    from agents.member import MemberStanding
+    from agents.member import MemberFacts, MemberStanding
+    from agents.turn import Principal
     from fastapi import FastAPI
     from httpx2 import Response
     from starlette.types import ASGIApp
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 VIEWER = "viewer-subject"
-OWNER = "owner-account"
+OWNER = AGENT_OWNER
 AGENT_NAME = "Beethoven"
 # What a press carries for webauth's origin check when its page made it.
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
@@ -101,6 +102,14 @@ class WakeRecordingPlaceStore(InMemoryPlaceStore):
             for signal in self.published
             if isinstance(signal, ResourceChange) and signal.uri == STANDING_URI
         ]
+
+
+class LeaseFactsLosingPlaceStore(InMemoryPlaceStore):
+    """A place store that has lost the facts of every lease, as a store does that lost its data."""
+
+    @override
+    async def facts(self, principals: Collection[Principal]) -> Mapping[Principal, MemberFacts]:
+        return {}
 
 
 class PublishRefusingPlaceStore(InMemoryPlaceStore):

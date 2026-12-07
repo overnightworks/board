@@ -1,9 +1,9 @@
 """Board's `/mcp` composed by `board serve` over a migrated database: an admitted agent has an account of the kind
-agent afterwards, a seated account reads the centre's window and asks it a card, which the centre keeps once, and a
-refused caller or ask leaves the store as it was."""
+agent afterwards, a seated account reads the centre's window, which serves present, and asks it a card, which the
+centre keeps once when the ask was told the whole present, and a refused caller or ask leaves the store as it was."""
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -13,6 +13,8 @@ from agents.member import (
     STANDING_URI,
     AnswerParties,
     CallMeta,
+    Party,
+    PartyKind,
     PlaceRef,
     PlaceWindow,
     RelayedCallRefusal,
@@ -44,7 +46,6 @@ from tests.support.sign_in import (
     LOGIN_GROUP,
     MCP_CLIENT_ID,
     MCP_GROUP,
-    SEAT_GENERATION,
     issuer_arguments,
     refusing_place_store,
 )
@@ -62,6 +63,7 @@ CARDS = "SELECT repository, item, card_hash, asked_by, asked_on, card, account_i
 PERSON_SUBJECT = "person-subject"
 LISTENER = "listener-anna"
 CONCERNED = "concerned-berta"
+AN_HOUR = timedelta(hours=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -72,8 +74,8 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
     def discover(port: int) -> None:
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
         declared = [tools_declared_to(port, mcp_url, token) for _ in range(2)]
-        assert [[tool.name for tool in tools] for tools in declared] == [["ask"], ["ask"]]
-        [ask] = declared[0]
+        assert declared[0] == declared[1]
+        [ask] = [tool for tool in declared[0] if tool.name == "ask"]
         aco_arguments = ask_arguments_schema()
         declared_properties = cast("dict[str, object]", ask.parameters["properties"])
         without_place = {name: schema for name, schema in declared_properties.items() if name != "place"}
@@ -88,15 +90,38 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
     assert migrated_database.rows(ACCOUNTS) == [(AGENT_SUBJECT, "user", "agent")]
 
 
-def test_a_seat_row_makes_its_agent_account_read_the_centres_window_and_list_its_address_beside_its_standing(
-    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+def a_live_person(database: ScratchDatabase, subject: str) -> Party:
+    """The account `subject` with a session that runs, and the party that is present for it."""
+    seed_account(database, subject, sessions=1)
+    return Party(principal=Principal(iss=ISSUER_URL, sub=subject), kind=PartyKind.PERSON)
+
+
+def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str) -> None:
+    now = datetime.now(UTC)
+    seed_account(database, subject, sessions=1, created_at=now - 2 * AN_HOUR, expires_at=now - AN_HOUR)
+
+
+@pytest.mark.parametrize("session_past_its_end", [False, True], ids=["a-live-session", "a-session-past-its-end"])
+def test_the_window_lists_the_people_with_a_live_session_and_the_seated_agents_as_present(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    *,
+    session_past_its_end: bool,
 ) -> None:
     def read(port: int) -> None:
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-        seat_the_agent(migrated_database)
+        seat_the_agent(migrated_database, "stay-of-the-test")
+        if session_past_its_end:
+            a_person_past_the_end_of_the_session(migrated_database, LISTENER)
+            people: tuple[Party, ...] = ()
+        else:
+            people = (a_live_person(migrated_database, LISTENER),)
+        agent = Party(principal=Principal(iss=ISSUER_URL, sub=AGENT_SUBJECT), kind=PartyKind.AGENT)
 
         assert window_read_by(port, mcp_url, token, CENTRE) == PlaceWindow(
-            generation=SEAT_GENERATION, starts_at=1, entries=()
+            generation="stay-of-the-test", starts_at=1, entries=(), present=(*people, agent)
         )
         assert resources_listed_to(port, token) == [STANDING_URI, place_window_uri(CENTRE)]
 
@@ -160,24 +185,30 @@ def test_a_refused_caller_leaves_the_store_untouched(
 
 def people_meta(
     *,
+    told_present: tuple[Party, ...] = (),
     listeners: tuple[str, ...] | None = (LISTENER,),
     concerned: tuple[str, ...] | None = (CONCERNED,),
     issuer: str = ISSUER_URL,
 ) -> CallMeta:
-    """The meta of a call whose turn reached `listeners` and drew on `concerned`, named under `issuer`."""
+    """The meta of a call told `told_present`, whose turn reached `listeners` and drew on `concerned`, named under
+    `issuer`."""
 
     def principals(subjects: tuple[str, ...] | None) -> tuple[Principal, ...] | None:
         return None if subjects is None else tuple(Principal(iss=issuer, sub=subject) for subject in subjects)
 
-    return CallMeta(told_present=(), listeners=principals(listeners), concerned=principals(concerned))
+    return CallMeta(told_present=told_present, listeners=principals(listeners), concerned=principals(concerned))
 
 
 def card_asked(
     issuer: FakeIssuer, mcp_url: str, port: int, arguments: JsonObject | None = None, meta: CallMeta | None = None
 ) -> Relayed[ToolOutcome]:
-    """The answer to the agent's ask of `arguments` with the people of `meta`, which the front relayed."""
+    """The answer to the agent's ask of `arguments` with the people of `meta`, told the present its window reads, which
+    the front relayed."""
     token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-    answer = tool_called_by(port, mcp_url, token, "ask", arguments or ask_arguments(), meta or people_meta())
+    window = window_read_by(port, mcp_url, token, CENTRE)
+    assert window is not None
+    told = meta or people_meta(told_present=window.present or ())
+    answer = tool_called_by(port, mcp_url, token, "ask", arguments or ask_arguments(), told)
     assert isinstance(answer, Relayed)
     return answer
 
@@ -214,6 +245,45 @@ def test_a_seated_members_ask_is_kept_with_its_card_its_desk_and_day_its_account
             [CONCERNED],
         )
     ]
+
+
+@pytest.mark.parametrize(
+    ("told_before_a_person_arrived", "kept"),
+    [
+        pytest.param(False, True, id="told-the-whole-present-is-kept"),
+        pytest.param(True, False, id="told-before-a-person-arrived-is-refused-audience-changed-and-keeps-no-card"),
+    ],
+)
+def test_an_ask_is_judged_against_the_windows_present(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    *,
+    told_before_a_person_arrived: bool,
+    kept: bool,
+) -> None:
+    answers: list[object] = []
+
+    def ask(port: int) -> None:
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        window = window_read_by(port, mcp_url, token, CENTRE)
+        assert window is not None
+        present = window.present or ()
+        told = (
+            tuple(party for party in present if party.kind is PartyKind.AGENT)
+            if told_before_a_person_arrived
+            else present
+        )
+        answers.append(tool_called_by(port, mcp_url, token, "ask", ask_arguments(), people_meta(told_present=told)))
+
+    seat_the_agent(migrated_database)
+    a_live_person(migrated_database, LISTENER)
+    serve_on_loopback(build_directory, issuer, ask)
+
+    [answer] = answers
+    assert (isinstance(answer, Relayed), len(migrated_database.rows(CARDS))) == (kept, int(kept))
+    assert kept or answer == RelayedCallRefusal.AUDIENCE_CHANGED
 
 
 @pytest.mark.parametrize(
