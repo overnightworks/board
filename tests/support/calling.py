@@ -16,11 +16,13 @@ from agents.mcp_server.place_store import ResourceChange
 from agents.member import (
     STANDING_URI,
     AcceptInvitationArguments,
+    CallMeta,
     DeclineInvitationArguments,
     DeclineInvitationReason,
 )
 from agents.sharing import SharingList
 from agents.tools import ToolOutcome
+from agents.turn import Principal
 from starlette.requests import Request
 
 from board.config.settings import read_database_settings
@@ -34,6 +36,7 @@ from board.web.calling import (
     calling_readers,
 )
 from board.web.centre import CENTRE
+from tests.support.card import ask_arguments
 from tests.support.loopback import ToLoopbackSync, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import (
     AGENT_OWNER,
@@ -54,9 +57,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agents.calling import BookEntry
+    from agents.mcp_client.results import Relayed
     from agents.mcp_server.place_store import PlaceSignal
-    from agents.member import MemberFacts, MemberStanding, PlaceRef, PlaceWindow
-    from agents.turn import JsonObject, Principal
+    from agents.member import MemberFacts, MemberStanding, PlaceRef, PlaceWindow, RelayedCallRefusal
+    from agents.turn import JsonObject
     from fastapi import FastAPI
     from httpx2 import Response
     from starlette.types import ASGIApp
@@ -229,6 +233,15 @@ class ServedCentre:
 
     def window(self) -> PlaceWindow | None:
         return window_read_by(self.port, self.mcp_url, self.token, CENTRE)
+
+    def ask(self) -> ToolOutcome | Relayed[ToolOutcome] | RelayedCallRefusal:
+        """What the front answers the agent's ask, whose turn reached the viewer and drew on the owner."""
+        meta = CallMeta(
+            told_present=(),
+            listeners=(Principal(iss=ISSUER_URL, sub=VIEWER),),
+            concerned=(Principal(iss=ISSUER_URL, sub=OWNER),),
+        )
+        return tool_called_by(self.port, self.mcp_url, self.token, "ask", ask_arguments(), meta)
 
 
 def serve_the_centre(

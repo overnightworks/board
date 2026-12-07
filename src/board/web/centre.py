@@ -182,11 +182,7 @@ def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = Fal
 
 def sending_away(change: Change, agent: str, entry: BookEntry) -> Change:
     """The change with the entry the act wrote for the agent it sent away, and with the agent no longer seated."""
-    return replace(
-        change,
-        after={**change.after, agent: entry},
-        is_seated=frozenset(change.is_seated) - {agent},
-    )
+    return replace(deciding(change, agent, entry), is_seated=frozenset(change.is_seated) - {agent})
 
 
 async def wake_changed_standings(wake: WakesStanding, issuer: str, change: Change, *, now: datetime) -> None:

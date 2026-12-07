@@ -392,7 +392,7 @@ def test_a_send_away_the_person_may_make_removes_the_seat_raises_the_epoch_and_w
 
     assert answer.status_code == HTTPStatus.OK
     assert [(row["state"], row["name"]) for row in answer.json()["rows"]] == [(state, AGENT_NAME) for state in rows]
-    assert (book.unseated, book.saved) == ([AGENT_SUBJECT], [(AGENT_SUBJECT, BookEntry(epoch=5))])
+    assert (book.seats(), book.saved) == ({}, [(AGENT_SUBJECT, BookEntry(epoch=5))])
     assert store.standings_woken() == [AGENT_SUBJECT]
 
 

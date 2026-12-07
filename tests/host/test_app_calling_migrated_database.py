@@ -17,7 +17,7 @@ from agents.calling import (
     ControlRowState,
     EndedCall,
 )
-from agents.member import STANDING_URI, Invitation, Standing, StandingState
+from agents.member import STANDING_URI, Invitation, RelayedCallRefusal, Standing, StandingState
 
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
@@ -432,6 +432,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.AVAILABLE, AGENT_NAME, None)])
         assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
         assert (list(centre.standing().standings), centre.window()) == ([], None)
+        assert centre.ask() == RelayedCallRefusal.NOT_HELD
         assert pulse == STANDING_URI
         assert store.standings_woken() == [AGENT_SUBJECT]
 

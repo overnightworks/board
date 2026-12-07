@@ -221,7 +221,6 @@ class InMemoryBook:
         self._seats = dict(seats or {})
         self.saved: list[tuple[str, BookEntry]] = []
         self.seatings: list[Seating] = []
-        self.unseated: list[str] = []
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
         return {agent: self.entry_unlocked(agent) for agent in agents}
@@ -241,7 +240,6 @@ class InMemoryBook:
         self._seats[agent] = Seat(generation, owner, name)
 
     def unseat(self, agent: str) -> None:
-        self.unseated.append(agent)
         del self._seats[agent]
 
 
