@@ -59,9 +59,9 @@ SEATS = "SELECT account_id, owner_account_id, name, keep_days FROM centre_seats"
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-def an_open_call() -> BookEntry:
+def an_open_call(epoch: int = EPOCH) -> BookEntry:
     """The book of an agent the viewer called, whose invitation runs for another hour."""
-    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + AN_HOUR))
+    return BookEntry(epoch=epoch, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + AN_HOUR))
 
 
 def seats_written(database: ScratchDatabase) -> list[tuple[str, str, str, int | None]]:
@@ -117,7 +117,7 @@ def test_each_stay_reads_a_window_generation_of_its_own(
     def stay_twice(centre: ServedCentre) -> None:
         epoch = EPOCH
         for _ in range(2):
-            put_in_the_book(BookEntry(epoch=epoch, invitation=an_open_call().invitation))
+            put_in_the_book(an_open_call(epoch=epoch))
             centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=epoch))
             window = centre.window()
             assert window is not None
@@ -139,7 +139,7 @@ def test_an_accept_from_before_the_send_away_is_stale_and_leaves_no_seat_and_the
         put_in_the_book(an_open_call())
         centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
         assert centre.send_away().status_code == HTTPStatus.OK
-        put_in_the_book(BookEntry(epoch=the_book_holds().epoch, invitation=an_open_call().invitation))
+        put_in_the_book(an_open_call(epoch=the_book_holds().epoch))
         before = the_book_holds()
 
         answer = centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
