@@ -98,7 +98,7 @@ class _Decided[Refusal]:
 
 async def _lease_of(leases: MemberLeases, principal: Principal) -> _Lease | None:
     facts = (await leases.facts([principal])).get(principal)
-    if facts is None or not (await leases.state(principal)).holds:
+    if facts is None:
         return None
     return _Lease(owner=facts.owner, name=facts.name)
 
@@ -115,9 +115,8 @@ def _stale_accept(accepted: AcceptInvitationArguments, now: datetime) -> AcceptI
     """Why agents refuses an accept for which Board holds no entry to judge: a caller that is no agent account and a
     place that is not the centre. No transaction opens."""
     facts = AcceptFacts(lease_owner=None, owner_at=OwnerAt.ABSENT, agent_seated=False, seat_free=False)
-    decided = check_accept(None, accepted, facts, now=now)
-    # Agents refuses an accept that finds no entry, as stale.
-    return decided.refusal if isinstance(decided, AcceptRefused) else AcceptInvitationRefusal.STALE_INVITATION
+    # Agents refuses an accept that finds no entry.
+    return cast("AcceptRefused", check_accept(None, accepted, facts, now=now)).refusal
 
 
 def _stale_decline(declined: DeclineInvitationArguments, now: datetime) -> DeclineInvitationRefusal:
