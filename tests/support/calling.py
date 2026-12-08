@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, TypedDict, override
 
 import httpx2
 from agents.calling import OpenInvitation
@@ -104,7 +104,13 @@ def the_owner_leaves(database: ScratchDatabase) -> None:
         connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
 
 
-def the_viewer_and_the_owner_agree() -> dict[str, object]:
+class AList(TypedDict):
+    """What `main` takes to read the sharing list."""
+
+    sharing_list: Callable[[], SharingList | None]
+
+
+def the_viewer_and_the_owner_agree() -> AList:
     """What `main` takes so that a call or an accept is judged on a list on which everyone present said yes."""
     return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}
 
@@ -245,10 +251,12 @@ def serve_the_centre(
     issuer: FakeIssuer,
     mcp_url: str,
     body: Callable[[ServedCentre], None],
+    *,
+    groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP),
     **outside: Any,
 ) -> None:
     """`board serve` over the migrated `database`, where the owner holds a live session and the viewer, a member of the
-    calling group, signs in, while the agent listens on its standing; `body` runs with them. `outside` replaces what
+    groups `groups`, signs in, while the agent listens on its standing; `body` runs with them. `outside` replaces what
     `main` takes from outside the process."""
     seed_account(database, OWNER, sessions=1)
 
@@ -262,7 +270,7 @@ def serve_the_centre(
             viewer = stack.enter_context(
                 httpx2.Client(base_url=PUBLIC_ORIGIN, transport=ToLoopbackSync(port), follow_redirects=False)
             )
-            sign_in(viewer, issuer, VIEWER, member_claims(groups=(LOGIN_GROUP, CALLING_GROUP)))
+            sign_in(viewer, issuer, VIEWER, member_claims(groups=groups))
             listen = stack.enter_context(listening_on(port, token, STANDING_URI))
             body(ServedCentre(app, viewer, port, mcp_url, token, listen))
 

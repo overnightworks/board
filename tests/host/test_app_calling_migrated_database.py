@@ -22,6 +22,7 @@ from agents.member import STANDING_URI, Invitation, RelayedCallRefusal, Standing
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
+from board.web.calling import CALLING_GROUP
 from board.web.centre import CENTRE, TOLD_FOR
 from tests.support.calling import (
     AGENT_NAME,
@@ -42,6 +43,7 @@ from tests.support.calling import (
 )
 from tests.support.mcp import AGENT_SUBJECT
 from tests.support.people import seat_account, seed_account
+from tests.support.sign_in import LOGIN_GROUP
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -414,14 +416,29 @@ def test_a_press_that_waited_on_the_lock_while_the_agent_was_seated_answers_agen
     serve_the_centre(migrated_database, build_directory, issuer, mcp_url, press, **the_viewer_and_the_owner_agree())
 
 
+@pytest.mark.parametrize(
+    ("groups", "owner", "rows_after"),
+    [
+        pytest.param(
+            (LOGIN_GROUP, CALLING_GROUP), OWNER, [(ControlRowState.AVAILABLE, AGENT_NAME, None)], id="by-a-member"
+        ),
+        pytest.param((LOGIN_GROUP,), VIEWER, [], id="by-the-owner-outside-the-calling-group"),
+    ],
+)
 def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_listen_once(
-    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    groups: tuple[str, ...],
+    owner: str,
+    rows_after: list[tuple[str, str, str | None]],
 ) -> None:
     store = WakeRecordingPlaceStore()
 
     def send_away(centre: ServedCentre) -> None:
         put_in_the_book(BookEntry(epoch=3))
-        seat_account(AGENT_SUBJECT, owner=OWNER, name=AGENT_NAME)
+        seat_account(AGENT_SUBJECT, owner=owner, name=AGENT_NAME)
         seated_rows = centre.rows()
         window_before = centre.window()
 
@@ -429,7 +446,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         pulse = centre.listen.next_pulse()
 
         assert (seated_rows, window_before is not None) == ([(ControlRowState.HERE, AGENT_NAME, None)], True)
-        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.AVAILABLE, AGENT_NAME, None)])
+        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, rows_after)
         assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
         assert (list(centre.standing().standings), centre.window()) == ([], None)
         assert centre.ask() == RelayedCallRefusal.NOT_HELD
@@ -442,6 +459,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         issuer,
         mcp_url,
         send_away,
+        groups=groups,
         place_store=the_place_store(store),
         **the_viewer_and_the_owner_agree(),
     )
