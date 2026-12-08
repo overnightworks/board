@@ -49,7 +49,7 @@ from board.web.words import text
 if TYPE_CHECKING:
     from fastapi import Request
     from pydantic import SecretStr
-    from webauth.oidc import OidcClientConfig, ProviderMetadataFetch
+    from webauth.oidc import OidcClientConfig
     from webauth.web_auth import WebAuthStores
 
     from board.config.settings import RealmSettings, SignInSettings
@@ -110,13 +110,13 @@ def _discovered_client(
     settings: SignInSettings,
     realm: RealmSettings,
     client_secret: SecretStr,
-    fetch_provider_metadata: ProviderMetadataFetch,
+    issuer_calls: IssuerCalls,
 ) -> OidcClientConfig:
     """The client the issuer's discovery document describes; no refusal repeats a value."""
     try:
         return discover_oidc_client_config(
             settings.oidc_issuer,
-            fetch_provider_metadata=fetch_provider_metadata,
+            fetch_provider_metadata=issuer_calls.fetch_provider_metadata,
             client_id=realm.client_id,
             client_secret=client_secret,
             redirect_uri=settings.public_origin + SIGN_IN_PATHS.callback,
@@ -166,7 +166,7 @@ def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuth
     settings, realm = sign_in.settings, sign_in.realm
     client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
     session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
-    client = _discovered_client(settings, realm, client_secret, sign_in.issuer_calls.fetch_provider_metadata)
+    client = _discovered_client(settings, realm, client_secret, sign_in.issuer_calls)
     return WebAuth.build(
         WebAuthSettings(
             config=_web_auth_config(settings, session_secret),
