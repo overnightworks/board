@@ -1,0 +1,8 @@
+claim_id = "50877e6d932c43cfb7ace4a4ec906a9a"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "5500da7cba0a48228983fa3faee380fb21295b69"
+branch = "claude/issue-145-board-takes-the-issuer-calls-discovery-f"
+scope = ["pyproject.toml", "src/board/host/main.py", "src/board/host/sign_in.py", "tests/support/sign_in.py", "uv.lock"]
+opened_commit = "98c6a8d1434bd746971277aa69928b00c52a57ba"
+whole_reason = "The pin move and the parameter it makes redundant change together: the lockfile, the composition root, the sign-in configuration and the test support that builds it."
