@@ -1,0 +1,8 @@
+claim_id = "9a62d484eae64901b35844b25b709a33"
+agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+role = "builder"
+base = "5500da7cba0a48228983fa3faee380fb21295b69"
+branch = "claude/issue-154-3c-2a-a-present-persons-no-ends-the-stay"
+scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "src/board/web/calling.py", "src/board/web/centre.py", "src/board/web/invitation.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_app_centre_presence_migrated_database.py", "tests/host/test_mcp_migrated_database.py", "tests/host/test_mcp_redis.py", "tests/support/calling.py", "tests/web/test_calling.py", "tests/web/test_invitation.py"]
+opened_commit = "ad24e94ce251096b6f48c5518003e8bec5868d18"
+whole_reason = "One act frame that every centre act shares (one ordered lock of the named and seated agents, an end-of-stay check, the decision, and one closing step that saves the entries and reads the seats back), which ends as a send-away does each stay whose present people include a valid no or that runs under a list that is not valid, at the person routes, the accept and decline, and the agent's resource list, window and standing reads, which lock only when something changes."
