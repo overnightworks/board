@@ -51,21 +51,36 @@ type WakesStanding = Callable[[Principal], Awaitable[None]]
 type PresentAt = Callable[[datetime], Awaitable[frozenset[str]]]
 
 
+class Seat(Protocol):
+    """The stay of an agent account that holds a seat: its generation, the account of its owner and its name."""
+
+    @property
+    def generation(self) -> str: ...
+
+    @property
+    def owner(self) -> str: ...
+
+    @property
+    def name(self) -> str: ...
+
+
 class CentreBook(Protocol):
     """One transaction on the book, keyed by the agent account's id: `entries` reads the entry of each agent locked
     until the transaction ends (an agent no row holds has epoch 0), `entry_unlocked` reads one with no lock, `seats`
-    reads the generation of each seat as the transaction sees it, `save` writes the entry of an agent that `entries`
-    locked and `seat` seats such an agent. Every act reads `seats` after `entries`."""
+    reads each seat as the transaction sees it, `save` writes the entry of an agent that `entries` locked and `seat`
+    and `unseat` seat and unseat such an agent. Every act reads `seats` after `entries`."""
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]: ...
 
     def entry_unlocked(self, agent: str) -> BookEntry: ...
 
-    def seats(self) -> Mapping[str, str]: ...
+    def seats(self) -> Mapping[str, Seat]: ...
 
     def save(self, agent: str, entry: BookEntry) -> None: ...
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None: ...
+
+    def unseat(self, agent: str) -> None: ...
 
 
 class OnTheCentreBook(Protocol):
@@ -91,13 +106,14 @@ class CentreActs:
 
 @dataclass(frozen=True)
 class Change:
-    """What an act did to the agents it locked: their entries as it read them and as it left them, and the accounts that
-    held a seat before it and after it."""
+    """What an act did to the agents it locked: their entries as it read them and as it left them, the accounts that
+    held a seat before it and after it, and the seats it read after its locks."""
 
     before: Mapping[str, BookEntry]
     after: Mapping[str, BookEntry]
     was_seated: Collection[str]
     is_seated: Collection[str]
+    seats: Mapping[str, Seat]
 
 
 def new_token() -> str:
@@ -149,8 +165,9 @@ def settle_locked(book: CentreBook, agents: Collection[str], present: Collection
     before = book.entries(agents)
     after = {agent: settled(entry, present, now) for agent, entry in before.items()}
     save_changes(book, before, after)
-    seated = frozenset(book.seats())
-    return Change(before, after, seated, seated)
+    seats = book.seats()
+    seated = frozenset(seats)
+    return Change(before, after, seated, seated, seats)
 
 
 def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = False) -> Change:
@@ -161,6 +178,18 @@ def deciding(change: Change, agent: str, entry: BookEntry, *, seated: bool = Fal
         after={**change.after, agent: entry},
         was_seated=change.was_seated,
         is_seated=frozenset([*change.is_seated, *([agent] if seated else [])]),
+        seats=change.seats,
+    )
+
+
+def sending_away(change: Change, agent: str, entry: BookEntry) -> Change:
+    """The change with the entry the act wrote for the agent it sent away, and with the agent no longer seated."""
+    return Change(
+        before=change.before,
+        after={**change.after, agent: entry},
+        was_seated=change.was_seated,
+        is_seated=frozenset(change.is_seated) - {agent},
+        seats=change.seats,
     )
 
 
@@ -206,13 +235,13 @@ class CentreResources(MemberResources):
         if place_ref_from_window_uri(uri) != CENTRE:
             return None
         seats = await self._acts.on_the_book(lambda book: book.seats())
-        generation = seats.get(caller.principal.sub)
-        if generation is None:
+        seat = seats.get(caller.principal.sub)
+        if seat is None:
             return None
         people = await self._acts.present(self._acts.now())
         issuer = caller.principal.iss
         return PlaceWindow(
-            generation=generation,
+            generation=seat.generation,
             starts_at=1,
             entries=(),
             present=(*_parties(issuer, PartyKind.PERSON, people), *_parties(issuer, PartyKind.AGENT, seats)),

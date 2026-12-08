@@ -23,6 +23,7 @@
           "mapping": {
             "available": "#/components/schemas/OpenAgentRow",
             "ended": "#/components/schemas/EndedAgentRow",
+            "here": "#/components/schemas/OpenAgentRow",
             "inviting": "#/components/schemas/OpenAgentRow"
           },
           "propertyName": "state"
@@ -151,7 +152,7 @@
         "type": "object"
       },
       "OpenAgentRow": {
-        "description": "An agent the person may call, or whom the person's call is waiting on: an opaque key that names the row and\ngrants nothing, and the agent's name.",
+        "description": "An agent the person may call, whom the person's call is waiting on, or that sits where the person may send it\naway: an opaque key that names the row and grants nothing, and the agent's name.",
         "properties": {
           "key": {
             "title": "Key",
@@ -164,7 +165,8 @@
           "state": {
             "enum": [
               "available",
-              "inviting"
+              "inviting",
+              "here"
             ],
             "title": "State",
             "type": "string"
@@ -275,7 +277,7 @@
     },
     "/api/centre/agents/{key}/call": {
       "post": {
-        "description": "The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after\nit. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row\nlock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening agent has,\nand every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.",
+        "description": "The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after\nit. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row\nlock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening or seated agent\nhas, and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.",
         "operationId": "call_centre_agent_api_centre_agents__key__call_post",
         "parameters": [
           {
@@ -321,6 +323,56 @@
           }
         },
         "summary": "Call Centre Agent"
+      }
+    },
+    "/api/centre/agents/{key}/send-away": {
+      "post": {
+        "description": "The signed-in person's send-away of the agent whose row key is `key`, answered with the control after it. The\nagent's seat is removed and its epoch raised in one transaction under the agent's row lock, and its standing is\nwoken, exactly when agents' offer to the person is the here row for it. A refused send-away answers 409 with the\ncontrol's reason: not-allowed for a person who may not send it away, agent-unavailable for a key no listening or\nseated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers.",
+        "operationId": "send_centre_agent_away_api_centre_agents__key__send_away_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreAgentsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Centre Agent Away"
       }
     }
   }

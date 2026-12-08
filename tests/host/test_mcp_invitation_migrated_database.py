@@ -4,6 +4,7 @@ or changes nothing, and a decline ends the call busy."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -58,9 +59,9 @@ SEATS = "SELECT account_id, owner_account_id, name, keep_days FROM centre_seats"
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-def an_open_call() -> BookEntry:
+def an_open_call(epoch: int = EPOCH) -> BookEntry:
     """The book of an agent the viewer called, whose invitation runs for another hour."""
-    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + AN_HOUR))
+    return BookEntry(epoch=epoch, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + AN_HOUR))
 
 
 def seats_written(database: ScratchDatabase) -> list[tuple[str, str, str, int | None]]:
@@ -114,20 +115,48 @@ def test_each_stay_reads_a_window_generation_of_its_own(
     generations: list[str] = []
 
     def stay_twice(centre: ServedCentre) -> None:
+        epoch = EPOCH
         for _ in range(2):
-            put_in_the_book(an_open_call())
-            centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+            put_in_the_book(an_open_call(epoch=epoch))
+            centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=epoch))
             window = centre.window()
             assert window is not None
             generations.append(window.generation)
-            with migrated_database.connect() as connection:
-                connection.execute("DELETE FROM centre_seats")
+            assert centre.send_away().status_code == HTTPStatus.OK
+            epoch = the_book_holds().epoch
 
     serve_the_centre(
         migrated_database, build_directory, issuer, mcp_url, stay_twice, **the_viewer_and_the_owner_agree()
     )
 
     assert len(set(generations)) == 2
+
+
+def test_an_accept_from_before_the_send_away_is_stale_and_leaves_no_seat_and_the_book_as_it_was(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def accept_after_the_send_away(centre: ServedCentre) -> None:
+        put_in_the_book(an_open_call())
+        centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+        assert centre.send_away().status_code == HTTPStatus.OK
+        put_in_the_book(an_open_call(epoch=the_book_holds().epoch))
+        before = the_book_holds()
+
+        answer = centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
+
+        assert answer == ToolOutcome(
+            AcceptInvitationRefused(refused=AcceptInvitationRefusal.STALE_INVITATION).model_dump_json(), is_error=True
+        )
+        assert (seats_written(migrated_database), the_book_holds()) == ([], before)
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        accept_after_the_send_away,
+        **the_viewer_and_the_owner_agree(),
+    )
 
 
 @dataclass(frozen=True)

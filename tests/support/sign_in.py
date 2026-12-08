@@ -34,6 +34,7 @@ from board.config.settings import (
 from board.host.app import AppStores, create_app
 from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
+from board.store.centre import Seat
 from board.web.calling import no_sharing_list
 from tests.support.readiness import the_database_answers
 
@@ -213,9 +214,9 @@ class Seating:
 
 class InMemoryBook:
     """A book in memory: it holds the entries and the seats it is given, reads an agent no entry holds at epoch 0, and
-    keeps what an act saves and seats."""
+    keeps what an act saves, seats and unseats."""
 
-    def __init__(self, entries: Mapping[str, BookEntry] | None = None, seats: Mapping[str, str] | None = None) -> None:
+    def __init__(self, entries: Mapping[str, BookEntry] | None = None, seats: Mapping[str, Seat] | None = None) -> None:
         self._entries = dict(entries or {})
         self._seats = dict(seats or {})
         self.saved: list[tuple[str, BookEntry]] = []
@@ -227,7 +228,7 @@ class InMemoryBook:
     def entry_unlocked(self, agent: str) -> BookEntry:
         return self._entries.get(agent, BookEntry(epoch=0))
 
-    def seats(self) -> Mapping[str, str]:
+    def seats(self) -> Mapping[str, Seat]:
         return dict(self._seats)
 
     def save(self, agent: str, entry: BookEntry) -> None:
@@ -236,15 +237,15 @@ class InMemoryBook:
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         self.seatings.append(Seating(agent, generation, owner, name, keep_days))
-        self._seats[agent] = generation
+        self._seats[agent] = Seat(generation, owner, name)
+
+    def unseat(self, agent: str) -> None:
+        del self._seats[agent]
 
 
 class HoldsNoCall(InMemoryBook):
-    """A book that holds no call and takes none: it reads every agent at epoch 0, seats the agents it is given, and a
+    """A book that holds no call and takes none: it reads every agent at epoch 0, holds the seats it is given, and a
     write fails the test."""
-
-    def __init__(self, *seated: str) -> None:
-        super().__init__(seats=dict.fromkeys(seated, "a-stay"))
 
     @override
     def save(self, agent: str, entry: BookEntry) -> None:
@@ -253,6 +254,10 @@ class HoldsNoCall(InMemoryBook):
     @override
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         raise AssertionError((agent, generation, owner, name, keep_days))
+
+    @override
+    def unseat(self, agent: str) -> None:
+        raise AssertionError(agent)
 
 
 class FailsToLock(HoldsNoCall):
@@ -268,12 +273,22 @@ def a_book_that_fails_to_lock() -> Generator[CentreBook]:
     yield FailsToLock()
 
 
-def a_book_that_seats(*accounts: str) -> Callable[[], AbstractContextManager[CentreBook]]:
-    """The opener of a book that holds no call and seats the `accounts`."""
+def opening(book: CentreBook) -> Callable[[], AbstractContextManager[CentreBook]]:
+    """The opener of `book`, the same book at each opening, which the test reads afterwards."""
 
     @contextmanager
     def open_book() -> Generator[CentreBook]:
-        yield HoldsNoCall(*accounts)
+        yield book
+
+    return open_book
+
+
+def a_book_that_seats(seats: Mapping[str, Seat] | None = None) -> Callable[[], AbstractContextManager[CentreBook]]:
+    """The opener of a book that holds no call and the `seats`."""
+
+    @contextmanager
+    def open_book() -> Generator[CentreBook]:
+        yield HoldsNoCall(seats=seats)
 
     return open_book
 

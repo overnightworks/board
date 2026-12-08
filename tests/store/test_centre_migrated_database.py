@@ -21,7 +21,7 @@ from webauth_testing import signed_in_session
 
 from board.config.settings import read_database_settings
 from board.store.accounts import LoggingAuditSink
-from board.store.centre import accounts_with_a_live_session, open_centre_book
+from board.store.centre import Seat, accounts_with_a_live_session, open_centre_book
 from board.store.postgres import PostgresSignIn, database_engine
 from board.web.account import ACCOUNT_PATH
 from board.web.centre import CENTRE
@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 SUBJECT = "subject-anna"
 MINUTES = timedelta(minutes=10)
 AGENT = "agent-mozart"
+ANOTHER_AGENT = "agent-haydn"
 OWNER = "owner-olga"
 INVITER = "inviter-anna"
 SOON = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -245,10 +246,28 @@ def test_a_seat_reads_back_as_written(
 
     with open_centre_book(engine) as book:
         seats = book.seats()
-    assert seats == {AGENT: "stay-1"}
+    assert seats == {AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart")}
     assert migrated_database.rows(
         "SELECT account_id, generation, owner_account_id, name, keep_days FROM centre_seats"
     ) == [(AGENT, "stay-1", OWNER, "Mozart", keep_days)]
+
+
+@pytest.mark.usefixtures("book_accounts")
+def test_an_unseated_agent_holds_no_seat_and_the_seat_of_another_agent_stays(
+    migrated_database: ScratchDatabase, engine: Engine
+) -> None:
+    seed_account(migrated_database, ANOTHER_AGENT, kind=AccountKind.AGENT)
+    with open_centre_book(engine) as book:
+        book.entries([AGENT, ANOTHER_AGENT])
+        book.seat(AGENT, generation="stay-1", owner=OWNER, name="Mozart", keep_days=None)
+        book.seat(ANOTHER_AGENT, generation="stay-2", owner=OWNER, name="Haydn", keep_days=None)
+
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.unseat(AGENT)
+
+    with open_centre_book(engine) as book:
+        assert book.seats() == {ANOTHER_AGENT: Seat(generation="stay-2", owner=OWNER, name="Haydn")}
 
 
 @pytest.mark.usefixtures("book_accounts")

@@ -1,15 +1,19 @@
-"""The centre's calling control: which agents a signed-in person may call to the centre now, and the call itself.
-Agents decides each agent's row and each call from facts this module reads (`agents.calling`); the answer is the
-control's `shown`, `full` and rows, and a refused call answers the control's reason.
+"""The centre's calling control: which agents a signed-in person may call to the centre now or send away from it, and
+the call and the send-away themselves. Agents decides each agent's row and each press from facts this module reads
+(`agents.calling`); the answer is the control's `shown`, `full` and rows, and a refused press answers the control's
+reason.
 
 A person's rows depend on facts that change under them: their group membership, which is read fresh from the issuer at
 each call (one refresh grant of their session), who is present, where an agent's owner is, which agents listen on their
-standing, which agents sit, and the book of calls. Every read and every call first settles the book of the listed agents
-and writes what changed, under the agents' row locks in one transaction that reads the seats after the locks, then wakes
-the agents whose standing changed. The readers of those facts are the app's, installed on it by `install_calling`."""
+standing, which agents sit, and the book of calls. The control lists the agents that listen and the agents that sit,
+each seated one by the name its seat keeps. Every read and every press first settles the book of the listed agents and
+writes what changed, under the agents' row locks in one transaction that reads the seats after the locks, then wakes
+the agents whose standing changed; a send-away removes the seat in that transaction. The readers of those facts are the
+app's, installed on it by `install_calling`."""
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Annotated, Literal, cast
 
@@ -19,6 +23,10 @@ from agents.calling import (
     ControlRefusal,
     ControlRowState,
     Invited,
+    InviteRefusal,
+    OfferState,
+    SeatedFacts,
+    after_send_away,
     control_refusal,
     control_row,
     control_view,
@@ -41,9 +49,11 @@ from board.web.centre import (
     TOLD_FOR,
     CentreActs,
     admission_of,
+    deciding,
     new_token,
     owner_at,
     save_changes,
+    sending_away,
     settle_locked,
     wake_changed_standings,
 )
@@ -58,10 +68,11 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from starlette.requests import HTTPConnection
 
-    from board.web.centre import CentreBook, Change
+    from board.web.centre import CentreBook, Change, Seat
 
 CENTRE_AGENTS_PATH = "/api/centre/agents"
 CENTRE_AGENT_CALL_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/call"
+CENTRE_AGENT_SEND_AWAY_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/send-away"
 # The group whose members may call an agent to a place; the realm's group of that name, matched exactly.
 CALLING_GROUP = "/agent-adders"
 READERS_STATE = "calling_readers"
@@ -70,12 +81,12 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAgentRow(BaseModel):
-    """An agent the person may call, or whom the person's call is waiting on: an opaque key that names the row and
-    grants nothing, and the agent's name."""
+    """An agent the person may call, whom the person's call is waiting on, or that sits where the person may send it
+    away: an opaque key that names the row and grants nothing, and the agent's name."""
 
     key: str
     name: str
-    state: Literal[ControlRowState.AVAILABLE, ControlRowState.INVITING]
+    state: Literal[ControlRowState.AVAILABLE, ControlRowState.INVITING, ControlRowState.HERE]
 
 
 class EndedAgentRow(BaseModel):
@@ -100,6 +111,21 @@ class CentreAgentsAnswer(BaseModel):
 
 class CentreRefusalAnswer(BaseModel):
     refusal: ControlRefusal
+
+
+class Press(StrEnum):
+    """What a person does to the agent of a row: calls it to the centre or sends it away from it."""
+
+    CALL = "call"
+    SEND_AWAY = "send-away"
+
+
+@dataclass(frozen=True)
+class _Pressed:
+    """A press: what the person does, to the agent whose row key it is."""
+
+    kind: Press
+    key: str
 
 
 def no_sharing_list() -> None:
@@ -136,9 +162,9 @@ def calling_readers(request: Request) -> CallingReaders:
 
 @dataclass(frozen=True)
 class _Reads:
-    """What a call reads before its transaction: the time, who is present, each listening agent by its account's id with
-    the owner and name its lease carries, the person asking and whether the issuer holds them in the calling group, and
-    whether everyone present shares places with agents."""
+    """What a press or a read gets before its transaction: the time, who is present, each listening agent by its
+    account's id with the owner and name its lease carries, the person asking and whether the issuer holds them in the
+    calling group, and whether everyone present shares places with agents."""
 
     now: datetime
     present: frozenset[str]
@@ -149,12 +175,11 @@ class _Reads:
 
 
 @dataclass(frozen=True)
-class _Called:
-    """What the one act of a read or a press left: its change, what a call to each agent would be judged on (with the
-    seats the act read) and the refusal of the call it decided."""
+class _Pressing:
+    """What the one act of a read or a press left: its change (with the seats it read) and the refusal of the press it
+    decided."""
 
     change: Change
-    facts: Mapping[str, CallFacts]
     refusal: ControlRefusal | None
 
 
@@ -173,84 +198,143 @@ async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member
     )
 
 
-def _call_facts(reads: _Reads, member: MemberFacts, *, seated: bool) -> CallFacts:
+def _call_facts(reads: _Reads, agent: str, seats: Mapping[str, Seat]) -> CallFacts:
+    """What a call to `agent` is judged on: it listens when its standing says so, and its owner is the one its lease
+    carries, or its seat's when it sits and does not listen."""
+    member = reads.members.get(agent)
+    owner = seats[agent].owner if member is None else member.owner
     return CallFacts(
         inviter=reads.viewer.sub,
         inviter_present=reads.viewer.sub in reads.present,
         inviter_is_member=reads.viewer_is_member,
-        agent_listens=True,
-        agent_seated=seated,
-        owner=member.owner,
-        owner_at=owner_at(member.owner, reads.present),
+        agent_listens=member is not None,
+        agent_seated=agent in seats,
+        owner=owner,
+        owner_at=owner_at(owner, reads.present),
         bound_to=CENTRE.id,
         seat_free=True,
         present_admission=reads.admission,
     )
 
 
-def _settle_and_call(book: CentreBook, reads: _Reads, target: str | None) -> _Called:
-    """The one act of a read or a press: settles every listed agent's entry under its lock and reads the seats after
-    the locks, then lets the call to `target` open an invitation or refuse, and writes what changed."""
-    change = settle_locked(book, list(reads.members), reads.present, reads.now)
-    facts = {
-        agent: _call_facts(reads, member, seated=agent in change.is_seated) for agent, member in reads.members.items()
-    }
-    after = dict(change.after)
-    refusal = None
-    if target is not None:
-        decision = invite(after[target], facts[target], invitation_id=new_token(), now=reads.now)
-        if isinstance(decision, Invited):
-            after[target] = decision.entry
-        else:
-            refusal = control_refusal(decision)
-    save_changes(book, change.after, after)
-    return _Called(replace(change, after=after), facts, refusal)
+def _seated_facts(reads: _Reads, seat: Seat) -> SeatedFacts:
+    return SeatedFacts(
+        viewer_present=reads.viewer.sub in reads.present,
+        viewer_is_member=reads.viewer_is_member,
+        viewer_is_owner=seat.owner == reads.viewer.sub,
+        place_right=False,
+    )
+
+
+def _seats_after(change: Change) -> Mapping[str, Seat]:
+    return {agent: seat for agent, seat in change.seats.items() if agent in change.is_seated}
+
+
+def _facts(reads: _Reads, seats: Mapping[str, Seat]) -> Mapping[str, CallFacts | SeatedFacts]:
+    """What a press is judged on for each listed agent: a seated one by its seat, a listening one by the call."""
+    called = {agent: _call_facts(reads, agent, seats) for agent in reads.members if agent not in seats}
+    return called | {agent: _seated_facts(reads, seat) for agent, seat in seats.items()}
+
+
+def _call(reads: _Reads, change: Change, target: str) -> tuple[Change, ControlRefusal | None]:
+    """The call to `target`: its invitation opens, or the call refuses as agents says, a seated agent included."""
+    facts = _call_facts(reads, target, _seats_after(change))
+    decision = invite(change.after[target], facts, invitation_id=new_token(), now=reads.now)
+    if isinstance(decision, Invited):
+        return deciding(change, target, decision.entry), None
+    return change, control_refusal(decision)
+
+
+def _send_away(
+    reads: _Reads, change: Change, target: str, facts: CallFacts | SeatedFacts
+) -> tuple[Change, ControlRefusal | None]:
+    """The send-away of `target`: its seat goes and its row's epoch rises exactly when agents' offer to the person is
+    the here row; any other offer refuses as agents says, and an agent that holds no seat is unavailable."""
+    if not isinstance(facts, SeatedFacts):
+        return change, ControlRefusal.AGENT_UNAVAILABLE
+    answer = offer(change.after[target], facts, now=reads.now).answer
+    if answer is not OfferState.HERE:
+        refusal = control_refusal(answer) if isinstance(answer, InviteRefusal) else ControlRefusal.AGENT_UNAVAILABLE
+        return change, refusal
+    return sending_away(change, target, after_send_away(change.after[target])), None
+
+
+def _agent_of(key: str, agents: Collection[str], row_key: Callable[[str], str]) -> str | None:
+    return next((agent for agent in agents if row_key(agent) == key), None)
+
+
+def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Callable[[str], str]) -> _Pressing:
+    """The one act of a read or a press: settles every listed agent's entry, and the pressed agent's, under its lock
+    and reads the seats after the locks, then decides the press and writes what changed. The pressed agent is named
+    among the listening and the seated agents, the seats read once to name it and again after the locks; an agent that
+    holds a seat then and is not listed is unavailable."""
+    target = None if pressed is None else _agent_of(pressed.key, [*reads.members, *book.seats()], row_key)
+    change = settle_locked(book, [*reads.members, *([] if target is None else [target])], reads.present, reads.now)
+    if pressed is None:
+        return _Pressing(change, None)
+    facts = _facts(reads, _seats_after(change))
+    if target is None or target not in facts:
+        return _Pressing(change, ControlRefusal.AGENT_UNAVAILABLE)
+    if pressed.kind is Press.CALL:
+        decided, refusal = _call(reads, change, target)
+    else:
+        decided, refusal = _send_away(reads, change, target, facts[target])
+    for agent in set(change.is_seated) - set(decided.is_seated):
+        book.unseat(agent)
+    save_changes(book, change.after, decided.after)
+    return _Pressing(decided, refusal)
 
 
 def _row(key: str, name: str, each: Offer, told: ControlOutcome | None) -> AgentRow | None:
     state = control_row(each, told)
     if state is ControlRowState.ENDED and told is not None:
         return EndedAgentRow(key=key, name=name, state=state, outcome=told)
-    if state is ControlRowState.AVAILABLE or state is ControlRowState.INVITING:
+    if state is ControlRowState.AVAILABLE or state is ControlRowState.INVITING or state is ControlRowState.HERE:
         return OpenAgentRow(key=key, name=name, state=state)
     return None
 
 
-async def _answer(
-    readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool, pressed: str | None
-) -> CentreAgentsAnswer | ControlRefusal:
-    """The control after settling the book, with the person's call to the agent whose row key is `pressed` when there
-    is one; the reason a call refuses instead of the control."""
-    reads = await _reads(readers, viewer, viewer_is_member=viewer_is_member)
-    target = next((agent for agent in reads.members if readers.row_key(agent) == pressed), None)
-    if pressed is not None and target is None:
-        return ControlRefusal.AGENT_UNAVAILABLE
-    called = await readers.centre.on_the_book(lambda book: _settle_and_call(book, reads, target))
-    await wake_changed_standings(readers.centre.wake, readers.centre.issuer, called.change, now=reads.now)
-    if called.refusal is not None:
-        return called.refusal
-    offers = {agent: offer(entry, called.facts[agent], now=reads.now) for agent, entry in called.change.after.items()}
+def _control(readers: CallingReaders, reads: _Reads, change: Change) -> CentreAgentsAnswer:
+    """The control for the person as the act left the book: a row for each listening agent and each seated agent."""
+    seats = _seats_after(change)
+    names = {agent: member.name for agent, member in reads.members.items()} | {
+        agent: seat.name for agent, seat in seats.items()
+    }
+    offers = {
+        agent: offer(change.after.get(agent), facts, now=reads.now) for agent, facts in _facts(reads, seats).items()
+    }
     rows = [
         row
         for agent, each in offers.items()
         if (
             row := _row(
                 readers.row_key(agent),
-                reads.members[agent].name,
+                names[agent],
                 each,
-                told_outcome(called.change.after[agent], viewer.sub, now=reads.now, told_for=TOLD_FOR),
+                told_outcome(change.after.get(agent), reads.viewer.sub, now=reads.now, told_for=TOLD_FOR),
             )
         )
         is not None
     ]
     view = control_view(
         offers.values(),
-        viewer_present=viewer.sub in reads.present,
-        viewer_is_member=viewer_is_member,
+        viewer_present=reads.viewer.sub in reads.present,
+        viewer_is_member=reads.viewer_is_member,
         place_right=False,
         seat_free=True,
     )
     return CentreAgentsAnswer(shown=view.shown, full=view.full, rows=sorted(rows, key=lambda row: (row.name, row.key)))
+
+
+async def _answer(
+    readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool, pressed: _Pressed | None
+) -> CentreAgentsAnswer | ControlRefusal:
+    """The control after settling the book, with the person's press on the agent whose row key it names when there is
+    one; the reason a press refuses instead of the control."""
+    reads = await _reads(readers, viewer, viewer_is_member=viewer_is_member)
+    pressing = await readers.centre.on_the_book(lambda book: _act(book, reads, pressed, readers.row_key))
+    await wake_changed_standings(readers.centre.wake, readers.centre.issuer, pressing.change, now=reads.now)
+    return _control(readers, reads, pressing.change) if pressing.refusal is None else pressing.refusal
 
 
 def _refused(refusal: ControlRefusal) -> JSONResponse:
@@ -263,7 +347,7 @@ def _try_again(*, why: str) -> JSONResponse:
 
 
 async def _answered(
-    request: Request, user: AuthenticatedUser, readers: CallingReaders, *, pressed: str | None
+    request: Request, user: AuthenticatedUser, readers: CallingReaders, *, pressed: _Pressed | None
 ) -> CentreAgentsAnswer | JSONResponse:
     try:
         groups = await readers.groups_of(request)
@@ -308,12 +392,27 @@ async def call_centre_agent(
 ) -> CentreAgentsAnswer | JSONResponse:
     """The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after
     it. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row
-    lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening agent has,
-    and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers."""
-    return await _answered(request, user, readers, pressed=key)
+    lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening or seated agent
+    has, and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers."""
+    return await _answered(request, user, readers, pressed=_Pressed(Press.CALL, key))
+
+
+@router.post(CENTRE_AGENT_SEND_AWAY_PATH, response_model=CentreAgentsAnswer, responses=_REFUSAL_RESPONSES)
+async def send_centre_agent_away(
+    key: str,
+    request: Request,
+    user: Annotated[AuthenticatedUser, Depends(current_user)],
+    readers: Annotated[CallingReaders, Depends(calling_readers)],
+) -> CentreAgentsAnswer | JSONResponse:
+    """The signed-in person's send-away of the agent whose row key is `key`, answered with the control after it. The
+    agent's seat is removed and its epoch raised in one transaction under the agent's row lock, and its standing is
+    woken, exactly when agents' offer to the person is the here row for it. A refused send-away answers 409 with the
+    control's reason: not-allowed for a person who may not send it away, agent-unavailable for a key no listening or
+    seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers."""
+    return await _answered(request, user, readers, pressed=_Pressed(Press.SEND_AWAY, key))
 
 
 def serve_calling(app: FastAPI) -> None:
-    """Adds the centre's agents address and its call. The session gate answers 401 to a call without a session before
-    it runs, and webauth's origin check refuses a cross-origin call."""
+    """Adds the centre's agents address, its call and its send-away. The session gate answers 401 to a press without a
+    session before it runs, and webauth's origin check refuses a cross-origin press."""
     app.include_router(router)

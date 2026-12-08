@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import httpx2
 from agents.mcp_client import open_member_session
 from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
+from agents.member import CallMeta
 from agents.turn import Principal
 from mcp.shared.inbound import MCP_METHOD_HEADER
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
     from agents.mcp_client import MemberSession
     from agents.mcp_client.results import Relayed
     from agents.mcp_server import AgentPlaceStore
-    from agents.member import CallMeta, MemberFacts, MemberStanding, PlaceRef, PlaceWindow, RelayedCallRefusal
+    from agents.member import MemberFacts, MemberStanding, Party, PlaceRef, PlaceWindow, RelayedCallRefusal
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import JsonObject
     from webauth_testing import FakeIssuer
@@ -40,6 +41,8 @@ DISCOVER = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "
 AGENT_CLIENT_ID = "agent-mozart"
 AGENT_SUBJECT = "agent-subject"
 AGENT_OWNER = "owner-account"
+LISTENER = "listener-anna"
+CONCERNED = "concerned-berta"
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
 
 
@@ -198,6 +201,22 @@ def standing_read_by(port: int, url: str, token: str) -> MemberStanding:
             return await session.read_standing()
 
     return asyncio.run(read())
+
+
+def people_meta(
+    *,
+    told_present: tuple[Party, ...] = (),
+    listeners: tuple[str, ...] | None = (LISTENER,),
+    concerned: tuple[str, ...] | None = (CONCERNED,),
+    issuer: str = ISSUER_URL,
+) -> CallMeta:
+    """The meta of a call told `told_present`, whose turn reached `listeners` and drew on `concerned`, named under
+    `issuer`."""
+
+    def principals(subjects: tuple[str, ...] | None) -> tuple[Principal, ...] | None:
+        return None if subjects is None else tuple(Principal(iss=issuer, sub=subject) for subject in subjects)
+
+    return CallMeta(told_present=told_present, listeners=principals(listeners), concerned=principals(concerned))
 
 
 def lease_of(store: AgentPlaceStore, subject: str) -> MemberFacts | None:
