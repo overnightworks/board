@@ -89,13 +89,12 @@ MCP_BODY_SIZE = BodySizePolicy(
 
 @dataclass(frozen=True)
 class SignInConfiguration:
-    """What Board signs in with that is not its own page or store: its settings and the two calls to the issuer, which
+    """What Board signs in with that is not its own page or store: its settings and its calls to the issuer, which
     a test replaces."""
 
     settings: SignInSettings
     realm: RealmSettings
     issuer_calls: IssuerCalls
-    fetch_provider_metadata: ProviderMetadataFetch
 
 
 def refused_setting(refusal: WebAuthSettingError) -> StartRefusedError:
@@ -167,7 +166,7 @@ def build_sign_in(sign_in: SignInConfiguration, *, pages: Pages, stores: WebAuth
     settings, realm = sign_in.settings, sign_in.realm
     client_secret = read_secret_file(settings.oidc_client_secret_file, OIDC_CLIENT_SECRET_FILE_SETTING)
     session_secret = read_secret_file(settings.session_secret_file, SESSION_SECRET_FILE_SETTING)
-    client = _discovered_client(settings, realm, client_secret, sign_in.fetch_provider_metadata)
+    client = _discovered_client(settings, realm, client_secret, sign_in.issuer_calls.fetch_provider_metadata)
     return WebAuth.build(
         WebAuthSettings(
             config=_web_auth_config(settings, session_secret),
