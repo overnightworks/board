@@ -23,7 +23,6 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
-    a_person_leaves,
     accept_arguments,
     decline_arguments,
     put_in_the_book,
@@ -34,7 +33,7 @@ from tests.support.calling import (
     the_seats_hold,
 )
 from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_listed_to, tool_called_by
-from tests.support.people import seat_account
+from tests.support.people import a_person_past_the_end_of_the_session, seat_account
 from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
@@ -236,8 +235,7 @@ def test_a_signed_out_persons_no_ends_no_stay(
     holder = ListHolder(a_list_of(VIEWER, OWNER))
 
     def read(centre: ServedCentre) -> None:
-        with signed_in(centre.port, issuer, SECOND):
-            a_person_leaves(migrated_database, SECOND)
+        a_person_past_the_end_of_the_session(migrated_database, SECOND)
         seated_while(holder, a_list_of(VIEWER, OWNER))
 
         answer = centre.agents()

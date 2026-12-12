@@ -3,7 +3,7 @@ agent afterwards, a seated account reads the centre's window, which serves prese
 centre keeps once when the ask was told the whole present, and a refused caller or ask leaves the store as it was."""
 
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -42,7 +42,7 @@ from tests.support.mcp import (
     tools_declared_to,
     window_read_by,
 )
-from tests.support.people import seed_account
+from tests.support.people import a_person_past_the_end_of_the_session, seed_account
 from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import (
     AGENT_GROUP,
@@ -66,7 +66,6 @@ if TYPE_CHECKING:
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
 CARDS = "SELECT repository, item, card_hash, asked_by, asked_on, card, account_id, listeners, concerned FROM cards"
 PERSON_SUBJECT = "person-subject"
-AN_HOUR = timedelta(hours=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -97,11 +96,6 @@ def a_live_person(database: ScratchDatabase, subject: str) -> Party:
     """The account `subject` with a session that runs, and the party that is present for it."""
     seed_account(database, subject, sessions=1)
     return Party(principal=Principal(iss=ISSUER_URL, sub=subject), kind=PartyKind.PERSON)
-
-
-def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str) -> None:
-    now = datetime.now(UTC)
-    seed_account(database, subject, sessions=1, created_at=now - 2 * AN_HOUR, expires_at=now - AN_HOUR)
 
 
 @pytest.mark.parametrize("session_past_its_end", [False, True], ids=["a-live-session", "a-session-past-its-end"])
