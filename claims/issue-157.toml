@@ -1,0 +1,8 @@
+claim_id = "0253d3537a4341c99d0d2736ea9e04f4"
+agent = "Claude 40d9525e-fe0d-42fa-82f4-3e87df7b2670"
+role = "builder"
+base = "827bacc3c471cba5f0ffe1ad8c30f433dca642e1"
+branch = "claude/issue-157-board-takes-agents-v0-108-0"
+scope = ["pyproject.toml", "src/board/host/mcp.py", "src/board/web/ask.py", "src/board/web/centre.py", "uv.lock"]
+opened_commit = "b01bdf5d17dfbaed348797c673c6e92d2e478d02"
+whole_reason = "The pin move and the imports the release breaks change together: the lock, its manifest and the three modules that import the moved names."
