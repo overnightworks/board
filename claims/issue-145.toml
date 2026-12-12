@@ -1,5 +1,5 @@
 claim_id = "50877e6d932c43cfb7ace4a4ec906a9a"
-agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+agent = "Claude 40d9525e-fe0d-42fa-82f4-3e87df7b2670"
 role = "builder"
 base = "5500da7cba0a48228983fa3faee380fb21295b69"
 branch = "claude/issue-145-board-takes-the-issuer-calls-discovery-f"
