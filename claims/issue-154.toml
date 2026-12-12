@@ -1,5 +1,5 @@
 claim_id = "9a62d484eae64901b35844b25b709a33"
-agent = "Claude 990e6d4f-6ed4-4b74-bfec-d57030dffa8c"
+agent = "Claude 40d9525e-fe0d-42fa-82f4-3e87df7b2670"
 role = "builder"
 base = "5500da7cba0a48228983fa3faee380fb21295b69"
 branch = "claude/issue-154-3c-2a-a-present-persons-no-ends-the-stay"
