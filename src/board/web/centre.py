@@ -13,7 +13,8 @@ from functools import partial
 from typing import TYPE_CHECKING, Protocol, override
 
 from agents.calling import OwnerAt, expired, forget_told, owner_left, standing
-from agents.mcp_server import Caller, MemberResources, PlaceStoreError
+from agents.mcp_server import Caller, PlaceStoreError
+from agents.mcp_server.resources import MemberResources
 from agents.member import (
     STANDING_URI,
     MemberStanding,
