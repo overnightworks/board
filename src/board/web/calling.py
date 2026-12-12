@@ -160,9 +160,10 @@ def calling_readers(request: Request) -> CallingReaders:
 @dataclass(frozen=True)
 class _Reads:
     """What a press or a read gets before its transaction: the snapshot of the time, the live accounts and the list,
-    each listening agent by its account's id with the owner and name its lease carries, the person asking and whether
-    the issuer holds them in the calling group."""
+    each listening agent by its account's id with the owner and name its lease carries, the issuer of every principal,
+    the person asking and whether the issuer holds them in the calling group."""
 
+    issuer: str
     snapshot: Snapshot
     members: Mapping[str, MemberFacts]
     viewer: Principal
@@ -184,6 +185,7 @@ async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member
     snapshot = await centre.snapshot()
     members = await readers.member_facts(await readers.listeners())
     return _Reads(
+        issuer=centre.issuer,
         snapshot=snapshot,
         members={agent.sub: member for agent, member in members.items()},
         viewer=viewer,
@@ -207,7 +209,7 @@ def _call_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mappi
         owner_at=owner_at(owner, present),
         bound_to=CENTRE.id,
         seat_free=True,
-        present_admission=admission_of(snapshot.sharing_list, reads.viewer.iss, present, snapshot.now),
+        present_admission=admission_of(snapshot.sharing_list, reads.issuer, present, snapshot.now),
     )
 
 
@@ -258,7 +260,7 @@ def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Cal
     under their locks, ending the stays that must end, then decides the press over the seats that remain and closes.
     The pressed agent is named among the agents the frame locked; an agent that holds a seat then and is not listed is
     unavailable."""
-    locked = settle_locked(book, reads.members, reads.snapshot, reads.viewer.iss)
+    locked = settle_locked(book, reads.members, reads.snapshot, reads.issuer)
     decided: Mapping[str, BookEntry] = {}
     refusal = None
     if pressed is not None:

@@ -9,7 +9,6 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-import httpx2
 import pytest
 from agents.calling import BookEntry, ControlRefusal
 from agents.member import ACCEPT_INVITATION_TOOL, DECLINE_INVITATION_TOOL, STANDING_URI, RelayedCallRefusal
@@ -17,25 +16,25 @@ from agents.member import ACCEPT_INVITATION_TOOL, DECLINE_INVITATION_TOOL, STAND
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
-from board.web.calling import CALLING_GROUP, CENTRE_AGENTS_PATH
+from board.web.calling import CENTRE_AGENTS_PATH
 from tests.support.calling import (
     OWNER,
     VIEWER,
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
+    a_person_leaves,
     accept_arguments,
     decline_arguments,
     put_in_the_book,
     serve_the_centre,
+    signed_in,
     the_book_holds,
     the_place_store,
     the_seats_hold,
 )
-from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_listed_to, tool_called_by
 from tests.support.people import seat_account
-from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN, member_claims, sign_in
 from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
@@ -66,22 +65,27 @@ def a_list_past_its_end(*yes: str) -> SharingList:
     return a_list_of(*yes).model_copy(update={"valid_until": datetime.now(UTC) - timedelta(seconds=1)})
 
 
-def signed_in(centre: ServedCentre, issuer: FakeIssuer, subject: str) -> httpx2.Client:
-    """A client of the centre's app with `subject` signed in as a member of the calling group."""
-    client = httpx2.Client(base_url=PUBLIC_ORIGIN, transport=ToLoopbackSync(centre.port), follow_redirects=False)
-    sign_in(client, issuer, subject, member_claims(groups=(LOGIN_GROUP, CALLING_GROUP)))
-    return client
-
-
 def another_agents_token(issuer: FakeIssuer, mcp_url: str) -> str:
     return resource_token(issuer, mcp_url, ANOTHER_AGENT, {"agent_owner": OWNER})
 
 
-def seated_while(holder: ListHolder, sharing_list: SharingList | None) -> None:
-    """The agent's seat and its book at `EPOCH`, then the list `sharing_list`."""
+def seated() -> None:
+    """The agent's seat and its book at `EPOCH`."""
     put_in_the_book(BookEntry(epoch=EPOCH))
     seat_account(AGENT_SUBJECT, owner=OWNER)
+
+
+def seated_while(holder: ListHolder, sharing_list: SharingList | None) -> None:
+    """The agent's seat and its book at `EPOCH`, then the list `sharing_list`."""
+    seated()
     holder.current = sharing_list
+
+
+def its_stay_goes_on(store: WakeRecordingPlaceStore) -> None:
+    """The seat and the epoch as they were, and nothing woken."""
+    assert list(the_seats_hold()) == [AGENT_SUBJECT]
+    assert the_book_holds() == BookEntry(epoch=EPOCH)
+    assert store.standings_woken() == []
 
 
 def its_stay_has_ended(centre: ServedCentre, store: WakeRecordingPlaceStore, database: ScratchDatabase) -> None:
@@ -97,7 +101,7 @@ type Act = Callable[[ServedCentre, FakeIssuer, str], None]
 
 
 def her_own_read(centre: ServedCentre, issuer: FakeIssuer, _mcp_url: str) -> None:
-    with signed_in(centre, issuer, SECOND) as client:
+    with signed_in(centre.port, issuer, SECOND) as client:
         assert client.get(CENTRE_AGENTS_PATH).status_code == HTTPStatus.OK
 
 
@@ -153,7 +157,10 @@ def another_agents_decline(centre: ServedCentre, issuer: FakeIssuer, mcp_url: st
         pytest.param(the_agents_resource_list, id="the-agents-resource-list"),
         pytest.param(the_agents_window_read, id="the-agents-window-read"),
         pytest.param(the_agents_standing_read, id="the-agents-standing-read"),
-        pytest.param(the_agents_ask_is_refused_not_held_and_keeps_no_card, id="the-agents-ask-is-refused-not-held"),
+        pytest.param(
+            the_agents_ask_is_refused_not_held_and_keeps_no_card,
+            id="the-agents-ask-is-refused-not-held-and-keeps-no-card",
+        ),
         pytest.param(another_agents_accept, id="another-agents-accept"),
         pytest.param(another_agents_decline, id="another-agents-decline"),
     ],
@@ -165,8 +172,11 @@ def test_a_present_persons_valid_no_ends_the_stay_as_a_send_away_does_at_every_c
     holder = ListHolder(a_list_of(VIEWER, OWNER, SECOND))
 
     def run(centre: ServedCentre) -> None:
-        with signed_in(centre, issuer, SECOND):
-            seated_while(holder, a_list_of(VIEWER, OWNER))
+        with signed_in(centre.port, issuer, SECOND):
+            seated()
+            assert centre.agents().status_code == HTTPStatus.OK
+            its_stay_goes_on(store)
+            holder.current = a_list_of(VIEWER, OWNER)
 
             act(centre, issuer, mcp_url)
 
@@ -226,14 +236,14 @@ def test_a_signed_out_persons_no_ends_no_stay(
     holder = ListHolder(a_list_of(VIEWER, OWNER))
 
     def read(centre: ServedCentre) -> None:
+        with signed_in(centre.port, issuer, SECOND):
+            a_person_leaves(migrated_database, SECOND)
         seated_while(holder, a_list_of(VIEWER, OWNER))
 
         answer = centre.agents()
 
         assert answer.status_code == HTTPStatus.OK
-        assert list(the_seats_hold()) == [AGENT_SUBJECT]
-        assert the_book_holds() == BookEntry(epoch=EPOCH)
-        assert store.standings_woken() == []
+        its_stay_goes_on(store)
 
     serve_the_centre(
         migrated_database,
