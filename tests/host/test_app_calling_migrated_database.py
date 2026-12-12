@@ -22,6 +22,7 @@ from agents.member import STANDING_URI, Invitation, RelayedCallRefusal, Standing
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
+from board.web.calling import CALLING_GROUP
 from board.web.centre import CENTRE, TOLD_FOR
 from tests.support.calling import (
     AGENT_NAME,
@@ -32,16 +33,17 @@ from tests.support.calling import (
     WakeRecordingPlaceStore,
     a_list_of,
     an_invitation_by,
+    everyone_agrees,
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
     the_owner_leaves,
     the_place_store,
     the_seats_hold,
-    the_viewer_and_the_owner_agree,
 )
 from tests.support.mcp import AGENT_SUBJECT
 from tests.support.people import seat_account, seed_account
+from tests.support.sign_in import LOGIN_GROUP
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -96,7 +98,7 @@ def test_a_press_opens_an_invitation_that_the_agents_standing_reads_and_that_wak
         mcp_url,
         press,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -121,7 +123,7 @@ def test_a_second_press_by_the_inviter_keeps_the_invitation_and_wakes_nobody_aga
         mcp_url,
         press_twice,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -221,7 +223,7 @@ def test_the_inviters_row_reads_what_the_book_holds(
 
         assert centre.rows() == rows
 
-    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **the_viewer_and_the_owner_agree())
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **everyone_agrees(VIEWER, OWNER))
 
 
 def test_a_read_writes_the_end_of_a_lapsed_invitation_as_no_answer_at_its_end_and_wakes_nobody(
@@ -245,7 +247,7 @@ def test_a_read_writes_the_end_of_a_lapsed_invitation_as_no_answer_at_its_end_an
         mcp_url,
         read,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -270,7 +272,7 @@ def test_a_read_forgets_an_ended_call_past_its_told_span_and_wakes_nobody(
         mcp_url,
         read,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -298,7 +300,7 @@ def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_th
         mcp_url,
         read,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -326,7 +328,7 @@ def test_the_agents_own_standing_read_settles_an_invitation_whose_owner_left_and
         mcp_url,
         read,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -353,7 +355,7 @@ def test_the_agents_own_standing_read_of_a_lapsed_invitation_reads_none_and_wake
         mcp_url,
         read,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -366,7 +368,7 @@ def test_the_agents_own_standing_read_of_an_agent_with_no_row_in_the_book_reads_
         assert list(standing.standings) == []
         assert migrated_database.rows("SELECT agent_account_id FROM centre_book") == []
 
-    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **the_viewer_and_the_owner_agree())
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **everyone_agrees(VIEWER, OWNER))
 
 
 def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_invitation(
@@ -385,7 +387,7 @@ def test_a_wake_the_place_store_refuses_still_answers_the_call_and_keeps_the_inv
         mcp_url,
         press,
         place_store=the_place_store(PublishRefusingPlaceStore()),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -411,17 +413,32 @@ def test_a_press_that_waited_on_the_lock_while_the_agent_was_seated_answers_agen
         )
         assert the_book_holds() == BookEntry(epoch=0)
 
-    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, press, **the_viewer_and_the_owner_agree())
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, press, **everyone_agrees(VIEWER, OWNER))
 
 
+@pytest.mark.parametrize(
+    ("groups", "owner", "rows_after"),
+    [
+        pytest.param(
+            (LOGIN_GROUP, CALLING_GROUP), OWNER, [(ControlRowState.AVAILABLE, AGENT_NAME, None)], id="by-a-member"
+        ),
+        pytest.param((LOGIN_GROUP,), VIEWER, [], id="by-the-owner-outside-the-calling-group"),
+    ],
+)
 def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_listen_once(
-    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    groups: tuple[str, ...],
+    owner: str,
+    rows_after: list[tuple[str, str, str | None]],
 ) -> None:
     store = WakeRecordingPlaceStore()
 
     def send_away(centre: ServedCentre) -> None:
         put_in_the_book(BookEntry(epoch=3))
-        seat_account(AGENT_SUBJECT, owner=OWNER, name=AGENT_NAME)
+        seat_account(AGENT_SUBJECT, owner=owner, name=AGENT_NAME)
         seated_rows = centre.rows()
         window_before = centre.window()
 
@@ -429,7 +446,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         pulse = centre.listen.next_pulse()
 
         assert (seated_rows, window_before is not None) == ([(ControlRowState.HERE, AGENT_NAME, None)], True)
-        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, [(ControlRowState.AVAILABLE, AGENT_NAME, None)])
+        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, rows_after)
         assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
         assert (list(centre.standing().standings), centre.window()) == ([], None)
         assert centre.ask() == RelayedCallRefusal.NOT_HELD
@@ -442,8 +459,9 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         issuer,
         mcp_url,
         send_away,
+        groups=groups,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -468,4 +486,4 @@ def test_a_send_away_that_waited_on_the_lock_while_another_removed_the_seat_answ
         assert (sent.status_code, sent.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.AGENT_UNAVAILABLE})
         assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
 
-    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, send_away, **the_viewer_and_the_owner_agree())
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, send_away, **everyone_agrees(VIEWER, OWNER))

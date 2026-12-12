@@ -34,12 +34,12 @@ from tests.support.calling import (
     accept_arguments,
     an_invitation_by,
     decline_arguments,
+    everyone_agrees,
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
     the_owner_leaves,
     the_place_store,
-    the_viewer_and_the_owner_agree,
 )
 from tests.support.mcp import AGENT_SUBJECT
 
@@ -105,7 +105,7 @@ def test_a_standing_accept_seats_the_agent_with_its_owner_name_and_keep_days_in_
         mcp_url,
         accept,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -125,9 +125,7 @@ def test_each_stay_reads_a_window_generation_of_its_own(
             assert centre.send_away().status_code == HTTPStatus.OK
             epoch = the_book_holds().epoch
 
-    serve_the_centre(
-        migrated_database, build_directory, issuer, mcp_url, stay_twice, **the_viewer_and_the_owner_agree()
-    )
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, stay_twice, **everyone_agrees(VIEWER, OWNER))
 
     assert len(set(generations)) == 2
 
@@ -155,7 +153,7 @@ def test_an_accept_from_before_the_send_away_is_stale_and_leaves_no_seat_and_the
         issuer,
         mcp_url,
         accept_after_the_send_away,
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -291,7 +289,7 @@ def test_a_decline_ends_the_call_busy_wakes_the_agents_listen_and_the_inviters_r
         mcp_url,
         decline,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )
 
 
@@ -330,5 +328,5 @@ def test_a_decline_of_another_invitation_is_refused_stale_and_changes_nothing(
         mcp_url,
         decline,
         place_store=the_place_store(store),
-        **the_viewer_and_the_owner_agree(),
+        **everyone_agrees(VIEWER, OWNER),
     )

@@ -8,6 +8,7 @@ from agents.member import place_window_uri
 from board.config.settings import REDIS_URL_SETTING
 from board.store.redis import redis_place_store
 from board.web.centre import CENTRE
+from tests.support.calling import everyone_agrees
 from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_honored_to_a_listen, seat_the_agent
 from tests.support.redis_server import redis_server_url
 from tests.support.serve import serve_on_loopback
@@ -37,6 +38,6 @@ def test_a_seated_member_opens_a_listen_on_the_redis_the_setting_names(
         seat_the_agent(migrated_database)
         honored.append(resources_honored_to_a_listen(port, token, place_window_uri(CENTRE)))
 
-    serve_on_loopback(build_directory, issuer, listen, place_store=redis_place_store)
+    serve_on_loopback(build_directory, issuer, listen, place_store=redis_place_store, **everyone_agrees())
 
     assert honored == [[place_window_uri(CENTRE)]]

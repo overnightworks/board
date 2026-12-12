@@ -70,6 +70,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("sign_in_settings")
 
+EVERYONE_AGREES = a_list_of(VIEWER, OWNER)
+
 
 @contextmanager
 def centre_of(
@@ -110,7 +112,7 @@ def centre_of(
     ("scene", "names", "shown"),
     [
         pytest.param(Scene(), [AGENT_NAME], True, id="available-under-no-list"),
-        pytest.param(Scene(sharing_list=a_list_of(VIEWER, OWNER)), [AGENT_NAME], True, id="available-under-all-yes"),
+        pytest.param(Scene(sharing_list=EVERYONE_AGREES), [AGENT_NAME], True, id="available-under-all-yes"),
         pytest.param(Scene(sharing_list=a_list_of(VIEWER)), [AGENT_NAME], True, id="available-under-a-no"),
         pytest.param(Scene(present=(VIEWER,)), [], True, id="no-row-while-the-owner-is-away-under-no-list"),
         pytest.param(
@@ -120,7 +122,7 @@ def centre_of(
             id="no-row-while-the-owner-is-away-under-a-no",
         ),
         pytest.param(
-            Scene(present=(VIEWER,), sharing_list=a_list_of(VIEWER, OWNER)),
+            Scene(present=(VIEWER,), sharing_list=EVERYONE_AGREES),
             [],
             True,
             id="no-row-while-the-owner-is-away-under-all-yes",
@@ -163,26 +165,33 @@ def test_the_centre_lists_an_agent_by_what_holds_now(
 @pytest.mark.parametrize(
     ("scene", "rows", "shown"),
     [
-        pytest.param(Scene(seat=a_seat_of()), [AGENT_NAME], True, id="to-a-member-who-is-present"),
         pytest.param(
-            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(owner=VIEWER)),
+            Scene(seat=a_seat_of(), sharing_list=EVERYONE_AGREES), [AGENT_NAME], True, id="to-a-member-who-is-present"
+        ),
+        pytest.param(
+            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(owner=VIEWER), sharing_list=EVERYONE_AGREES),
             [AGENT_NAME],
             True,
             id="to-the-agents-owner-who-is-no-member",
         ),
         pytest.param(
-            Scene(agent=Agent.HOLDS_A_LEASE_ONLY, seat=a_seat_of(name="Stored")),
+            Scene(agent=Agent.HOLDS_A_LEASE_ONLY, seat=a_seat_of(name="Stored"), sharing_list=EVERYONE_AGREES),
             ["Stored"],
             True,
             id="by-the-stored-name-while-the-runner-does-not-listen",
         ),
         pytest.param(
-            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of()),
+            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             [],
             False,
             id="not-to-a-person-who-is-neither-member-nor-owner",
         ),
-        pytest.param(Scene(present=(OWNER,), seat=a_seat_of()), [], False, id="not-to-a-person-who-is-not-present"),
+        pytest.param(
+            Scene(present=(OWNER,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
+            [],
+            False,
+            id="not-to-a-person-who-is-not-present",
+        ),
     ],
 )
 def test_the_centre_lists_a_seated_agent_as_here_to_whoever_may_send_it_away(
@@ -300,25 +309,17 @@ def test_a_store_that_fails_answers_try_again(
             id="owner-absent-while-the-owner-is-away",
         ),
         pytest.param(
-            Scene(seat=a_seat_of(), sharing_list=a_list_of(VIEWER, OWNER)),
+            Scene(seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             ControlRefusal.AGENT_UNAVAILABLE,
             id="agent-unavailable-for-a-seated-agent",
         ),
         pytest.param(
-            Scene(seat=a_seat_of()), ControlRefusal.TRY_AGAIN, id="try-again-for-a-seated-agent-under-no-list"
-        ),
-        pytest.param(
-            Scene(agent=Agent.HOLDS_A_LEASE_ONLY, seat=a_seat_of()),
-            ControlRefusal.TRY_AGAIN,
-            id="try-again-for-a-seated-agent-whose-runner-stopped",
-        ),
-        pytest.param(
-            Scene(present=(OWNER,), seat=a_seat_of()),
+            Scene(present=(OWNER,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             ControlRefusal.NOT_ALLOWED,
             id="not-allowed-while-not-present-for-a-seated-agent",
         ),
         pytest.param(
-            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(), sharing_list=a_list_of(VIEWER, OWNER)),
+            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             ControlRefusal.NOT_ALLOWED,
             id="not-allowed-outside-the-group-for-a-seated-agent",
         ),
@@ -334,16 +335,44 @@ def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(
 
 
 @pytest.mark.parametrize(
+    ("agent", "refusal"),
+    [
+        pytest.param(
+            Agent.LISTENS,
+            ControlRefusal.TRY_AGAIN,
+            id="under-no-list-the-agents-listen-ends-the-stay-and-the-call-answers-try-again",
+        ),
+        pytest.param(
+            Agent.HOLDS_A_LEASE_ONLY,
+            ControlRefusal.AGENT_UNAVAILABLE,
+            id="under-no-list-the-agents-resource-list-ends-the-stay-and-a-stopped-runner-is-unavailable",
+        ),
+    ],
+)
+def test_a_stay_that_the_agents_own_read_ended_under_no_list_is_gone_before_the_persons_press(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, agent: Agent, refusal: ControlRefusal
+) -> None:
+    book = InMemoryBook(entries={AGENT_SUBJECT: BookEntry(epoch=4)}, seats={AGENT_SUBJECT: a_seat_of()})
+    with centre_of(build_directory, issuer, mcp_url, Scene(agent=agent), open_centre_book=opening(book)) as viewer:
+        before_the_press = (book.seats(), list(book.saved))
+
+        answer = press(viewer, row_key_of(viewer.app, AGENT_SUBJECT))
+
+    assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": refusal})
+    assert before_the_press == (book.seats(), book.saved) == ({}, [(AGENT_SUBJECT, BookEntry(epoch=5))])
+
+
+@pytest.mark.parametrize(
     ("scene", "key", "refusal"),
     [
         pytest.param(
-            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of()),
+            Scene(groups=(LOGIN_GROUP,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             None,
             ControlRefusal.NOT_ALLOWED,
             id="not-allowed-to-a-person-who-is-neither-member-nor-owner",
         ),
         pytest.param(
-            Scene(present=(OWNER,), seat=a_seat_of()),
+            Scene(present=(OWNER,), seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             None,
             ControlRefusal.NOT_ALLOWED,
             id="not-allowed-while-not-present",
@@ -352,7 +381,7 @@ def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(
             Scene(), None, ControlRefusal.AGENT_UNAVAILABLE, id="agent-unavailable-for-an-agent-that-holds-no-seat"
         ),
         pytest.param(
-            Scene(seat=a_seat_of()),
+            Scene(seat=a_seat_of(), sharing_list=EVERYONE_AGREES),
             "a-key-no-agent-has",
             ControlRefusal.AGENT_UNAVAILABLE,
             id="agent-unavailable-for-an-unknown-key",
@@ -386,7 +415,12 @@ def test_a_send_away_the_person_may_make_removes_the_seat_raises_the_epoch_and_w
     book = InMemoryBook(entries={AGENT_SUBJECT: BookEntry(epoch=4)}, seats={AGENT_SUBJECT: a_seat_of(owner=owner)})
     store = WakeRecordingPlaceStore()
     with centre_of(
-        build_directory, issuer, mcp_url, Scene(groups=groups), place_store=store, open_centre_book=opening(book)
+        build_directory,
+        issuer,
+        mcp_url,
+        Scene(groups=groups, sharing_list=EVERYONE_AGREES),
+        place_store=store,
+        open_centre_book=opening(book),
     ) as viewer:
         answer = press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), CENTRE_AGENT_SEND_AWAY_PATH)
 
@@ -466,7 +500,10 @@ def test_an_agent_accounts_standing_holds_the_centre_exactly_when_it_has_a_seat(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str, seated: bool, standings: list[Standing]
 ) -> None:
     served = composed_app(
-        build_directory, issuer, open_centre_book=a_book_that_seats({AGENT_SUBJECT: a_seat_of()} if seated else None)
+        build_directory,
+        issuer,
+        sharing_list=lambda: EVERYONE_AGREES,
+        open_centre_book=a_book_that_seats({AGENT_SUBJECT: a_seat_of()} if seated else None),
     )
     token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
     with bound_loopback_socket() as listener, serving_on_loopback(served.app, listener):
