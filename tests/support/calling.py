@@ -98,10 +98,10 @@ def a_list_of(*yes: str) -> SharingList:
     )
 
 
-def a_person_leaves(database: ScratchDatabase, subject: str) -> None:
-    """Ends every session of `subject`, so that the person is no longer present."""
+def the_owner_leaves(database: ScratchDatabase) -> None:
+    """Ends every session of the agent's owner, so that the owner is no longer present."""
     with database.connect() as connection:
-        connection.execute("DELETE FROM sessions WHERE account_id = %s", [subject])
+        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
 
 
 class AList(TypedDict):

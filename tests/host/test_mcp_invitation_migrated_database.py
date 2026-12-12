@@ -31,7 +31,6 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
-    a_person_leaves,
     accept_arguments,
     an_invitation_by,
     decline_arguments,
@@ -39,6 +38,7 @@ from tests.support.calling import (
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
+    the_owner_leaves,
     the_place_store,
 )
 from tests.support.mcp import AGENT_SUBJECT
@@ -236,7 +236,7 @@ def test_an_accept_check_accept_refuses_answers_its_code_and_ends_the_call_as_it
         put_in_the_book(an_open_call())
         before = the_book_holds()
         if case.owner_leaves:
-            a_person_leaves(migrated_database, OWNER)
+            the_owner_leaves(migrated_database)
 
         answer = centre.answer(ACCEPT_INVITATION_TOOL, case.arguments)
 

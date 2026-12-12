@@ -171,9 +171,9 @@ def test_a_present_persons_valid_no_ends_the_stay_as_a_send_away_does_at_every_c
     holder = ListHolder(a_list_of(VIEWER, OWNER, SECOND))
 
     def run(centre: ServedCentre) -> None:
-        with signed_in(centre.port, issuer, SECOND):
+        with signed_in(centre.port, issuer, SECOND) as client:
             seated()
-            assert centre.agents().status_code == HTTPStatus.OK
+            assert client.get(CENTRE_AGENTS_PATH).status_code == HTTPStatus.OK
             its_stay_goes_on(store)
             holder.current = a_list_of(VIEWER, OWNER)
 

@@ -32,12 +32,12 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
-    a_person_leaves,
     an_invitation_by,
     everyone_agrees,
     put_in_the_book,
     serve_the_centre,
     the_book_holds,
+    the_owner_leaves,
     the_place_store,
     the_seats_hold,
 )
@@ -283,7 +283,7 @@ def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_th
 
     def read(centre: ServedCentre) -> None:
         put_in_the_book(an_open_invitation(datetime.now(UTC)))
-        a_person_leaves(migrated_database, OWNER)
+        the_owner_leaves(migrated_database)
 
         rows = centre.rows()
 
@@ -311,7 +311,7 @@ def test_the_agents_own_standing_read_settles_an_invitation_whose_owner_left_and
 
     def read(centre: ServedCentre) -> None:
         put_in_the_book(an_open_invitation(datetime.now(UTC)))
-        a_person_leaves(migrated_database, OWNER)
+        the_owner_leaves(migrated_database)
 
         standing = centre.standing()
 
