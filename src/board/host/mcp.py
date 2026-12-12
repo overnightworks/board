@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
-from agents.mcp_server import Caller, McpPersonFront, MemberLeases, PlaceStoreError, ResourceChanges
+from agents.mcp_server import Caller, MemberLeases, PlaceStoreError
+from agents.mcp_server.listen import ResourceChanges
+from agents.mcp_server.person import McpPersonFront
 from agents.mcp_wire import MCP_ENDPOINT_PATH, Scope
 from agents.member import STANDING_URI, MemberFacts
 from agents.turn import Principal
