@@ -18,5 +18,5 @@ export const words: Words = {
     "decisions.undoNo": "No:",
     "decisions.sameAsToday": "Same as today",
     "logout.button": "Log out",
-    "error.read": "The centre could not be loaded. Please reload the page.",
+    "error.read": "Your decisions could not be loaded. Please reload the page.",
 };

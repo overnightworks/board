@@ -64,5 +64,5 @@ msgid "Abmelden"
 msgstr "Log out"
 
 msgctxt "error.read"
-msgid "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu."
-msgstr "The centre could not be loaded. Please reload the page."
+msgid "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu."
+msgstr "Your decisions could not be loaded. Please reload the page."

@@ -59,7 +59,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'decisions.undoNo': 'Nein:',
         'decisions.sameAsToday': 'Bleibt wie heute',
         'logout.button': 'Abmelden',
-        'error.read': 'Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.',
+        'error.read': 'Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.',
     },
     'en': {
         'home.title': 'ACO Centre',
@@ -77,7 +77,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'decisions.undoNo': 'No:',
         'decisions.sameAsToday': 'Same as today',
         'logout.button': 'Log out',
-        'error.read': 'The centre could not be loaded. Please reload the page.',
+        'error.read': 'Your decisions could not be loaded. Please reload the page.',
     },
 }
 

@@ -37,6 +37,6 @@ export const words: Words = {
     "decisions.undoNo": "Nein:",
     "decisions.sameAsToday": "Bleibt wie heute",
     "logout.button": "Abmelden",
-    "error.read": "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.",
+    "error.read": "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.",
 };
 export type Key = keyof Words;
