@@ -4,6 +4,7 @@ when it becomes visible, and a read after the session ended goes to sign-in. The
 other words in `test_render_languages`. One sign-in per language serves the cards tests: Board spends a budget on each
 sign-in."""
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 from urllib.parse import parse_qs, urlsplit
@@ -16,7 +17,15 @@ from webauth.ports import AccountKind
 
 from board.host.sign_in import SIGN_IN_PATHS
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, WORDS, text
-from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
+from tests.support.card import (
+    ASKED_BY,
+    ASKED_ON,
+    CARD_REPOSITORY,
+    PICTURE_CAPTION,
+    PICTURE_TEXT,
+    card,
+    pictured_card,
+)
 from tests.support.people import seed_account, seed_card
 
 if TYPE_CHECKING:
@@ -42,12 +51,14 @@ class Items:
     first: int
     second: int
     late: int
+    pictured: int
+    plain: int
 
 
 @pytest.fixture(scope="module")
 def items(language: Language) -> Items:
     first = 10 * (LANGUAGES.index(language) + 1)
-    return Items(first, first + 1, first + 2)
+    return Items(first, first + 1, first + 2, first + 3, first + 4)
 
 
 @pytest.fixture(scope="module")
@@ -83,9 +94,10 @@ def signed_in_context(
     listener: str,
     items: Items,
 ) -> Iterator[BrowserContext]:
-    """The context of the listener, whom two kept cards name, signed in."""
-    for item in (items.first, items.second):
+    """The context of the listener, whom the kept cards of the run name, signed in."""
+    for item in (items.first, items.second, items.plain):
         seed_card(board_database, asking_agent, item=item, listeners=[listener])
+    seed_card(board_database, asking_agent, item=items.pictured, listeners=[listener], kept=pictured_card())
     with sign_in_as(browser, board, language, listener) as context:
         yield context
 
@@ -145,6 +157,47 @@ def test_a_row_opens_in_place_to_its_problem_and_options_and_holds_nothing_to_pr
     expect(row.locator("button, form, input, a, select, textarea")).to_have_count(0)
     for kept_out in (asked["text"], first["effect"], first["contract"], second["effect"], second["contract"]):
         expect(home.get_by_text(str(kept_out))).to_have_count(0)
+
+
+@SIZES
+def test_an_opened_card_shows_its_pictures_as_images_with_their_captions(home: Page, size: Size, items: Items) -> None:
+    home.set_viewport_size(size)
+    row = row_of(home, items.pictured)
+    asked = pictured_card()
+
+    row.locator("summary").click()
+
+    pictures = row.locator("img")
+    expect(pictures).to_have_count(3)
+    for index in range(3):
+        picture = pictures.nth(index)
+        expect(picture).to_have_attribute("src", re.compile(r"^data:image/svg\+xml;charset=utf-8,"))
+        expect(picture).to_be_visible()
+        assert picture.evaluate("image => image.complete && image.naturalWidth > 0")
+    for caption in (
+        str(asked["caption"]),
+        *(option["caption"] for option in cast("list[dict[str, str]]", asked["options"])),
+    ):
+        expect(row.get_by_text(caption)).to_be_visible()
+
+
+def test_a_pictures_text_never_enters_the_page(home: Page, items: Items) -> None:
+    row_of(home, items.pictured).locator("summary").click()
+    expect(row_of(home, items.pictured).locator("img")).to_have_count(3)
+
+    expect(home.get_by_text(PICTURE_TEXT)).to_have_count(0)
+    assert PICTURE_TEXT not in home.locator("body").inner_text()
+    expect(home.locator("svg", has_text=PICTURE_TEXT)).to_have_count(0)
+    expect(home.get_by_text(PICTURE_CAPTION).first).to_be_visible()
+
+
+def test_a_card_without_pictures_shows_no_picture_row(home: Page, items: Items) -> None:
+    row = row_of(home, items.plain)
+
+    row.locator("summary").click()
+
+    expect(row.get_by_text(str(card()["problem"]))).to_be_visible()
+    expect(row.locator("img, figure")).to_have_count(0)
 
 
 @SIZES

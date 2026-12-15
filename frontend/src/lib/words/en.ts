@@ -17,6 +17,7 @@ export const words: Words = {
     "decisions.undoYes": "Yes:",
     "decisions.undoNo": "No:",
     "decisions.sameAsToday": "Same as today",
+    "decisions.today": "As it is today",
     "logout.button": "Log out",
     "error.read": "Your decisions could not be loaded. Please reload the page.",
 };

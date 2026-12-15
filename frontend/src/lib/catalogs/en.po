@@ -20,8 +20,12 @@ msgid "Entscheidungen"
 msgstr "Decisions"
 
 msgctxt "decisions.gap"
-msgid "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC."
-msgstr "Board does not learn your answers yet. Your agents still ask you in the board on your PC."
+msgid ""
+"Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich "
+"weiterhin im Board auf deinem PC."
+msgstr ""
+"Board does not learn your answers yet. Your agents still ask you in the "
+"board on your PC."
 
 msgctxt "decisions.none"
 msgid "Board hält keine Karte für dich"
@@ -59,10 +63,17 @@ msgctxt "decisions.sameAsToday"
 msgid "Bleibt wie heute"
 msgstr "Same as today"
 
+msgctxt "decisions.today"
+msgid "So ist es heute"
+msgstr "As it is today"
+
 msgctxt "logout.button"
 msgid "Abmelden"
 msgstr "Log out"
 
 msgctxt "error.read"
-msgid "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu."
+msgid ""
+"Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite "
+"neu."
 msgstr "Your decisions could not be loaded. Please reload the page."
+
