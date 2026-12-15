@@ -19,12 +19,11 @@ from anyio.from_thread import start_blocking_portal
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from board.config.settings import REALM_PREFIX, setting_name
 from board.web.centre import CENTRE
 from tests.support.calling import a_list_of, an_invitation_by, put_in_the_book
 from tests.support.card import ask_arguments
 from tests.support.mcp import AGENT_OWNER, AGENT_SUBJECT, resource_token
-from tests.support.people import PEOPLE_CLIENT_ID, erase, people_token, seed_account
+from tests.support.people import erase, people_token, seed_account
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import ISSUER_URL, PUBLIC_ORIGIN
 from tests.support.waiting import WAIT_SECONDS
@@ -44,9 +43,8 @@ OPENER = "opener-anna"
 BYSTANDER = "bystander-berta"
 AN_HOUR = timedelta(hours=1)
 WAKE_WITHIN_SECONDS = 10
-PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client")]
 
 
 @contextmanager
@@ -159,9 +157,7 @@ def keep_host(
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[KeepHost]:
-    monkeypatch.setenv(PEOPLE_CLIENT_SETTING, PEOPLE_CLIENT_ID)
     with (
         served_app(build_directory, issuer, sharing_list=lambda: a_list_of(AGENT_OWNER, OPENER)) as app,
         start_blocking_portal() as portal,
