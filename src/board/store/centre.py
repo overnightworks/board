@@ -1,18 +1,19 @@
 """The centre's seats, who is present and its book of calls: which accounts sit at the centre, with what generation,
-owner and name, read for the window the MCP front serves and the control's rows, which accounts hold a live session,
-and each agent account's epoch with the invitation or ended call it holds. A seat is written and removed only in the
-book's transaction, for an agent whose entry the same transaction locked, and read after that lock."""
+owner and name and the people admitted to the stay, read for the window the MCP front serves and the control's rows,
+which accounts hold a live session, and each agent account's epoch with the invitation or ended call it holds. A seat
+and the admissions to its stay are written and removed only in the book's transaction, for an agent whose entry the
+same transaction locked, and read after that lock."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors, live_session_clause
 
-from board.store.schema import accounts, centre_book, centre_seats, sessions
+from board.store.schema import accounts, centre_admissions, centre_book, centre_seats, sessions
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Mapping
@@ -27,11 +28,13 @@ _CALL_COLUMNS = tuple(column.name for column in centre_book.columns if column.na
 
 @dataclass(frozen=True)
 class Seat:
-    """The stay of an agent account that holds a seat: its generation, the account of its owner and its name."""
+    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name and the
+    accounts of the people admitted to the stay."""
 
     generation: str
     owner: str
     name: str
+    admitted: frozenset[str]
 
 
 def accounts_with_a_live_session(engine: Engine, now: datetime, lifetime: SessionLifetime) -> frozenset[str]:
@@ -118,16 +121,25 @@ class PostgresCentreBook:
         return BookEntry(epoch=0) if row is None else _entry_of(row)
 
     def seats(self) -> Mapping[str, Seat]:
-        """The stay of each account that holds a seat, as the transaction reads it."""
+        """The stay of each account that holds a seat, as the transaction reads it, in one statement."""
+        admitted = (
+            select(func.array_agg(centre_admissions.c.person_account_id))
+            .where(centre_admissions.c.agent_account_id == centre_seats.c.account_id)
+            .scalar_subquery()
+        )
         rows = self._connection.execute(
             select(
                 centre_seats.c.account_id,
                 centre_seats.c.generation,
                 centre_seats.c.owner_account_id,
                 centre_seats.c.name,
+                admitted.label("admitted"),
             )
         )
-        return {row.account_id: Seat(row.generation, row.owner_account_id, row.name) for row in rows}
+        return {
+            row.account_id: Seat(row.generation, row.owner_account_id, row.name, frozenset(row.admitted or ()))
+            for row in rows
+        }
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         """Seats the agent, whose entry an earlier `entries` of the same transaction holds locked, with its stay's
@@ -136,6 +148,15 @@ class PostgresCentreBook:
         self._connection.execute(
             insert(centre_seats).values(
                 account_id=agent, generation=generation, owner_account_id=owner, name=name, keep_days=keep_days
+            )
+        )
+
+    def admit(self, agent: str, people: Collection[str]) -> None:
+        """Admits some people, whose accounts exist and none of whom the stay admits yet, to the stay of the agent,
+        whose entry an earlier `entries` of the same transaction holds locked and which holds a seat."""
+        self._connection.execute(
+            insert(centre_admissions).values(
+                [{"agent_account_id": agent, "person_account_id": person} for person in people]
             )
         )
 

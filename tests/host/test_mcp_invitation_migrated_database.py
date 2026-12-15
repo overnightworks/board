@@ -55,6 +55,7 @@ if TYPE_CHECKING:
 EPOCH = 2
 AN_HOUR = timedelta(hours=1)
 SEATS = "SELECT account_id, owner_account_id, name, keep_days FROM centre_seats"
+ADMISSIONS = "SELECT agent_account_id, person_account_id FROM centre_admissions ORDER BY person_account_id"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -95,6 +96,7 @@ def test_a_standing_accept_seats_the_agent_with_its_owner_name_and_keep_days_in_
         assert window is not None
         assert window.generation
         assert seats_written(migrated_database) == [(AGENT_SUBJECT, OWNER, AGENT_NAME, keep_days)]
+        assert migrated_database.rows(ADMISSIONS) == [(AGENT_SUBJECT, OWNER), (AGENT_SUBJECT, VIEWER)]
         assert the_book_holds() == BookEntry(epoch=EPOCH)
         assert (pulse, store.standings_woken()) == (STANDING_URI, [AGENT_SUBJECT])
 

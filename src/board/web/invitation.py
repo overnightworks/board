@@ -2,9 +2,9 @@
 centre. Agents decides each answer (`check_accept`, `check_decline`) on facts this module reads; the answer runs in one
 act on the centre's book, in the centre's frame: it locks the agent's entry and every seated agent's, ends the stays
 that must end, settles the entries and then decides. An accept the rules take seats the agent, with a fresh generation
-for its stay, the owner and the name its lease carries and the days its runner keeps what it remembers, in the same
-transaction that clears the invitation; every other answer writes at most the call's end. Whoever the answer changes
-the standing of is woken after the transaction commits."""
+for its stay, the owner and the name its lease carries and the days its runner keeps what it remembers, and admits the
+people present to the stay, in the same transaction that clears the invitation; every other answer writes at most the
+call's end. Whoever the answer changes the standing of, or the window of, is woken after the transaction commits."""
 
 from dataclasses import dataclass
 from functools import partial
@@ -35,7 +35,7 @@ from board.web.centre import (
     new_token,
     owner_at,
     settle_locked,
-    wake_changed_standings,
+    wake_changed,
 )
 
 if TYPE_CHECKING:
@@ -135,6 +135,7 @@ def _accept_act(
         # An accept stands only on the lease that carries the invitation's owner.
         held = cast("_Lease", lease)
         book.seat(agent, generation=new_token(), owner=held.owner, name=held.name, keep_days=accepted.keep_days)
+        book.admit(agent, locked.present)
         return _Decided(close(book, locked, {agent: decided.entry}), None)
     ended = {} if decided.ended is None else {agent: decided.ended.entry}
     return _Decided(close(book, locked, ended), decided.refusal)
@@ -172,7 +173,7 @@ def accept_invitation_tool(acts: CentreActs, leases: MemberLeases) -> PersonTool
                 issuer=acts.issuer,
             )
         )
-        await wake_changed_standings(acts.wake, acts.issuer, decided.change, now=snapshot.now)
+        await wake_changed(acts.wake, acts.issuer, decided.change, snapshot)
         if decided.refusal is not None:
             return _accept_refused(decided.refusal)
         return ToolOutcome(Standing(place=CENTRE, state=StandingState.ACTIVE).model_dump_json(), is_error=False)
@@ -198,7 +199,7 @@ def decline_invitation_tool(acts: CentreActs) -> PersonTool:
                 issuer=acts.issuer,
             )
         )
-        await wake_changed_standings(acts.wake, acts.issuer, decided.change, now=snapshot.now)
+        await wake_changed(acts.wake, acts.issuer, decided.change, snapshot)
         if decided.refusal is not None:
             return _decline_refused(decided.refusal)
         return ToolOutcome(declined.place.model_dump_json(), is_error=False)

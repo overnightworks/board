@@ -174,6 +174,17 @@ export interface components {
              */
             state: "available" | "here" | "inviting";
         };
+        /**
+         * SeatRefusal
+         * @description Why a person is refused a place at the centre while an agent sits: she is not known to share places with agents
+         *     (CALLING-66). The page answers the person, not the control, so the reason is Board's own.
+         * @enum {string}
+         */
+        SeatRefusal: "not-known-yes";
+        /** SeatRefusalAnswer */
+        SeatRefusalAnswer: {
+            refusal: components["schemas"]["SeatRefusal"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -240,7 +251,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CentreRefusalAnswer"];
+                    "application/json": components["schemas"]["CentreRefusalAnswer"] | components["schemas"]["SeatRefusalAnswer"];
                 };
             };
         };
@@ -271,7 +282,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CentreRefusalAnswer"];
+                    "application/json": components["schemas"]["CentreRefusalAnswer"] | components["schemas"]["SeatRefusalAnswer"];
                 };
             };
             /** @description Validation Error */
@@ -311,7 +322,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CentreRefusalAnswer"];
+                    "application/json": components["schemas"]["CentreRefusalAnswer"] | components["schemas"]["SeatRefusalAnswer"];
                 };
             };
             /** @description Validation Error */

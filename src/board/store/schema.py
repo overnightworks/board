@@ -1,8 +1,8 @@
-"""Board's tables as one `MetaData`: the accounts, the centre's seats, the centre's book of calls, the cards asked at
-the centre and webauth's session table. The migrations write the same tables out literally; the drift test in
-`tests/store` compares their tables, columns, keys and key options, which leaves a check constraint to the tests that
-break it, and a webauth release that changes its table fails there. The accounts, seats, book and cards tables are
-Board's own."""
+"""Board's tables as one `MetaData`: the accounts, the centre's seats, the people admitted to each seat's stay, the
+centre's book of calls, the cards asked at the centre and webauth's session table. The migrations write the same
+tables out literally; the drift test in `tests/store` compares their tables, columns, keys and key options, which
+leaves a check constraint to the tests that break it, and a webauth release that changes its table fails there. The
+accounts, seats, admissions, book and cards tables are Board's own."""
 
 from sqlalchemy import (
     BigInteger,
@@ -50,6 +50,15 @@ centre_seats = Table(
     # integer, the largest period agents' `LARGEST_KEEP_DAYS` allows.
     Column("keep_days", Integer),
     CheckConstraint("keep_days >= 1", name="centre_seats_keep_days_is_a_day_or_more"),
+)
+
+# One row per person admitted to the stay a seat is. A seat row is never updated, so it is exactly one stay: the row
+# goes with the seat, which a send-away, the end of a stay and the agent's erase delete, and with the person's account.
+centre_admissions = Table(
+    "centre_admissions",
+    metadata,
+    Column("agent_account_id", Text, ForeignKey(centre_seats.c.account_id, ondelete="CASCADE"), primary_key=True),
+    Column("person_account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
 )
 
 # One row per agent account: its removal epoch and either an open invitation or the call that last ended without a

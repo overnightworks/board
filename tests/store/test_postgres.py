@@ -25,19 +25,21 @@ INSERT_ROBOT_ACCOUNT: Final = (
     "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 )
 STAMP_AS_THE_FIRST_RELEASE: Final = (
-    "DROP TABLE centre_book; DROP TABLE cards; DROP TABLE centre_seats; UPDATE alembic_version SET version_num = '0001'"
+    "DROP TABLE centre_admissions; DROP TABLE centre_book; DROP TABLE cards; DROP TABLE centre_seats; "
+    "UPDATE alembic_version SET version_num = '0001'"
 )
 STAMP_AS_THE_SEATS_RELEASE: Final = (
-    "DROP TABLE centre_book; DROP TABLE cards; "
+    "DROP TABLE centre_admissions; DROP TABLE centre_book; DROP TABLE cards; "
     "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
     "UPDATE alembic_version SET version_num = '0002'"
 )
 STAMP_AS_THE_CARDS_RELEASE: Final = (
-    "DROP TABLE centre_book; "
+    "DROP TABLE centre_admissions; DROP TABLE centre_book; "
     "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
     "UPDATE alembic_version SET version_num = '0003'"
 )
 STAMP_AS_THE_BOOK_REVISION: Final = (
+    "DROP TABLE centre_admissions; "
     "ALTER TABLE centre_seats DROP COLUMN owner_account_id, DROP COLUMN name, DROP COLUMN keep_days; "
     "UPDATE alembic_version SET version_num = '0004'"
 )
@@ -88,7 +90,7 @@ def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accou
 
     with database_engine(read_database_settings()) as engine:
         require_head(engine)
-    assert {"centre_seats", "cards", "centre_book"} <= set(migrated_database.tables())
+    assert {"centre_seats", "cards", "centre_book", "centre_admissions"} <= set(migrated_database.tables())
     assert migrated_database.rows(ACCOUNTS_AND_SESSIONS) == [(1, 1)]
 
 
@@ -232,6 +234,55 @@ def test_the_book_refuses_a_row_that_is_no_epoch_alone_invitation_or_ended_call(
     seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
     with migrated_database.connect() as connection, pytest.raises(psycopg.errors.CheckViolation):
         connection.execute(insert_row)
+
+
+@pytest.mark.parametrize(
+    ("insert_rows", "violation"),
+    [
+        pytest.param(
+            "INSERT INTO centre_admissions (agent_account_id, person_account_id)"
+            " VALUES ('agent', 'person'), ('agent', 'person')",
+            psycopg.errors.UniqueViolation,
+            id="the-same-person-twice",
+        ),
+        pytest.param(
+            "INSERT INTO centre_admissions (agent_account_id, person_account_id) VALUES ('other-agent', 'person')",
+            psycopg.errors.ForeignKeyViolation,
+            id="an-agent-without-a-seat",
+        ),
+    ],
+)
+def test_the_admissions_table_refuses_a_second_admission_to_one_stay_and_one_to_no_seat(
+    migrated_database: ScratchDatabase, insert_rows: LiteralString, violation: type[psycopg.Error]
+) -> None:
+    seed_account(migrated_database, "owner")
+    seed_account(migrated_database, "person")
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    seed_account(migrated_database, "other-agent", kind=AccountKind.AGENT)
+    seat_account("agent", owner="owner")
+    with migrated_database.connect() as connection, pytest.raises(violation):
+        connection.execute(insert_rows)
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        pytest.param("DELETE FROM centre_seats WHERE account_id = 'agent'", id="the-seat-is-removed"),
+        pytest.param("DELETE FROM accounts WHERE id = 'agent'", id="the-agent-account-is-erased"),
+        pytest.param("DELETE FROM accounts WHERE id = 'person'", id="the-person-account-is-erased"),
+    ],
+)
+def test_an_admission_ends_with_its_stay_its_agent_account_or_its_persons_account(
+    migrated_database: ScratchDatabase, ending: LiteralString
+) -> None:
+    seed_account(migrated_database, "owner")
+    seed_account(migrated_database, "person")
+    seed_account(migrated_database, "agent", kind=AccountKind.AGENT)
+    seat_account("agent", owner="owner", admitted=["person"])
+    with migrated_database.connect() as connection:
+        connection.execute(ending)
+
+    assert migrated_database.rows("SELECT count(*) FROM centre_admissions") == [(0,)]
 
 
 @pytest.mark.parametrize("keep_days", [0, -1], ids=["zero-days", "minus-one-day"])

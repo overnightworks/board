@@ -13,14 +13,13 @@ in the same store, with the owner and the name its token states; a request the f
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING
 
 from agents.mcp_server import Caller, MemberLeases, PlaceStoreError
 from agents.mcp_server.listen import ResourceChanges
 from agents.mcp_server.person import McpPersonFront
 from agents.mcp_wire import MCP_ENDPOINT_PATH, Scope
-from agents.member import STANDING_URI, MemberFacts
+from agents.member import MemberFacts
 from agents.turn import Principal
 from starlette.requests import HTTPConnection
 from starlette.routing import Route
@@ -46,7 +45,7 @@ if TYPE_CHECKING:
 
     from board.config.settings import RealmSettings, SignInSettings
     from board.host.session_sweep import Lifespan
-    from board.web.centre import OnTheCentreBook, PresentAt, WakesStanding
+    from board.web.centre import OnTheCentreBook, PresentAt
 
 
 START_REFUSAL_STATE = "start_refusal"
@@ -122,11 +121,6 @@ async def _lapse_unseats_nobody(_principal: Principal, _generation: str) -> None
     """A lapsed lease ends no seat: Board seats an agent only by its own row."""
 
 
-def standing_wake(changes: ResourceChanges) -> WakesStanding:
-    """The wake of an agent account's listen on its standing, through the place store `changes` publishes to."""
-    return partial(changes.changed, uri=STANDING_URI)
-
-
 def _renewing(leases: MemberLeases) -> AdmittedCall:
     """The hook that renews an agent's lease with the owner and the name its verified token states; a person's token
     carries neither and renews nothing."""
@@ -167,7 +161,7 @@ def build_mcp(
 
     changes = ResourceChanges(place_store)
     leases = MemberLeases(place_store, lease_ended=_lapse_unseats_nobody)
-    acts = CentreActs(now, present, sharing_list, on_the_book, standing_wake(changes), settings.oidc_issuer)
+    acts = CentreActs(now, present, sharing_list, on_the_book, changes.changed, settings.oidc_issuer)
     front = McpPersonFront(
         [ask_tool(on_a_thread(keep_card)), accept_invitation_tool(acts, leases), decline_invitation_tool(acts)],
         resolve_person=_resolve_caller(settings.oidc_issuer),

@@ -9,7 +9,9 @@ standing, which agents sit, and the book of calls. The control lists the agents 
 each seated one by the name its seat keeps. Every read and every press runs the centre's frame (`board.web.centre`):
 under the row locks of the listed and the seated agents it ends the stays that must end, settles the book and decides
 the press over the seats that remain, and writes what changed in one transaction that reads the seats after the locks,
-then wakes the agents whose standing changed; a send-away ends the stay in that transaction. The readers of those facts
+then wakes the agents whose standing or window changed; a send-away ends the stay in that transaction. While an agent
+sits, a person is present only once admitted to its stay, which her first act on a list that knows her yes does, and a
+person who is not known yes is refused every route, press or read, with `not-known-yes`. The readers of those facts
 are the app's, installed on it by `install_calling`."""
 
 import logging
@@ -54,7 +56,7 @@ from board.web.centre import (
     new_token,
     owner_at,
     settle_locked,
-    wake_changed_standings,
+    wake_changed,
 )
 
 if TYPE_CHECKING:
@@ -108,6 +110,17 @@ class CentreAgentsAnswer(BaseModel):
 
 class CentreRefusalAnswer(BaseModel):
     refusal: ControlRefusal
+
+
+class SeatRefusal(StrEnum):
+    """Why a person is refused a place at the centre while an agent sits: she is not known to share places with agents
+    (CALLING-66). The page answers the person, not the control, so the reason is Board's own."""
+
+    NOT_KNOWN_YES = "not-known-yes"
+
+
+class SeatRefusalAnswer(BaseModel):
+    refusal: SeatRefusal
 
 
 class Press(StrEnum):
@@ -173,11 +186,11 @@ class _Reads:
 @dataclass(frozen=True)
 class _Pressing:
     """What the one act of a read or a press left: its change, who was present as the act decided and the refusal of
-    the press it decided."""
+    the person or of the press it decided."""
 
     change: Change
     present: frozenset[str]
-    refusal: ControlRefusal | None
+    refusal: ControlRefusal | SeatRefusal | None
 
 
 async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool) -> _Reads:
@@ -257,13 +270,15 @@ def _agent_of(key: str, agents: Collection[str], row_key: Callable[[str], str]) 
 
 def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Callable[[str], str]) -> _Pressing:
     """The one act of a read or a press, in the centre's frame: settles every listening agent and every seated agent
-    under their locks, ending the stays that must end, then decides the press over the seats that remain and closes.
-    The pressed agent is named among the agents the frame locked; an agent that holds a seat then and is not listed is
-    unavailable."""
-    locked = settle_locked(book, reads.members, reads.snapshot, reads.issuer)
+    under their locks, ending the stays that must end and admitting the person, then decides the press over the seats
+    that remain and closes. A person who is not known yes decides nothing. The pressed agent is named among the agents
+    the frame locked; an agent that holds a seat then and is not listed is unavailable."""
+    locked = settle_locked(book, reads.members, reads.snapshot, reads.issuer, viewer=reads.viewer.sub)
     decided: Mapping[str, BookEntry] = {}
-    refusal = None
-    if pressed is not None:
+    refusal: ControlRefusal | SeatRefusal | None = None
+    if locked.refused:
+        refusal = SeatRefusal.NOT_KNOWN_YES
+    elif pressed is not None:
         target = _agent_of(pressed.key, locked.before, row_key)
         facts = _facts(reads, locked.present, locked.seats)
         if target is None or target not in facts:
@@ -321,17 +336,20 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
 
 async def _answer(
     readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool, pressed: _Pressed | None
-) -> CentreAgentsAnswer | ControlRefusal:
+) -> CentreAgentsAnswer | ControlRefusal | SeatRefusal:
     """The control after settling the book, with the person's press on the agent whose row key it names when there is
-    one; the reason a press refuses instead of the control."""
+    one; the reason the person or the press is refused instead of the control."""
     reads = await _reads(readers, viewer, viewer_is_member=viewer_is_member)
     pressing = await readers.centre.on_the_book(lambda book: _act(book, reads, pressed, readers.row_key))
-    await wake_changed_standings(readers.centre.wake, readers.centre.issuer, pressing.change, now=reads.snapshot.now)
+    await wake_changed(readers.centre.wake, readers.centre.issuer, pressing.change, reads.snapshot)
     return _control(readers, reads, pressing) if pressing.refusal is None else pressing.refusal
 
 
-def _refused(refusal: ControlRefusal) -> JSONResponse:
-    return JSONResponse(CentreRefusalAnswer(refusal=refusal).model_dump(mode="json"), HTTPStatus.CONFLICT)
+def _refused(refusal: ControlRefusal | SeatRefusal) -> JSONResponse:
+    answer = (
+        SeatRefusalAnswer(refusal=refusal) if isinstance(refusal, SeatRefusal) else CentreRefusalAnswer(refusal=refusal)
+    )
+    return JSONResponse(answer.model_dump(mode="json"), HTTPStatus.CONFLICT)
 
 
 def _try_again(*, why: str) -> JSONResponse:
@@ -356,12 +374,14 @@ async def _answered(
         )
     except (PlaceStoreError, StoreUnavailableError, SessionStoreError) as failure:
         return _try_again(why=type(failure).__name__)
-    return _refused(answer) if isinstance(answer, ControlRefusal) else answer
+    return answer if isinstance(answer, CentreAgentsAnswer) else _refused(answer)
 
 
 router = APIRouter()
 
-_REFUSAL_RESPONSES: dict[int | str, dict[str, object]] = {HTTPStatus.CONFLICT: {"model": CentreRefusalAnswer}}
+_REFUSAL_RESPONSES: dict[int | str, dict[str, object]] = {
+    HTTPStatus.CONFLICT: {"model": CentreRefusalAnswer | SeatRefusalAnswer}
+}
 
 
 @router.get(CENTRE_AGENTS_PATH, response_model=CentreAgentsAnswer, responses=_REFUSAL_RESPONSES)
