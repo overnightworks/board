@@ -88,11 +88,15 @@ def centre_of(
     port. `place_store` and `open_centre_book` replace what the scene arranges, and `live_accounts` replaces who holds
     a live session once the agent has arranged itself, for the agent's own reads end a stay by that answer too."""
     accounts = these_accounts_are_live(*scene.present)
+
+    def live_now(at: datetime, lifetime: SessionLifetime) -> frozenset[str]:
+        return accounts(at, lifetime)
+
     served = composed_app(
         build_directory,
         issuer,
         place_store=place_store,
-        live_accounts=lambda at, lifetime: accounts(at, lifetime),
+        live_accounts=live_now,
         sharing_list=lambda: scene.sharing_list,
         open_centre_book=open_centre_book
         or a_book_that_seats({} if scene.seat is None else {AGENT_SUBJECT: scene.seat}),
