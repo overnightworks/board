@@ -22,8 +22,7 @@ from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
-    from fastapi.testclient import TestClient
-    from httpx2 import Response
+    from httpx2 import Client, Response
     from psycopg.rows import TupleRow
     from webauth.testing import FakeIssuer
 
@@ -73,14 +72,14 @@ def read_export(content: bytes) -> tuple[list[str], str, dict[str, object]]:
 
 
 def ask(
-    client: TestClient, subject: str, token: str | None = None, *, headers: Mapping[str, str] | None = None
+    client: Client, subject: str, token: str | None = None, *, headers: Mapping[str, str] | None = None
 ) -> Response:
     """The export route, with `token` as the bearer credential when there is one."""
     return client.get(export_path(subject), headers={**bearer(token), **(headers or {})})
 
 
 def erase(
-    client: TestClient,
+    client: Client,
     subject: str,
     token: str | None = None,
     *,

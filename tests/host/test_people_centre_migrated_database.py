@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pytest
@@ -23,6 +23,7 @@ from tests.support.calling import (
     AGENT_NAME,
     OWNER,
     VIEWER,
+    AList,
     ServedCentre,
     WakeRecordingPlaceStore,
     an_invitation_by,
@@ -98,7 +99,7 @@ def served(
     issuer: FakeIssuer,
     mcp_url: str,
     body: Callable[[Erasing], None],
-    **outside: object,
+    **outside: Any,
 ) -> None:
     """`board serve` over the migrated `database`, where the owner holds a live session, the viewer is signed in and the
     agent listens on its standing, with every wake recorded; `body` runs with the centre. `outside` replaces what `main`
@@ -114,8 +115,8 @@ def served(
     serve_the_centre(database, build_directory, issuer, mcp_url, run, place_store=the_place_store(store), **outside)
 
 
-def the_viewer_and_owner_agree() -> dict[str, object]:
-    return dict(everyone_agrees(VIEWER, OWNER))
+def the_viewer_and_owner_agree() -> AList:
+    return everyone_agrees(VIEWER, OWNER)
 
 
 def an_open_invitation_from_the_viewer() -> BookEntry:
@@ -126,10 +127,14 @@ def a_call_told_to_the_viewer() -> BookEntry:
     return BookEntry(epoch=EPOCH, ended_call=EndedCall(inviter=VIEWER, outcome=CallOutcome.BUSY, at=datetime.now(UTC)))
 
 
-def seated_for_the_owner(_database: ScratchDatabase) -> None:
-    """The agent's book at `EPOCH` and its seat for the owner, to whose stay the viewer and the owner are admitted."""
-    put_in_the_book(BookEntry(epoch=EPOCH))
+def seated_for_the_owner(_database: ScratchDatabase, epoch: int = EPOCH) -> None:
+    """The agent's book at `epoch` and its seat for the owner, to whose stay the viewer and the owner are admitted."""
+    put_in_the_book(BookEntry(epoch=epoch))
     seat_account(AGENT_SUBJECT, owner=OWNER, generation=STAY, name=AGENT_NAME, admitted=(VIEWER, OWNER))
+
+
+def nothing_arranged(_database: ScratchDatabase) -> None:
+    """The listening agent as it is: an account with no row."""
 
 
 def entered(entry: BookEntry) -> Arrangement:
@@ -261,7 +266,7 @@ def test_a_persons_erasure_takes_each_part_of_the_book_that_names_her_counts_it_
     issuer: FakeIssuer,
     mcp_url: str,
     subject: str,
-    agreeing: dict[str, object],
+    agreeing: AList,
     arrangement: Arrangement,
     counts: Counts,
     parts: Parts,
@@ -285,7 +290,7 @@ AGENT_ERASED = partial(counted, AGENT_SUBJECT, sessions=0, accounts=1)
 @pytest.mark.parametrize(
     ("arrangement", "counts"),
     [
-        pytest.param(lambda _database: None, AGENT_ERASED, id="a-listening-agent-with-no-row"),
+        pytest.param(nothing_arranged, AGENT_ERASED, id="a-listening-agent-with-no-row"),
         pytest.param(
             entered(BookEntry(epoch=1)), partial(AGENT_ERASED, book_entries=1), id="an-agent-sent-away-before"
         ),
@@ -295,7 +300,9 @@ AGENT_ERASED = partial(counted, AGENT_SUBJECT, sessions=0, accounts=1)
             id="an-agent-holding-an-open-invitation",
         ),
         pytest.param(
-            seated_for_the_owner, partial(AGENT_ERASED, seats=1, stays=1), id="a-seated-agent-with-people-admitted"
+            partial(seated_for_the_owner, epoch=0),
+            partial(AGENT_ERASED, seats=1, stays=1),
+            id="a-seated-agent-with-people-admitted",
         ),
     ],
 )
@@ -382,20 +389,22 @@ def another_agent_seated(database: ScratchDatabase) -> None:
 
 
 @pytest.mark.parametrize(
-    ("subject", "arrangement", "holder_acts", "counts"),
+    ("subject", "arrangement", "holder_acts", "counts", "book"),
     [
         pytest.param(
             OWNER,
             entered(an_open_invitation_from_the_viewer()),
             accepted,
             partial(OWNER_ERASED, stays=1),
+            [the_row(EPOCH + 1)],
             id="the-owner-whose-agent-is-seated-while-the-erasure-waits",
         ),
         pytest.param(
             AGENT_SUBJECT,
-            lambda _database: None,
+            nothing_arranged,
             accepted,
-            partial(AGENT_ERASED, seats=1, stays=1),
+            partial(AGENT_ERASED, book_entries=1, seats=1, stays=1),
+            [],
             id="the-agent-account-seated-while-the-erasure-waits",
         ),
         pytest.param(
@@ -403,6 +412,7 @@ def another_agent_seated(database: ScratchDatabase) -> None:
             another_agent_seated,
             an_act_that_reaches_another_seated_agent,
             AGENT_ERASED,
+            [(ANOTHER_AGENT, 0, None, None, None)],
             id="an-agent-with-no-row-whose-row-an-act-inserts-while-the-erasure-waits",
         ),
     ],
@@ -416,6 +426,7 @@ def test_an_erasure_takes_the_book_locks_before_it_touches_the_account(
     arrangement: Arrangement,
     holder_acts: Callable[[PostgresCentreBook], None],
     counts: Counts,
+    book: list[tuple[str, int, str | None, str | None, str | None]],
 ) -> None:
     def erased(erasing: Erasing) -> None:
         arrangement(migrated_database)
@@ -424,6 +435,6 @@ def test_an_erasure_takes_the_book_locks_before_it_touches_the_account(
 
         assert answer == (HTTPStatus.OK, counts(dry_run=False))
         assert subject not in [account_id for account_id, *_ in held(migrated_database)[0]]
-        assert AGENT_SUBJECT not in [row[0] for row in erasing.book()]
+        assert erasing.book() == book
 
     served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
