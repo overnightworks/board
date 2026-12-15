@@ -33,6 +33,7 @@ from tests.support.people import (
     Held,
     ask,
     card_hash,
+    counted,
     erase,
     held,
     people_token,
@@ -93,23 +94,6 @@ def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatab
     return held(stored)
 
 
-def counted(
-    subject: str, *, dry_run: bool, sessions: int, accounts: int, cards: int = 0, kept_by_others: int = 0
-) -> dict[str, object]:
-    return {
-        "people_erasure": 1,
-        "app": "board",
-        "subject": subject,
-        "dry_run": dry_run,
-        "kinds": [
-            {"kind": "session", "count": sessions},
-            {"kind": "account", "count": accounts},
-            {"kind": "card", "count": cards},
-        ],
-        "affects_others": [{"kind": "card", "count": kept_by_others, "action": "delete"}] if kept_by_others else [],
-    }
-
-
 @pytest.fixture
 def kind() -> AccountKind:
     return AccountKind.PERSON
@@ -157,6 +141,9 @@ def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_an
     assert held(stored) == (
         [row for row in before[0] if row[0] == BYSTANDER],
         [row for row in before[1] if row[1] == BYSTANDER],
+        [],
+        [],
+        [],
         [],
     )
 

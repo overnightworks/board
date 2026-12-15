@@ -95,6 +95,53 @@ def erase(
     )
 
 
+def counted(
+    subject: str,
+    *,
+    dry_run: bool,
+    sessions: int,
+    accounts: int,
+    cards: int = 0,
+    kept_by_others: int = 0,
+    admissions: int = 0,
+    ended_calls: int = 0,
+    book_entries: int = 0,
+    seats: int = 0,
+    invitations: int = 0,
+    stays: int = 0,
+) -> dict[str, object]:
+    """The body of an erasure of `subject` that counts each kind, as the people contract lists them: `kinds` always in
+    full, `affects_others` only the kinds that are not zero."""
+    others = [
+        {"kind": kind, "count": count, "action": action}
+        for kind, count, action in (
+            ("card", kept_by_others, "delete"),
+            ("invitation", invitations, "end"),
+            ("stay", stays, "end"),
+        )
+        if count
+    ]
+    return {
+        "people_erasure": 1,
+        "app": "board",
+        "subject": subject,
+        "dry_run": dry_run,
+        "kinds": [
+            {"kind": kind, "count": count}
+            for kind, count in (
+                ("session", sessions),
+                ("account", accounts),
+                ("card", cards),
+                ("admission", admissions),
+                ("ended_call", ended_calls),
+                ("book_entry", book_entries),
+                ("seat", seats),
+            )
+        ],
+        "affects_others": others,
+    }
+
+
 def seed_account(
     database: ScratchDatabase,
     subject: str,
@@ -192,13 +239,24 @@ def seat_account(
             book.admit(account_id, admitted)
 
 
-type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow]]
+type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow]]
 
 
 def held(database: ScratchDatabase) -> Held:
-    """The accounts, the sessions and the cards (by item and asking account) the database holds, as rows."""
+    """The accounts, the sessions, the cards (by item and asking account), the book's rows (by agent, epoch and the
+    three accounts a row names), the seats (by agent, owner and generation) and the admissions (by agent and person)
+    the database holds, as rows."""
     return (
         database.rows("SELECT id, username, role, kind FROM accounts ORDER BY id"),
         database.rows("SELECT id_hash, account_id FROM sessions ORDER BY id_hash"),
         database.rows("SELECT item, account_id FROM cards ORDER BY item"),
+        database.rows(
+            "SELECT agent_account_id, epoch, invitation_owner_id, invitation_inviter_id, ended_inviter_id"
+            " FROM centre_book ORDER BY agent_account_id"
+        ),
+        database.rows("SELECT account_id, owner_account_id, generation FROM centre_seats ORDER BY account_id"),
+        database.rows(
+            "SELECT agent_account_id, person_account_id FROM centre_admissions"
+            " ORDER BY agent_account_id, person_account_id"
+        ),
     )
