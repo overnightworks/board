@@ -1,0 +1,7 @@
+claim_id = "72798c4299cb497c86d68be6bb9b04fd"
+agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+role = "builder"
+base = "dac5b0ba2c28ca0192c5c6a3b2a6abf8349485c1"
+branch = "claude/issue-185-board-takes-logline-v1-21-0-a-malformed"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "2080aea53dca09e6db02f13eab5463d4c8912b0e"
