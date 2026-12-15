@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
     from webauth.testing import FakeIssuer
 
+    from tests.support.scratch_database import ScratchDatabase
+
 
 class ServerThread(threading.Thread):
     """`main(["serve"])` on a thread of its own, with a server that records the app and stops when asked."""
@@ -87,7 +89,14 @@ def started_board(environment: Mapping[str, str], listener: socket.socket, issue
 
 
 @pytest.fixture(scope="session")
-def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
+def board_database(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[ScratchDatabase]:
+    """The empty database `board` brings to head and serves over; a test seeds what Board holds through it."""
+    with scratch_database(worker_id, tmp_path_factory.mktemp("board-database")) as database:
+        yield database
+
+
+@pytest.fixture(scope="session")
+def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
     """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
     `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place of the realm whose
     browser-facing pages run over https on a port of their own.
@@ -107,11 +116,11 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
         client_secret = new_secret()
         issuer = fake_issuer(client_secret, issuer_url)
         person = PersonAtTheIssuer(subject="no-one-yet")
-        with (
-            scratch_database(worker_id, directory) as database,
-            serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory),
-        ):
-            environment = {**database.environment, **serve_environment(directory, client_secret, origin, issuer_url)}
+        with serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory):
+            environment = {
+                **board_database.environment,
+                **serve_environment(directory, client_secret, origin, issuer_url),
+            }
             thread = started_board(environment, listener, issuer)
             try:
                 assert thread.app is not None

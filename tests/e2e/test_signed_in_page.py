@@ -1,6 +1,6 @@
-"""The signed-in page's shell in Chromium, in each language: its column at each standard width, the account row's
-address, and the words of a read that failed. One sign-in per language serves the module: Board spends a budget on
-each sign-in."""
+"""The signed-in page's shell in Chromium, in each language: its column at each standard width, the views' navigation
+and the account's place, the account row's address, and the words of a read that failed. One sign-in per language
+serves the module: Board spends a budget on each sign-in."""
 
 from typing import TYPE_CHECKING
 
@@ -62,7 +62,7 @@ def test_the_column_has_the_width_the_page_leaves_it_and_the_page_does_not_scrol
 ) -> None:
     page.set_viewport_size(size)
     main = page.get_by_role("main").bounding_box()
-    rail = page.get_by_role("navigation").bounding_box()
+    rail = page.get_by_role("complementary").bounding_box()
     assert main is not None
     assert rail is not None
     assert page.evaluate("document.documentElement.scrollWidth") <= size["width"]
@@ -71,6 +71,37 @@ def test_the_column_has_the_width_the_page_leaves_it_and_the_page_does_not_scrol
     else:
         assert (main["x"], main["width"]) == (0, size["width"])
         assert main["y"] >= rail["y"] + rail["height"]
+
+
+def test_the_views_navigation_holds_the_current_decisions_entry_and_the_account_stands_apart_at_the_foot(
+    page: Page, language: Language
+) -> None:
+    views = page.get_by_role("navigation", name=text(language, "nav.views"))
+    entry = views.get_by_role("link", name=text(language, "decisions.title"))
+    account = page.get_by_role("button", name="anna")
+
+    page.set_viewport_size(DESKTOP)
+    expect(entry).to_have_attribute("aria-current", "page")
+    rail, views_box, account_box = (box.bounding_box() for box in (page.get_by_role("complementary"), views, account))
+    assert rail is not None
+    assert views_box is not None
+    assert account_box is not None
+    assert views_box["y"] + views_box["height"] < account_box["y"]
+    assert account_box["y"] + account_box["height"] <= rail["y"] + rail["height"]
+
+
+def test_the_views_navigation_is_the_tab_bar_at_the_foot_of_a_phone_and_the_account_is_in_its_top_bar(
+    page: Page, language: Language
+) -> None:
+    page.set_viewport_size(PHONE)
+    views = page.get_by_role("navigation", name=text(language, "nav.views")).bounding_box()
+    account = page.get_by_role("button", name="anna").bounding_box()
+    top_bar = page.get_by_role("complementary").bounding_box()
+    assert views is not None
+    assert account is not None
+    assert top_bar is not None
+    assert views["y"] + views["height"] == PHONE["height"]
+    assert account["y"] + account["height"] <= top_bar["y"] + top_bar["height"]
 
 
 def test_the_account_row_opens_the_realms_account_console(page: Page, board: RunningBoard) -> None:
