@@ -1,0 +1,8 @@
+claim_id = "c5aeb778e1634bdfac56c2b564572a2e"
+agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+role = "builder"
+base = "740cde441ff98d38cd1599aafd99c4fec2aef8d6"
+branch = "claude/issue-197-his-decisions-view-lists-the-cards-board"
+scope = ["README.md", "docs/ARCHITECTURE.md", "frontend/src/lib/AskedCard.svelte", "frontend/src/lib/api/openapi.json", "frontend/src/lib/api/paths.ts", "frontend/src/lib/api/types.ts", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/wire.test.ts", "frontend/src/lib/wire.ts", "frontend/src/lib/words/de.ts", "frontend/src/lib/words/en.ts", "frontend/src/routes/+error.svelte", "frontend/src/routes/+page.svelte", "frontend/src/routes/+page.ts", "pyproject.toml", "scripts/wire_document.py", "src/board/host/app.py", "src/board/host/sign_in.py", "src/board/store/cards.py", "src/board/web/api.py", "src/board/web/ask.py", "src/board/web/decisions.py", "src/board/web/words.py", "tests/e2e/conftest.py", "tests/e2e/test_render_decisions.py", "tests/e2e/test_render_languages.py", "tests/e2e/test_sign_in.py", "tests/e2e/test_signed_in_page.py", "tests/host/test_app.py", "tests/host/test_app_cards_migrated_database.py", "tests/host/test_sign_in_gate.py", "tests/support/card.py"]
+opened_commit = "84c23009636be640f80086c265602835f5359874"
+whole_reason = "The signed-in page's first view: the listener read in the store, the cards route with aco's card schema in the generated wire, the 401 path to sign-in, the Decisions view in the shell with slice 1's rail follow-ups, both catalogs, the docs and the render pass."
