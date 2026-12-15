@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

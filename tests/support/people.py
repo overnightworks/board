@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from httpx2 import Response
     from psycopg.rows import TupleRow
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

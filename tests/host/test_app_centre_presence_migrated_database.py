@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agents.sharing import SharingList
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

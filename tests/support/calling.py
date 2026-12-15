@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from httpx2 import Response
     from starlette.types import ASGIApp
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

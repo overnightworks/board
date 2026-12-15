@@ -16,7 +16,7 @@ from tests.support.serve import serve_on_loopback
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastapi import FastAPI
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 
 def serve_and_run(build_directory: Path, issuer: FakeIssuer, body: Callable[[FastAPI], None], **outside: Any) -> None:

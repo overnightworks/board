@@ -10,7 +10,7 @@ from tests.support.sign_in import composed_app
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 
 @pytest.mark.usefixtures("sign_in_settings")

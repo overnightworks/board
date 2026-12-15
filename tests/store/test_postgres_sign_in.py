@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from webauth.postgres import PostgresSessionStore
-from webauth_testing.store_contract import STORE_CHECKS, StoreAdapter
+from webauth.testing.store_contract import STORE_CHECKS, StoreAdapter
 
 from board.store.accounts import LoggingAuditSink, PostgresSubjectUserStore
 from board.store.postgres import PostgresSignIn
@@ -13,7 +13,7 @@ from tests.support.sign_in_stores import SignInTransactionOver
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
-    from webauth_testing.store_contract import StoreCheck
+    from webauth.testing.store_contract import StoreCheck
 
     from tests.support.scratch_database import ScratchDatabase
 

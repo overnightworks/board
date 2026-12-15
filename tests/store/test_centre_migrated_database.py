@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
 from webauth.postgres import SessionStoreError, stored_key
-from webauth_testing import signed_in_session
+from webauth.testing import signed_in_session
 
 from board.config.settings import read_database_settings
 from board.store.accounts import LoggingAuditSink
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from sqlalchemy import Engine
     from webauth.config import SessionLifetime
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 
