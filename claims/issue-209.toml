@@ -1,8 +1,0 @@
-claim_id = "48061f07c5dc477fb6ea7d6472d083be"
-agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
-role = "builder"
-base = "e7fe535463564169d096c19d8b58868f2136b187"
-branch = "claude/issue-209-board-takes-design-v0-52-0"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "tests/e2e/test_render_languages.py", "uv.lock"]
-opened_commit = "f32a7ccb942525e93e351a69f155c051ba0e7468"
-whole_reason = "One kit pin move: the pins, their lockfiles and the callers the breaking changes reach go together."
