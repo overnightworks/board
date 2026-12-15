@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
 
-from board.config.settings import read_database_settings
+from board.config.settings import REALM_PREFIX, read_database_settings, setting_name
 from board.host.sign_in import SESSION_LIFETIME_SECONDS
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
@@ -22,14 +22,14 @@ from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
-    from fastapi.testclient import TestClient
-    from httpx2 import Response
+    from httpx2 import Client, Response
     from psycopg.rows import TupleRow
     from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 
 PEOPLE_CLIENT_ID = "platform-people"
+PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 ADMIN_SUBJECT = "admin-olga"
 PERSON = "subject-anna"
 AGENT = "subject-head"
@@ -73,14 +73,14 @@ def read_export(content: bytes) -> tuple[list[str], str, dict[str, object]]:
 
 
 def ask(
-    client: TestClient, subject: str, token: str | None = None, *, headers: Mapping[str, str] | None = None
+    client: Client, subject: str, token: str | None = None, *, headers: Mapping[str, str] | None = None
 ) -> Response:
     """The export route, with `token` as the bearer credential when there is one."""
     return client.get(export_path(subject), headers={**bearer(token), **(headers or {})})
 
 
 def erase(
-    client: TestClient,
+    client: Client,
     subject: str,
     token: str | None = None,
     *,
@@ -93,6 +93,53 @@ def erase(
         params={"dry_run": "true"} if dry_run else None,
         headers={**bearer(token), **(headers or {})},
     )
+
+
+def counted(
+    subject: str,
+    *,
+    dry_run: bool,
+    sessions: int,
+    accounts: int,
+    cards: int = 0,
+    kept_by_others: int = 0,
+    admissions: int = 0,
+    ended_calls: int = 0,
+    book_entries: int = 0,
+    seats: int = 0,
+    invitations: int = 0,
+    stays: int = 0,
+) -> dict[str, object]:
+    """The body of an erasure of `subject` that counts each kind, as the people contract lists them: `kinds` always in
+    full, `affects_others` only the kinds that are not zero."""
+    others = [
+        {"kind": kind, "count": count, "action": action}
+        for kind, count, action in (
+            ("card", kept_by_others, "delete"),
+            ("invitation", invitations, "end"),
+            ("stay", stays, "end"),
+        )
+        if count
+    ]
+    return {
+        "people_erasure": 1,
+        "app": "board",
+        "subject": subject,
+        "dry_run": dry_run,
+        "kinds": [
+            {"kind": kind, "count": count}
+            for kind, count in (
+                ("session", sessions),
+                ("account", accounts),
+                ("card", cards),
+                ("admission", admissions),
+                ("ended_call", ended_calls),
+                ("book_entry", book_entries),
+                ("seat", seats),
+            )
+        ],
+        "affects_others": others,
+    }
 
 
 def seed_account(
@@ -188,13 +235,24 @@ def seat_account(
             book.admit(account_id, admitted)
 
 
-type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow]]
+type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow], list[TupleRow]]
 
 
 def held(database: ScratchDatabase) -> Held:
-    """The accounts, the sessions and the cards (by item and asking account) the database holds, as rows."""
+    """The accounts, the sessions, the cards (by item and asking account), the book's rows (by agent, epoch and the
+    three accounts a row names), the seats (by agent, owner and generation) and the admissions (by agent and person)
+    the database holds, as rows."""
     return (
         database.rows("SELECT id, username, role, kind FROM accounts ORDER BY id"),
         database.rows("SELECT id_hash, account_id FROM sessions ORDER BY id_hash"),
         database.rows("SELECT item, account_id FROM cards ORDER BY item"),
+        database.rows(
+            "SELECT agent_account_id, epoch, invitation_owner_id, invitation_inviter_id, ended_inviter_id"
+            " FROM centre_book ORDER BY agent_account_id"
+        ),
+        database.rows("SELECT account_id, owner_account_id, generation FROM centre_seats ORDER BY account_id"),
+        database.rows(
+            "SELECT agent_account_id, person_account_id FROM centre_admissions"
+            " ORDER BY agent_account_id, person_account_id"
+        ),
     )

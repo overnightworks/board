@@ -36,7 +36,8 @@ accounts = Table(
 sessions = session_table(metadata, accounts.c.id)
 
 # One row per agent account seated at the centre, which only the book's act writes. The agent's row goes with its
-# account; an account a seat names as the owner is not erased until the seat ends.
+# account. A person's erase ends the stays she owns first, so the key that restricts the owner's account is the backstop
+# for a seat written after the erase read the seats.
 centre_seats = Table(
     "centre_seats",
     metadata,
@@ -63,7 +64,8 @@ centre_admissions = Table(
 
 # One row per agent account: its removal epoch and either an open invitation or the call that last ended without a
 # seat, never both. The agent's row goes with its account; an account that an invitation or an ended call names, as the
-# owner or the inviter, is not erased until the row forgets the call.
+# owner or the inviter, is erased only after the people erase has made the row forget the call; the restricting keys are
+# the backstop for a call written after the erase read the rows that name the account.
 centre_book = Table(
     "centre_book",
     metadata,
