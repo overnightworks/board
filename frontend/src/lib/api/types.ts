@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cards
+         * @description The cards whose kept listeners name the signed-in person, oldest kept first.
+         */
+        get: operations["cards_api_cards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/centre/agents": {
         parameters: {
             query?: never;
@@ -110,6 +130,69 @@ export interface components {
          * @enum {string}
          */
         AppRole: "admin" | "user";
+        /**
+         * AskedCard
+         * @description A card asked for the signed-in person with the repository and item it is about, its hash and the desk and day it
+         *     was asked.
+         */
+        AskedCard: {
+            /** Asked By */
+            asked_by: string;
+            /**
+             * Asked On
+             * Format: date
+             */
+            asked_on: string;
+            card: components["schemas"]["Card"];
+            /** Card Hash */
+            card_hash: string;
+            /** Item */
+            item: number;
+            /** Repository */
+            repository: string;
+        };
+        /**
+         * Card
+         * @description A card as the agent sent it; its schema is aco's.
+         */
+        Card: {
+            area: string;
+            caption?: string;
+            /** @enum {string} */
+            decision_kind: "product" | "technical" | "data_risk" | "money" | "access" | "wording" | "release";
+            options: {
+                caption?: string;
+                contract: string;
+                cost: string;
+                effect: string;
+                name: string;
+                notice: string;
+                picture?: string;
+                /** @constant */
+                same_as_today?: true;
+                /** @enum {string} */
+                undo: "reversible" | "final";
+                undo_how: string;
+            }[];
+            picture?: string;
+            problem: string;
+            question: string;
+            reason: string;
+            /** @enum {string} */
+            recommended: "A" | "B" | "C" | "D";
+            recording?: string;
+            rollback?: string;
+            text: string;
+            topic: string;
+        };
+        /**
+         * CardsAnswer
+         * @description The cards the person is a listener of, oldest kept first.
+         */
+        CardsAnswer: {
+            /** Cards */
+            cards: components["schemas"]["AskedCard"][];
+        };
         /**
          * CentreAgentsAnswer
          * @description What the control shows: whether it shows at all, whether the centre is full, and its rows.
@@ -225,6 +308,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountAnswer"];
+                };
+            };
+        };
+    };
+    cards_api_cards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardsAnswer"];
                 };
             };
         };

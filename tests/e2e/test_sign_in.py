@@ -64,7 +64,7 @@ def test_a_member_signs_in_lands_on_the_home_page_and_holds_a_session(
 ) -> None:
     page = sign_in_as_a_member(context, board)
 
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "home.title"))
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "decisions.title"))
     assert board.session_cookie_name in session_cookie_names(context)
     account = context.request.get(f"{board.origin}{ACCOUNT_PATH}")
     assert (account.status, account.json()) == (
@@ -85,7 +85,7 @@ def test_the_page_follows_the_language_the_account_names_before_the_browsers(
     page = sign_in_as_a_member(context, board)
 
     expect(page.locator("html")).to_have_attribute("lang", account_language)
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(account_language, "home.title"))
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(account_language, "decisions.title"))
 
 
 @in_each_language

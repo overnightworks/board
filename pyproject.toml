@@ -91,6 +91,7 @@ select = [
 external = ["S", "T20", "V"]
 
 [tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get"]
 
 [tool.ruff.lint.per-file-ignores]

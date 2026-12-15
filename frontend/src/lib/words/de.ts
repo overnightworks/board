@@ -4,15 +4,39 @@ export const language = "de";
 // prettier-ignore
 export type Words = {
     readonly "home.title": string;
-    readonly "home.lead": string;
+    readonly "brand.name": string;
+    readonly "nav.views": string;
+    readonly "decisions.title": string;
+    readonly "decisions.gap": string;
+    readonly "decisions.none": string;
+    readonly "decisions.recommended": string;
+    readonly "decisions.reason": string;
+    readonly "decisions.notice": string;
+    readonly "decisions.cost": string;
+    readonly "decisions.undo": string;
+    readonly "decisions.undoYes": string;
+    readonly "decisions.undoNo": string;
+    readonly "decisions.sameAsToday": string;
     readonly "logout.button": string;
     readonly "error.read": string;
 };
 // prettier-ignore
 export const words: Words = {
     "home.title": "ACO Zentrale",
-    "home.lead": "Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient.",
+    "brand.name": "HQ",
+    "nav.views": "Ansichten",
+    "decisions.title": "Entscheidungen",
+    "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
+    "decisions.none": "Board hält keine Karte für dich",
+    "decisions.recommended": "Empfohlen",
+    "decisions.reason": "Warum",
+    "decisions.notice": "Das merkst du",
+    "decisions.cost": "Kosten",
+    "decisions.undo": "Zurücknehmen",
+    "decisions.undoYes": "Ja:",
+    "decisions.undoNo": "Nein:",
+    "decisions.sameAsToday": "Bleibt wie heute",
     "logout.button": "Abmelden",
-    "error.read": "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.",
+    "error.read": "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.",
 };
 export type Key = keyof Words;

@@ -2,3 +2,6 @@
 export const AUTH_START_PATH = "/auth/start";
 export const LOGOUT_PATH = "/logout";
 export const ACCOUNT_PATH = "/api/account";
+export const CARDS_PATH = "/api/cards";
+export const OPTION_LETTERS = "ABCD";
+export const SIGN_IN_RETURN_QUERY = "next";

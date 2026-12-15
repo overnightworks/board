@@ -1,9 +1,12 @@
 <script lang="ts">
     import { AccountMenu, type ThemeChoice } from "overnightworks-design";
     import { onMount } from "svelte";
+    import { refreshAll } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import type { PageProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
     import { LOGOUT_PATH } from "#lib/api/paths.ts";
+    import AskedCard from "#lib/AskedCard.svelte";
 
     const { data }: PageProps = $props();
 
@@ -24,6 +27,11 @@
         if (event.key === "Escape") menuOpen = false;
     }
 
+    // The cards are read when the page opens and again whenever it becomes visible: no poll, no stream.
+    function readAgainWhenVisible(): void {
+        if (document.visibilityState === "visible") void refreshAll();
+    }
+
     function closeOnOutsideClick(event: MouseEvent): void {
         if (event.target instanceof Element && !event.target.closest(".account")) menuOpen = false;
     }
@@ -33,8 +41,28 @@
     <title>{data.words["home.title"]}</title>
 </svelte:head>
 <svelte:window onkeydown={closeOnEscape} onclick={closeOnOutsideClick} />
+<svelte:document onvisibilitychange={readAgainWhenVisible} />
 
-<nav class="rail" aria-label={data.words["home.title"]}>
+<aside class="rail" aria-label={data.words["brand.name"]}>
+    <div class="brand">
+        <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+            <rect width="28" height="28" rx="8" class="logo-bg" />
+            <path d="M14 9v4M8.5 19v-2.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5V19" class="logo-line" />
+            <circle cx="14" cy="8" r="2.4" class="logo-dot" />
+            <circle cx="8.5" cy="20" r="2.4" class="logo-dot" />
+            <circle cx="19.5" cy="20" r="2.4" class="logo-dot logo-lead" />
+        </svg>
+        <b class="wordmark">{data.words["brand.name"]}</b>
+    </div>
+    <nav class="views" aria-label={data.words["nav.views"]}>
+        <a class="view" href={resolve("/")} aria-current="page">
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                <path class="note" d="M3.5 2.5h13a1 1 0 0 1 1 1V12l-5.5 5.5H3.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
+                <path class="mark" d="M7.8 7.2a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.5M10 13.2v.1" />
+            </svg>
+            <span>{data.words["decisions.title"]}</span>
+        </a>
+    </nav>
     <div class="account">
         {#if menuOpen}
             <div class="popover">
@@ -61,11 +89,20 @@
             <span class="name">{data.account.username}</span>
         </button>
     </div>
-</nav>
+</aside>
 
 <main>
-    <h1>{data.words["home.title"]}</h1>
-    <p>{data.words["home.lead"]}</p>
+    <h1>{data.words["decisions.title"]}</h1>
+    <p class="gap">{data.words["decisions.gap"]}</p>
+    {#if data.cards.length > 0}
+        <div class="cards">
+            {#each data.cards as asked (`${asked.repository}#${String(asked.item)}#${asked.card_hash}`)}
+                <AskedCard {asked} words={data.words} language={data.language} />
+            {/each}
+        </div>
+    {:else}
+        <p class="none">{data.words["decisions.none"]}</p>
+    {/if}
 </main>
 
 <style>
@@ -74,14 +111,81 @@
         inset: 0 auto 0 0;
         display: flex;
         flex-direction: column;
-        justify-content: flex-end;
+        gap: 2px;
         width: 248px;
-        padding: 8px;
+        padding: 14px 10px 10px 12px;
         box-sizing: border-box;
         border-right: 1px solid var(--border);
     }
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 32px;
+        padding: 0 6px;
+        margin-bottom: 12px;
+    }
+    .logo-bg {
+        fill: var(--text);
+    }
+    .logo-line {
+        fill: none;
+        stroke: var(--surface);
+        stroke-width: 1.6;
+        opacity: 0.7;
+    }
+    .logo-dot {
+        fill: var(--surface);
+    }
+    .logo-lead {
+        fill: var(--busy);
+    }
+    .wordmark {
+        font: 700 19px/1 var(--font-display);
+        letter-spacing: 0.07em;
+    }
+    .views {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .view {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 36px;
+        padding: 0 8px 0 9px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 13.5px;
+        text-decoration: none;
+    }
+    .view:hover {
+        background: var(--surface-hover);
+        color: var(--text);
+    }
+    .view[aria-current="page"] {
+        border-color: var(--border);
+        background: var(--card-bg);
+        color: var(--text);
+    }
+    .note {
+        fill: currentColor;
+    }
+    .mark {
+        fill: none;
+        stroke: var(--surface);
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
     .account {
         position: relative;
+        margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
     }
     .popover {
         position: absolute;
@@ -131,19 +235,59 @@
         margin-left: 248px;
         padding: 0 24px;
     }
+    .gap {
+        max-width: 72ch;
+        margin: 0 0 16px;
+        color: var(--text-muted);
+        font-size: 13.5px;
+    }
+    .none {
+        margin: 24px 0;
+    }
     @media (max-width: 820px) {
         .rail {
             position: static;
             flex-direction: row;
-            justify-content: flex-end;
             align-items: center;
+            gap: 4px;
             width: auto;
             height: 54px;
+            padding: 0 8px 0 14px;
             border-right: 0;
             border-bottom: 1px solid var(--border);
         }
+        .brand {
+            margin: 0 auto 0 0;
+            padding: 0;
+        }
+        .views {
+            position: fixed;
+            inset: auto 0 0 0;
+            flex-direction: row;
+            height: 62px;
+            border-top: 1px solid var(--border);
+            background: var(--bg);
+        }
+        .view {
+            flex: 1;
+            flex-direction: column;
+            justify-content: center;
+            gap: 3px;
+            height: auto;
+            border: 0;
+            border-radius: 0;
+            background: none;
+            font-size: 11px;
+        }
+        .view[aria-current="page"] {
+            border: 0;
+            background: none;
+        }
         .account {
             max-width: 100%;
+            margin: 0;
+            padding: 0;
+            border-top: 0;
         }
         .me {
             width: auto;
@@ -157,7 +301,7 @@
         }
         main {
             margin-left: 0;
-            padding: 0 14px;
+            padding: 0 14px 78px;
         }
     }
 </style>
