@@ -194,11 +194,7 @@ def _listed_items(
             for agent, seat in seats.items()
             if subject in seat.admitted
         ],
-        "stays": [
-            _seat_item(agent, seat, keep_days[agent])
-            for agent, seat in seats.items()
-            if seat.owner == subject and agent in keep_days
-        ],
+        "stays": [_seat_item(agent, seat, keep_days[agent]) for agent, seat in seats.items() if seat.owner == subject],
     }
     return {key: listed for key, listed in sections.items() if listed}
 
@@ -208,7 +204,7 @@ def _own_items(
 ) -> dict[str, _Item]:
     """An agent account's own entry, when it holds something, and its own seat."""
     items = {"book_entry": _book_entry_item(entry)} if entry != NO_ENTRY else {}
-    return items | ({"seat": _seat_item(subject, seats[subject], keep_days[subject])} if subject in keep_days else {})
+    return items | ({"seat": _seat_item(subject, seats[subject], keep_days[subject])} if subject in seats else {})
 
 
 def centre_export(book: PeopleBook, subject: str) -> HeldExport:
