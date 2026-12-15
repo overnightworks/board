@@ -1,8 +1,0 @@
-claim_id = "c0c2a30b133e41b49daa217c04e34b1e"
-agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
-role = "builder"
-base = "1c1c4eb164e8683ae3980d82991a4076f11e0eef"
-branch = "claude/issue-184-board-pins-webauth-v0-60-0-one-distribut"
-scope = ["pyproject.toml", "tests/conftest.py", "tests/e2e/conftest.py", "tests/host/test_app.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_app_centre_presence_migrated_database.py", "tests/host/test_app_request_line.py", "tests/host/test_main_migrated_database.py", "tests/host/test_mcp.py", "tests/host/test_mcp_invitation_migrated_database.py", "tests/host/test_mcp_keep_conformance_migrated_database.py", "tests/host/test_mcp_migrated_database.py", "tests/host/test_mcp_redis.py", "tests/host/test_mcp_start.py", "tests/host/test_people_migrated_database.py", "tests/host/test_sign_in.py", "tests/host/test_sign_in_gate.py", "tests/store/test_centre_migrated_database.py", "tests/store/test_postgres_sign_in.py", "tests/support/access_token.py", "tests/support/calling.py", "tests/support/issuer_in_browser.py", "tests/support/mcp.py", "tests/support/people.py", "tests/support/serve.py", "tests/support/sign_in.py", "tests/web/test_calling.py", "tests/web/test_invitation.py", "uv.lock"]
-opened_commit = "5372c58d3f680234354b15a0286666b4d09fa5ce"
-whole_reason = "One pin move: the webauth pin and lock, the dropped second distribution and its import-contract entry, and every test module that imports the kit by its old name."
