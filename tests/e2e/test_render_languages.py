@@ -83,4 +83,4 @@ def test_a_surface_passes_the_kits_render_pass_in_each_language_at_each_standard
     page.goto(f"{board_address}{address}")
     expect(page.get_by_role("heading", level=1)).to_be_visible()
 
-    assert_render_pass(page, language=browser_language, keys=WORDS[SOURCE_LANGUAGE])
+    assert_render_pass(page, language=browser_language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS)

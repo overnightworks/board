@@ -155,7 +155,7 @@ def test_the_view_with_an_opened_row_passes_the_kits_render_pass(
     row_of(home, items.first).locator("summary").click()
     expect(row_of(home, items.first).get_by_text(str(card()["problem"]))).to_be_visible()
 
-    assert_render_pass(home, language=language, keys=WORDS[SOURCE_LANGUAGE])
+    assert_render_pass(home, language=language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS, user_content=[".cards"])
 
 
 def test_a_card_kept_while_the_page_was_hidden_shows_when_the_page_becomes_visible(
