@@ -5,7 +5,8 @@ import json
 from typing import TYPE_CHECKING, Protocol, cast
 
 from aco.card_contract import AskAnswer, AskArguments, CardContractError, ask_arguments_schema, card_hash
-from agents.mcp_server import PersonRequest, PersonTool, tell_answer_parties
+from agents.mcp_server import PersonRequest, PersonTool
+from agents.mcp_server.route_call import tell_answer_parties
 from agents.member import AnswerParties
 from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome
 

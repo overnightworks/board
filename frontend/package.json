@@ -28,16 +28,16 @@
         "eslint": "^10.15.0",
         "eslint-config-prettier": "^10.1.5",
         "eslint-plugin-svelte": "^3.24.1",
-        "globals": "^17.13.0",
+        "globals": "^17.15.0",
         "openapi-typescript": "7.13.0",
         "overnightworks-design": "https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz",
         "prettier": "^3.10.1",
         "prettier-plugin-svelte": "^4.2.0",
         "svelte": "^5.58.0",
-        "svelte-check": "^4.7.7",
+        "svelte-check": "^4.7.9",
         "typescript": "^6.0.0",
         "typescript-eslint": "^8.73.0",
-        "vite": "^8.3.8",
+        "vite": "^8.4.1",
         "vitest": "^5.1.1"
     }
 }

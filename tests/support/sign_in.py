@@ -150,10 +150,13 @@ def refusing_place_store(_settings: RedisSettings) -> AgentPlaceStore:
 
 
 def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
-    """The two calls `main` makes to the issuer, answered by `issuer`."""
+    """The calls `main` makes to the issuer, answered by `issuer`."""
     return {
-        "issuer_calls": IssuerCalls(post_token_request=issuer.post_token_request, fetch_key_set=issuer.fetch_key_set),
-        "fetch_provider_metadata": issuer.fetch_provider_metadata,
+        "issuer_calls": IssuerCalls(
+            post_token_request=issuer.post_token_request,
+            fetch_key_set=issuer.fetch_key_set,
+            fetch_provider_metadata=issuer.fetch_provider_metadata,
+        ),
     }
 
 

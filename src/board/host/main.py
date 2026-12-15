@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 import logline
 import uvicorn
-from webauth.https_client import fetch_provider_metadata_over_https
 from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.secret_files import StartRefusedError
@@ -50,7 +49,6 @@ if TYPE_CHECKING:
     from agents.sharing import SharingList
     from fastapi import FastAPI
     from sqlalchemy import Engine
-    from webauth.oidc import ProviderMetadataFetch
 
     from board.config.settings import DatabaseSettings, RedisSettings
 
@@ -142,7 +140,6 @@ def main(
     issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
     place_store: Callable[[RedisSettings], AgentPlaceStore] = redis_place_store,
     sharing_list: Callable[[], SharingList | None] = no_sharing_list,
-    fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https,
 ) -> None:
     parser = command_line_parser()
     options = parser.parse_args(arguments)
@@ -156,9 +153,7 @@ def main(
             serve_settings = read_serve_settings()
             serve_on_migrated_database(
                 settings,
-                SignInConfiguration(
-                    serve_settings.sign_in, serve_settings.realm, issuer_calls, fetch_provider_metadata
-                ),
+                SignInConfiguration(serve_settings.sign_in, serve_settings.realm, issuer_calls),
                 place_store(serve_settings.redis),
                 sharing_list,
                 build_directory,
