@@ -10,6 +10,7 @@ type Key = Literal[
     'home.title',
     'home.lead',
     'logout.button',
+    'error.read',
 ]
 type Language = Literal[
     'de',
@@ -34,11 +35,13 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'home.title': 'ACO Zentrale',
         'home.lead': 'Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient.',
         'logout.button': 'Abmelden',
+        'error.read': 'Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.',
     },
     'en': {
         'home.title': 'ACO Centre',
         'home.lead': 'Board will be the hosted centre for decisions, roles and sessions that aco serves.',
         'logout.button': 'Log out',
+        'error.read': 'The centre could not be loaded. Please reload the page.',
     },
 }
 

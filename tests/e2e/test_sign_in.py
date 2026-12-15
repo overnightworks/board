@@ -67,7 +67,10 @@ def test_a_member_signs_in_lands_on_the_home_page_and_holds_a_session(
     expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "home.title"))
     assert board.session_cookie_name in session_cookie_names(context)
     account = context.request.get(f"{board.origin}{ACCOUNT_PATH}")
-    assert (account.status, account.json()) == (200, {"username": "anna", "role": "user"})
+    assert (account.status, account.json()) == (
+        200,
+        {"username": "anna", "role": "user", "account_console_url": f"{board.issuer_url}/account"},
+    )
 
 
 @pytest.mark.parametrize(
@@ -106,7 +109,11 @@ def test_a_member_of_the_admin_group_is_an_admin(
     person.claims = member_claims(groups=(LOGIN_GROUP, ADMIN_GROUP))
     sign_in_as_a_member(context, board)
 
-    assert context.request.get(f"{board.origin}{ACCOUNT_PATH}").json() == {"username": "anna", "role": "admin"}
+    assert context.request.get(f"{board.origin}{ACCOUNT_PATH}").json() == {
+        "username": "anna",
+        "role": "admin",
+        "account_console_url": f"{board.issuer_url}/account",
+    }
 
 
 def test_a_person_outside_the_login_group_lands_on_no_access_and_holds_no_session(
