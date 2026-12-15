@@ -1,6 +1,7 @@
 <script lang="ts">
     import { AiMark } from "overnightworks-design";
     import type { components } from "#lib/api/types.ts";
+    import { OPTION_LETTERS } from "#lib/api/paths.ts";
     import type { Words } from "#lib/words/de.ts";
 
     type Props = { asked: components["schemas"]["AskedCard"]; words: Words; language: string };
@@ -9,7 +10,9 @@
     const day = $derived(
         new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(asked.asked_on)),
     );
-    const options = $derived(asked.card.options.map((option, index) => ({ option, letter: "ABCD"[index] ?? "" })));
+    const options = $derived(
+        asked.card.options.map((option, index) => ({ option, letter: OPTION_LETTERS.charAt(index) })),
+    );
 </script>
 
 <details class="asked">
@@ -27,7 +30,7 @@
     <div class="detail">
         <p class="problem">{asked.card.problem}</p>
         <ol class="options">
-            {#each options as { option, letter } (letter)}
+            {#each options as { option, letter }, index (index)}
                 <li class="option" class:recommended={letter === asked.card.recommended}>
                     <span class="letter" aria-hidden="true">{letter}</span>
                     <div class="body">

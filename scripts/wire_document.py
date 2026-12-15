@@ -1,6 +1,6 @@
 """Writes what the frontend's wire types are generated from: the OpenAPI document of Board's schema routes and the page
-paths and the sign-in return query the server's constants own. `make wire-document` runs it; `make wire` then generates
-the types from the document.
+paths and the sign-in return query the server's constants own, and the option letters of a card, which aco owns.
+`make wire-document` runs it; `make wire` then generates the types from the document.
 
 The document is built from a bare app with only the routes `serve_api` installs, which is every route in the schema of
 the composed app; a unit test holds the two documents equal."""
@@ -8,6 +8,7 @@ the composed app; a unit test holds the two documents equal."""
 import json
 from pathlib import Path
 
+from aco.expectation_grammar import OPTION_LETTERS
 from fastapi import FastAPI
 
 from board.host.sign_in import SIGN_IN_PATHS
@@ -33,6 +34,7 @@ def paths_module() -> str:
             ("LOGOUT_PATH", SIGN_IN_PATHS.logout_path),
             ("ACCOUNT_PATH", ACCOUNT_PATH),
             ("CARDS_PATH", CARDS_PATH),
+            ("OPTION_LETTERS", OPTION_LETTERS),
             ("SIGN_IN_RETURN_QUERY", SIGN_IN_PATHS.login_redirect.redirect_query_param),
         )
     )

@@ -141,3 +141,13 @@ def test_every_path_the_wire_document_writes_is_an_address_of_the_server() -> No
 
     assert written
     assert all(path.startswith("/") for path in written)
+
+
+def test_the_option_letters_the_wire_writes_are_the_letters_of_the_cards_recommended_option() -> None:
+    letters = next(
+        line.split('"')[1] for line in paths_module().splitlines() if line.startswith("export const OPTION_LETTERS = ")
+    )
+
+    card_schema = json.loads(openapi_document())["components"]["schemas"]["Card"]
+
+    assert list(letters) == card_schema["properties"]["recommended"]["enum"]
