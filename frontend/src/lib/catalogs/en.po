@@ -8,8 +8,8 @@ msgid "ACO Zentrale"
 msgstr "ACO Centre"
 
 msgctxt "brand.name"
-msgid "Board"
-msgstr "Board"
+msgid "HQ"
+msgstr "HQ"
 
 msgctxt "nav.views"
 msgid "Ansichten"
@@ -41,15 +41,19 @@ msgstr "What you notice"
 
 msgctxt "decisions.cost"
 msgid "Kosten"
-msgstr "Cost"
+msgstr "Costs"
 
-msgctxt "decisions.reversible"
-msgid "Lässt sich zurücknehmen"
-msgstr "Can be undone"
+msgctxt "decisions.undo"
+msgid "Zurücknehmen"
+msgstr "Undo"
 
-msgctxt "decisions.final"
-msgid "Endgültig"
-msgstr "Final"
+msgctxt "decisions.undoYes"
+msgid "Ja:"
+msgstr "Yes:"
+
+msgctxt "decisions.undoNo"
+msgid "Nein:"
+msgstr "No:"
 
 msgctxt "decisions.sameAsToday"
 msgid "Bleibt wie heute"

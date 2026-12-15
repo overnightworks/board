@@ -48,10 +48,11 @@
                             <dd>{option.notice}</dd>
                             <dt>{words["decisions.cost"]}</dt>
                             <dd>{option.cost}</dd>
-                            <dt>
-                                {option.undo === "final" ? words["decisions.final"] : words["decisions.reversible"]}
-                            </dt>
-                            <dd>{option.undo_how}</dd>
+                            <dt>{words["decisions.undo"]}</dt>
+                            <dd>
+                                {option.undo === "final" ? words["decisions.undoNo"] : words["decisions.undoYes"]}
+                                {option.undo_how}
+                            </dd>
                             {#if letter === asked.card.recommended}
                                 <dt>{words["decisions.reason"]}</dt>
                                 <dd>{asked.card.reason}</dd>

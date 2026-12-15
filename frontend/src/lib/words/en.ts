@@ -4,7 +4,7 @@ import type { Words } from "./de.js";
 // prettier-ignore
 export const words: Words = {
     "home.title": "ACO Centre",
-    "brand.name": "Board",
+    "brand.name": "HQ",
     "nav.views": "Views",
     "decisions.title": "Decisions",
     "decisions.gap": "Board does not learn your answers yet. Your agents still ask you in the board on your PC.",
@@ -12,9 +12,10 @@ export const words: Words = {
     "decisions.recommended": "Recommended",
     "decisions.reason": "Why",
     "decisions.notice": "What you notice",
-    "decisions.cost": "Cost",
-    "decisions.reversible": "Can be undone",
-    "decisions.final": "Final",
+    "decisions.cost": "Costs",
+    "decisions.undo": "Undo",
+    "decisions.undoYes": "Yes:",
+    "decisions.undoNo": "No:",
     "decisions.sameAsToday": "Same as today",
     "logout.button": "Log out",
     "error.read": "The centre could not be loaded. Please reload the page.",

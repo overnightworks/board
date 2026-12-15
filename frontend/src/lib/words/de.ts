@@ -13,8 +13,9 @@ export type Words = {
     readonly "decisions.reason": string;
     readonly "decisions.notice": string;
     readonly "decisions.cost": string;
-    readonly "decisions.reversible": string;
-    readonly "decisions.final": string;
+    readonly "decisions.undo": string;
+    readonly "decisions.undoYes": string;
+    readonly "decisions.undoNo": string;
     readonly "decisions.sameAsToday": string;
     readonly "logout.button": string;
     readonly "error.read": string;
@@ -22,7 +23,7 @@ export type Words = {
 // prettier-ignore
 export const words: Words = {
     "home.title": "ACO Zentrale",
-    "brand.name": "Board",
+    "brand.name": "HQ",
     "nav.views": "Ansichten",
     "decisions.title": "Entscheidungen",
     "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
@@ -31,8 +32,9 @@ export const words: Words = {
     "decisions.reason": "Warum",
     "decisions.notice": "Das merkst du",
     "decisions.cost": "Kosten",
-    "decisions.reversible": "Lässt sich zurücknehmen",
-    "decisions.final": "Endgültig",
+    "decisions.undo": "Zurücknehmen",
+    "decisions.undoYes": "Ja:",
+    "decisions.undoNo": "Nein:",
     "decisions.sameAsToday": "Bleibt wie heute",
     "logout.button": "Abmelden",
     "error.read": "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.",
