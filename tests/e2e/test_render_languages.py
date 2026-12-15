@@ -35,8 +35,9 @@ def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
     page.goto(board_address)
 
     expect(page.locator("html")).to_have_attribute("lang", browser_language)
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "home.title"))
-    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "home.lead"))
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "decisions.title"))
+    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "decisions.gap"))
+    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "decisions.none"))
     expect(page).to_have_title(text(browser_language, "home.title"))
     assert errors == []
 
@@ -82,4 +83,4 @@ def test_a_surface_passes_the_kits_render_pass_in_each_language_at_each_standard
     page.goto(f"{board_address}{address}")
     expect(page.get_by_role("heading", level=1)).to_be_visible()
 
-    assert_render_pass(page, language=browser_language, keys=WORDS[SOURCE_LANGUAGE])
+    assert_render_pass(page, language=browser_language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS)

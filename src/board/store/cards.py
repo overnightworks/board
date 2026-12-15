@@ -33,6 +33,18 @@ class HeldCard:
 
 
 @dataclass(frozen=True)
+class ListedCard:
+    """A kept card as a listener reads it: the card and its ask, naming no account and no person."""
+
+    repository: str
+    item: int
+    card_hash: str
+    asked_by: str
+    asked_on: date
+    card: Mapping[str, object]
+
+
+@dataclass(frozen=True)
 class CardCount:
     """The cards that name a subject: `named` in all, `kept_by_others` of them asked by another account."""
 
@@ -98,6 +110,19 @@ def cards_naming(connection: Connection, subject: str) -> list[HeldCard]:
         )
         for row in rows
     ]
+
+
+def cards_listed_to(engine: Engine, listener: str) -> list[ListedCard]:
+    """The cards whose kept listeners name `listener`, oldest kept first, in a connection of its own. The asking account
+    and the concerned never read through this; a database that fails raises `StoreUnavailableError` or
+    `SessionStoreError`."""
+    statement = (
+        select(cards.c.repository, cards.c.item, cards.c.card_hash, cards.c.asked_by, cards.c.asked_on, cards.c.card)
+        .where(cards.c.listeners.any(listener))
+        .order_by(cards.c.received_at, cards.c.card_hash)
+    )
+    with database_errors_as_store_errors(), engine.connect() as connection:
+        return [ListedCard(*row) for row in connection.execute(statement)]
 
 
 def count_cards_naming(connection: Connection, subject: str) -> CardCount:

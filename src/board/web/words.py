@@ -8,7 +8,19 @@ if TYPE_CHECKING:
 
 type Key = Literal[
     'home.title',
-    'home.lead',
+    'brand.name',
+    'nav.views',
+    'decisions.title',
+    'decisions.gap',
+    'decisions.none',
+    'decisions.recommended',
+    'decisions.reason',
+    'decisions.notice',
+    'decisions.cost',
+    'decisions.undo',
+    'decisions.undoYes',
+    'decisions.undoNo',
+    'decisions.sameAsToday',
     'logout.button',
     'error.read',
 ]
@@ -33,15 +45,39 @@ LANGUAGES: Final[tuple[Language, ...]] = (
 WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
     'de': {
         'home.title': 'ACO Zentrale',
-        'home.lead': 'Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient.',
+        'brand.name': 'HQ',
+        'nav.views': 'Ansichten',
+        'decisions.title': 'Entscheidungen',
+        'decisions.gap': 'Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.',
+        'decisions.none': 'Board hält keine Karte für dich',
+        'decisions.recommended': 'Empfohlen',
+        'decisions.reason': 'Warum',
+        'decisions.notice': 'Das merkst du',
+        'decisions.cost': 'Kosten',
+        'decisions.undo': 'Zurücknehmen',
+        'decisions.undoYes': 'Ja:',
+        'decisions.undoNo': 'Nein:',
+        'decisions.sameAsToday': 'Bleibt wie heute',
         'logout.button': 'Abmelden',
-        'error.read': 'Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu.',
+        'error.read': 'Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.',
     },
     'en': {
         'home.title': 'ACO Centre',
-        'home.lead': 'Board will be the hosted centre for decisions, roles and sessions that aco serves.',
+        'brand.name': 'HQ',
+        'nav.views': 'Views',
+        'decisions.title': 'Decisions',
+        'decisions.gap': 'Board does not learn your answers yet. Your agents still ask you in the board on your PC.',
+        'decisions.none': 'Board holds no card for you',
+        'decisions.recommended': 'Recommended',
+        'decisions.reason': 'Why',
+        'decisions.notice': 'What you notice',
+        'decisions.cost': 'Costs',
+        'decisions.undo': 'Undo',
+        'decisions.undoYes': 'Yes:',
+        'decisions.undoNo': 'No:',
+        'decisions.sameAsToday': 'Same as today',
         'logout.button': 'Log out',
-        'error.read': 'The centre could not be loaded. Please reload the page.',
+        'error.read': 'Your decisions could not be loaded. Please reload the page.',
     },
 }
 
@@ -82,7 +118,7 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
         category = plural_category(language, count)
-        sentence, counted = words.get(category, words['other']), True
+        sentence, counted = words[category], True
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())

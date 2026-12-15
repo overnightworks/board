@@ -4,7 +4,19 @@ import type { Words } from "./de.js";
 // prettier-ignore
 export const words: Words = {
     "home.title": "ACO Centre",
-    "home.lead": "Board will be the hosted centre for decisions, roles and sessions that aco serves.",
+    "brand.name": "HQ",
+    "nav.views": "Views",
+    "decisions.title": "Decisions",
+    "decisions.gap": "Board does not learn your answers yet. Your agents still ask you in the board on your PC.",
+    "decisions.none": "Board holds no card for you",
+    "decisions.recommended": "Recommended",
+    "decisions.reason": "Why",
+    "decisions.notice": "What you notice",
+    "decisions.cost": "Costs",
+    "decisions.undo": "Undo",
+    "decisions.undoYes": "Yes:",
+    "decisions.undoNo": "No:",
+    "decisions.sameAsToday": "Same as today",
     "logout.button": "Log out",
-    "error.read": "The centre could not be loaded. Please reload the page.",
+    "error.read": "Your decisions could not be loaded. Please reload the page.",
 };

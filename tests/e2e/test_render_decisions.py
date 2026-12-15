@@ -1,0 +1,188 @@
+"""The Decisions view in Chromium, in each language at each standard width: the cards that name the signed-in person as
+listener show as rows, a row opens in place to its problem and options and holds nothing to press, the page reads again
+when it becomes visible, and a read after the session ended goes to sign-in. The empty text is judged with the page's
+other words in `test_render_languages`. One sign-in per language serves the cards tests: Board spends a budget on each
+sign-in."""
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from design.testing import STANDARD_SIZES, assert_render_pass
+from design.words import text as kit_text
+from playwright.sync_api import expect
+from webauth.ports import AccountKind
+
+from board.host.sign_in import SIGN_IN_PATHS
+from board.web.words import LANGUAGES, SOURCE_LANGUAGE, WORDS, text
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
+from tests.support.people import seed_account, seed_card
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from design.testing import Size
+    from playwright.sync_api import Browser, BrowserContext, Locator, Page
+
+    from board.web.words import Language
+    from tests.support.issuer_in_browser import RunningBoard
+    from tests.support.scratch_database import ScratchDatabase
+
+pytestmark = pytest.mark.e2e
+
+PHONE, DESKTOP = STANDARD_SIZES
+SIZES = pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
+
+
+@dataclass(frozen=True)
+class Items:
+    """The items of the cards of one language's run; a card is kept once by its repository, item and hash."""
+
+    first: int
+    second: int
+    late: int
+
+
+@pytest.fixture(scope="module")
+def items(language: Language) -> Items:
+    first = 10 * (LANGUAGES.index(language) + 1)
+    return Items(first, first + 1, first + 2)
+
+
+@pytest.fixture(scope="module")
+def asking_agent(board_database: ScratchDatabase, language: Language) -> str:
+    """The agent account that asked the cards of this language's run."""
+    account = f"agent-asking-{language}"
+    seed_account(board_database, account, kind=AccountKind.AGENT)
+    return account
+
+
+def sign_in_as(browser: Browser, board: RunningBoard, language: Language, subject: str) -> BrowserContext:
+    board.person.start_over(subject)
+    context = browser.new_context(locale=language, ignore_https_errors=True)
+    page = context.new_page()
+    page.goto(board.origin)
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    page.close()
+    return context
+
+
+@pytest.fixture(scope="module")
+def listener(language: Language) -> str:
+    return f"subject-decisions-{language}"
+
+
+@pytest.fixture(scope="module")
+def signed_in_context(
+    browser: Browser,
+    board: RunningBoard,
+    board_database: ScratchDatabase,
+    asking_agent: str,
+    language: Language,
+    listener: str,
+    items: Items,
+) -> Iterator[BrowserContext]:
+    """The context of the listener, whom two kept cards name, signed in."""
+    for item in (items.first, items.second):
+        seed_card(board_database, asking_agent, item=item, listeners=[listener])
+    with sign_in_as(browser, board, language, listener) as context:
+        yield context
+
+
+def row_of(page: Page, item: int) -> Locator:
+    return page.locator("details", has_text=f"{CARD_REPOSITORY}#{item}")
+
+
+def become(page: Page, state: str) -> None:
+    """Tells the page its visibility changed, as the browser does when its tab is hidden or shown: Chromium's headless
+    pages are always visible, and its lifecycle state drives freezing, which fires no `visibilitychange`."""
+    page.evaluate(
+        """state => {
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""",
+        state,
+    )
+
+
+@SIZES
+def test_a_kept_card_shows_as_a_row_with_its_desk_area_question_day_and_item(
+    home: Page, language: Language, size: Size, items: Items
+) -> None:
+    home.set_viewport_size(size)
+    row = row_of(home, items.first)
+    asked = card()
+
+    expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+    expect(home.get_by_text(text(language, "decisions.gap"))).to_be_visible()
+    expect(home.get_by_text(text(language, "decisions.none"))).to_have_count(0)
+    expect(row.get_by_text(kit_text(language, "aiMark.label"), exact=True)).to_be_visible()
+    expect(row.locator("summary")).to_contain_text(ASKED_BY)
+    expect(row.locator("summary")).to_contain_text(str(asked["area"]))
+    expect(row.locator("summary")).to_contain_text(str(asked["question"]))
+    expect(row.locator("time")).to_have_attribute("datetime", ASKED_ON)
+    expect(row_of(home, items.second)).to_be_visible()
+
+
+@SIZES
+def test_a_row_opens_in_place_to_its_problem_and_options_and_holds_nothing_to_press(
+    home: Page, language: Language, size: Size, items: Items
+) -> None:
+    home.set_viewport_size(size)
+    row = row_of(home, items.first)
+    asked = card()
+    first, second = cast("list[dict[str, str]]", asked["options"])
+
+    row.locator("summary").click()
+
+    expect(row.get_by_text(str(asked["problem"]))).to_be_visible()
+    expect(row.get_by_text(str(first["name"])).first).to_be_visible()
+    expect(row.get_by_text(str(second["name"])).first).to_be_visible()
+    expect(row.get_by_text(text(language, "decisions.recommended"))).to_be_visible()
+    expect(row.get_by_text(text(language, "decisions.sameAsToday")).last).to_be_visible()
+    expect(row.get_by_text(str(asked["reason"]))).to_be_visible()
+    expect(row.locator("button, form, input, a, select, textarea")).to_have_count(0)
+    for kept_out in (asked["text"], first["effect"], first["contract"], second["effect"], second["contract"]):
+        expect(home.get_by_text(str(kept_out))).to_have_count(0)
+
+
+@SIZES
+def test_the_view_with_an_opened_row_passes_the_kits_render_pass(
+    home: Page, language: Language, size: Size, items: Items
+) -> None:
+    home.set_viewport_size(size)
+    row_of(home, items.first).locator("summary").click()
+    expect(row_of(home, items.first).get_by_text(str(card()["problem"]))).to_be_visible()
+
+    assert_render_pass(home, language=language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS, user_content=[".cards"])
+
+
+def test_a_card_kept_while_the_page_was_hidden_shows_when_the_page_becomes_visible(
+    home: Page, board_database: ScratchDatabase, asking_agent: str, listener: str, items: Items
+) -> None:
+    become(home, "hidden")
+    seed_card(board_database, asking_agent, item=items.late, listeners=[listener])
+    become(home, "hidden")
+    expect(row_of(home, items.late)).to_have_count(0)
+
+    become(home, "visible")
+
+    expect(row_of(home, items.late)).to_be_visible()
+
+
+def test_a_page_that_reads_after_its_session_ended_goes_to_sign_in_with_the_page_as_its_return_address(
+    browser: Browser, board: RunningBoard, board_database: ScratchDatabase, language: Language
+) -> None:
+    subject = f"subject-decisions-ended-{language}"
+    with sign_in_as(browser, board, language, subject) as context:
+        page = context.new_page()
+        page.goto(board.origin)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        with board_database.connect() as connection:
+            connection.execute("DELETE FROM sessions WHERE account_id = %s", [subject])
+
+        with page.expect_request(lambda request: urlsplit(request.url).path == SIGN_IN_PATHS.start) as start:
+            become(page, "visible")
+
+        assert parse_qs(urlsplit(start.value.url).query) == {SIGN_IN_PATHS.login_redirect.redirect_query_param: ["/"]}

@@ -4,9 +4,11 @@ from uuid import uuid4
 
 import logline.testing
 import pytest
+from playwright.sync_api import expect
 from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
+from board.web.words import LANGUAGES
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
 from tests.support.loopback import (
     LOOPBACK_HOST,
@@ -23,8 +25,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from fastapi import FastAPI
-    from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
+    from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Page, Playwright
     from webauth.testing import FakeIssuer
+
+    from board.web.words import Language
+    from tests.support.scratch_database import ScratchDatabase
 
 
 class ServerThread(threading.Thread):
@@ -87,7 +92,14 @@ def started_board(environment: Mapping[str, str], listener: socket.socket, issue
 
 
 @pytest.fixture(scope="session")
-def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
+def board_database(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[ScratchDatabase]:
+    """The empty database `board` brings to head and serves over; a test seeds what Board holds through it."""
+    with scratch_database(worker_id, tmp_path_factory.mktemp("board-database")) as database:
+        yield database
+
+
+@pytest.fixture(scope="session")
+def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
     """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
     `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place of the realm whose
     browser-facing pages run over https on a port of their own.
@@ -107,11 +119,11 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
         client_secret = new_secret()
         issuer = fake_issuer(client_secret, issuer_url)
         person = PersonAtTheIssuer(subject="no-one-yet")
-        with (
-            scratch_database(worker_id, directory) as database,
-            serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory),
-        ):
-            environment = {**database.environment, **serve_environment(directory, client_secret, origin, issuer_url)}
+        with serving_over_https(issuer_pages(issuer, issuer_url, origin, person), issuer_listener, directory):
+            environment = {
+                **board_database.environment,
+                **serve_environment(directory, client_secret, origin, issuer_url),
+            }
             thread = started_board(environment, listener, issuer)
             try:
                 assert thread.app is not None
@@ -120,6 +132,22 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             finally:
                 thread.stop()
     assert thread.failure is None or (isinstance(thread.failure, SystemExit) and thread.failure.code in (None, 0))
+
+
+@pytest.fixture(scope="module", params=LANGUAGES)
+def language(request: pytest.FixtureRequest) -> Language:
+    """The language a module of signed-in tests runs in, one sign-in per language for the module."""
+    return request.param
+
+
+@pytest.fixture
+def home(signed_in_context: BrowserContext, board: RunningBoard) -> Iterator[Page]:
+    """The home page, open in the module's `signed_in_context`."""
+    page = signed_in_context.new_page()
+    page.goto(board.origin)
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    yield page
+    page.close()
 
 
 @pytest.fixture

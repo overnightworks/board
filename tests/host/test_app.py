@@ -8,6 +8,7 @@ import pytest
 
 from board.web.account import ACCOUNT_PATH
 from board.web.calling import CENTRE_AGENTS_PATH
+from board.web.decisions import CARDS_PATH
 from scripts.wire_document import openapi_document, paths_module
 from tests.support.page_build import page_of
 from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
@@ -117,7 +118,7 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
     assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)
 
 
-@pytest.mark.parametrize("address", [ACCOUNT_PATH, CENTRE_AGENTS_PATH])
+@pytest.mark.parametrize("address", [ACCOUNT_PATH, CENTRE_AGENTS_PATH, CARDS_PATH])
 def test_an_api_answer_is_not_stored(client: TestClient, address: str) -> None:
     response = client.get(address)
 
@@ -132,7 +133,11 @@ def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
 
 
 def test_every_path_the_wire_document_writes_is_an_address_of_the_server() -> None:
-    written = [line.split('"')[1] for line in paths_module().splitlines() if line.startswith("export const")]
+    written = [
+        line.split('"')[1]
+        for line in paths_module().splitlines()
+        if line.startswith("export const") and "_PATH = " in line
+    ]
 
     assert written
     assert all(path.startswith("/") for path in written)

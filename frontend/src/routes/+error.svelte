@@ -3,7 +3,7 @@
 </script>
 
 <main>
-    <h1>{page.data.words["home.title"]}</h1>
+    <h1>{page.data.words["brand.name"]}</h1>
     <p role="alert">{page.data.words["error.read"]}</p>
 </main>
 

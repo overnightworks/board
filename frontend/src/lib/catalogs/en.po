@@ -7,14 +7,62 @@ msgctxt "home.title"
 msgid "ACO Zentrale"
 msgstr "ACO Centre"
 
-msgctxt "home.lead"
-msgid "Board wird die gehostete Zentrale für Entscheidungen, Rollen und Sitzungen, die aco bedient."
-msgstr "Board will be the hosted centre for decisions, roles and sessions that aco serves."
+msgctxt "brand.name"
+msgid "HQ"
+msgstr "HQ"
+
+msgctxt "nav.views"
+msgid "Ansichten"
+msgstr "Views"
+
+msgctxt "decisions.title"
+msgid "Entscheidungen"
+msgstr "Decisions"
+
+msgctxt "decisions.gap"
+msgid "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC."
+msgstr "Board does not learn your answers yet. Your agents still ask you in the board on your PC."
+
+msgctxt "decisions.none"
+msgid "Board hält keine Karte für dich"
+msgstr "Board holds no card for you"
+
+msgctxt "decisions.recommended"
+msgid "Empfohlen"
+msgstr "Recommended"
+
+msgctxt "decisions.reason"
+msgid "Warum"
+msgstr "Why"
+
+msgctxt "decisions.notice"
+msgid "Das merkst du"
+msgstr "What you notice"
+
+msgctxt "decisions.cost"
+msgid "Kosten"
+msgstr "Costs"
+
+msgctxt "decisions.undo"
+msgid "Zurücknehmen"
+msgstr "Undo"
+
+msgctxt "decisions.undoYes"
+msgid "Ja:"
+msgstr "Yes:"
+
+msgctxt "decisions.undoNo"
+msgid "Nein:"
+msgstr "No:"
+
+msgctxt "decisions.sameAsToday"
+msgid "Bleibt wie heute"
+msgstr "Same as today"
 
 msgctxt "logout.button"
 msgid "Abmelden"
 msgstr "Log out"
 
 msgctxt "error.read"
-msgid "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu."
-msgstr "The centre could not be loaded. Please reload the page."
+msgid "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu."
+msgstr "Your decisions could not be loaded. Please reload the page."

@@ -16,7 +16,7 @@ from board.host.sign_in import SESSION_LIFETIME_SECONDS
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
 from tests.support.access_token import access_token
-from tests.support.card import ASKED_BY, card
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
 from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 
 if TYPE_CHECKING:
@@ -181,10 +181,6 @@ def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str
     seed_account(
         database, subject, sessions=1, created_at=now - timedelta(hours=2), expires_at=now - timedelta(hours=1)
     )
-
-
-ASKED_ON = "2026-12-01"
-CARD_REPOSITORY = "owner/a"
 
 
 def card_hash(item: int) -> str:

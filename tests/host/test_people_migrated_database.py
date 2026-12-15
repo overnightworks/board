@@ -17,13 +17,11 @@ from board.config.settings import (
     LOGIN_GROUP_SETTING,
     PUBLIC_ORIGIN_SETTING,
 )
-from tests.support.card import ASKED_BY, card
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
     ADMIN_SUBJECT,
     AGENT,
-    ASKED_ON,
-    CARD_REPOSITORY,
     ID_TOKEN,
     PEOPLE_CLIENT_SETTING,
     PERSON,
