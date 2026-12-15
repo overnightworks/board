@@ -33,6 +33,7 @@ from tests.support.mcp import (
     AGENT_SUBJECT,
     CONCERNED,
     LISTENER,
+    card_asked,
     people_meta,
     post_to_loopback,
     resource_token,
@@ -41,6 +42,7 @@ from tests.support.mcp import (
     tool_called_by,
     tools_declared_to,
     window_read_by,
+    written_of,
 )
 from tests.support.people import a_person_past_the_end_of_the_session, seed_account
 from tests.support.serve import serve_on_loopback
@@ -178,25 +180,6 @@ def test_a_refused_caller_leaves_the_store_untouched(
     serve_on_loopback(build_directory, issuer, refuse)
 
     assert migrated_database.rows(ACCOUNTS) == []
-
-
-def card_asked(
-    issuer: FakeIssuer, mcp_url: str, port: int, arguments: JsonObject | None = None, meta: CallMeta | None = None
-) -> Relayed[ToolOutcome]:
-    """The answer to the agent's ask of `arguments` with the people of `meta`, told the present its window reads, which
-    the front relayed."""
-    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-    window = window_read_by(port, mcp_url, token, CENTRE)
-    assert window is not None
-    told = meta or people_meta(told_present=window.present or ())
-    answer = tool_called_by(port, mcp_url, token, "ask", arguments or ask_arguments(), told)
-    assert isinstance(answer, Relayed)
-    return answer
-
-
-def written_of(answer: Relayed[ToolOutcome]) -> bool:
-    assert not answer.answer.is_error
-    return json.loads(answer.answer.content)["written"]
 
 
 def test_a_seated_members_ask_is_kept_with_its_card_its_desk_and_day_its_account_and_both_sets(

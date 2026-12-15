@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 from agents.mcp_client import open_member_session
+from agents.mcp_client.results import Relayed
 from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
 from agents.member import CallMeta
 from agents.turn import Principal
@@ -18,7 +19,9 @@ from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
 from pydantic import SecretStr
 from webauth.ports import AccountKind
 
+from board.web.centre import CENTRE
 from tests.support.access_token import access_token
+from tests.support.card import ask_arguments
 from tests.support.loopback import LOOPBACK_HOST, ToLoopback
 from tests.support.people import seat_account, seed_account
 from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
@@ -28,7 +31,6 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import MemberSession
-    from agents.mcp_client.results import Relayed
     from agents.mcp_server import AgentPlaceStore
     from agents.member import MemberFacts, MemberStanding, Party, PlaceRef, PlaceWindow, RelayedCallRefusal
     from agents.tools import ToolDeclaration, ToolOutcome
@@ -126,6 +128,25 @@ def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWin
             return await session.read_place(place)
 
     return asyncio.run(read())
+
+
+def card_asked(
+    issuer: FakeIssuer, mcp_url: str, port: int, arguments: JsonObject | None = None, meta: CallMeta | None = None
+) -> Relayed[ToolOutcome]:
+    """The answer to the agent's ask of `arguments` with the people of `meta`, told the present its window reads, which
+    the front relayed."""
+    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+    window = window_read_by(port, mcp_url, token, CENTRE)
+    assert window is not None
+    told = meta or people_meta(told_present=window.present or ())
+    answer = tool_called_by(port, mcp_url, token, "ask", arguments or ask_arguments(), told)
+    assert isinstance(answer, Relayed)
+    return answer
+
+
+def written_of(answer: Relayed[ToolOutcome]) -> bool:
+    assert not answer.answer.is_error
+    return json.loads(answer.answer.content)["written"]
 
 
 def _request_of_method(method: str, params: Mapping[str, object] | None = None) -> tuple[str, dict[str, str]]:

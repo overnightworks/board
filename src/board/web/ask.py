@@ -1,5 +1,6 @@
 """The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once. The card's
-arguments, rules, defects and hash are aco's (`aco.card_contract`); this module is the one place Board imports aco."""
+arguments, rules, defects and hash are aco's (`aco.card_contract`); this module and `board.web.decisions`, which types
+the card by aco's schema, are the card modules, the only places Board imports aco."""
 
 import json
 from typing import TYPE_CHECKING, Protocol, cast

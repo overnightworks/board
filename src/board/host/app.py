@@ -18,11 +18,12 @@ from board.host.sign_in import SignInConfiguration, build_sign_in, refused_setti
 from board.web.account import install_account
 from board.web.api import serve_api
 from board.web.calling import CallingReaders, install_calling
+from board.web.decisions import AskedCard, Card, CardReaders, install_cards
 from board.web.health import serve_health
 from board.web.pages import load_pages, serve_pages
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
     from board.host.mcp import McpMount
     from board.host.people import PeopleMount
     from board.host.session_sweep import Lifespan, Sweep
+    from board.store.cards import ListedCard
     from board.web.ask import KeepsCard
     from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
     from board.web.pages import Pages
@@ -43,15 +45,17 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
-    answer, the card keeper, the holdings of a person, the sweep of expired sessions, the place store and the leases it
-    keeps, the accounts that hold a live session at a time under a session lifetime, the list of who shares places with
-    agents, and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
+    answer, the card keeper, the read of the cards that name a person as a listener, the holdings of a person, the
+    sweep of expired sessions, the place store and the leases it keeps, the accounts that hold a live session at a time
+    under a session lifetime, the list of who shares places with agents, and the centre's book of calls and seats,
+    which `open_centre_book` opens as one transaction.
     `require_schema` raises `StartRefusedError` for a store that is not at this image's schema."""
 
     require_schema: Callable[[], None]
     web_auth: WebAuthStores
     database_answers: Callable[[], Awaitable[bool]]
     keep_card: KeepsCard[bool]
+    cards_listed_to: Callable[[str], Sequence[ListedCard]]
     person_holdings: PersonHoldings
     sweep_sessions: Sweep
     places: AgentPlaceStore
@@ -105,7 +109,8 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     people = build_people(sign_in.realm, stores.person_holdings)
     sweep = sweeping_while_serving(stores.sweep_sessions, SESSION_SWEEP_INTERVAL_SECONDS)
     readers = _calling_readers(auth, mcp, stores)
-    return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers)
+    cards = CardReaders(listed_to=_asked_cards(stores.cards_listed_to))
+    return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers, cards)
 
 
 def _wall_clock(seconds_since_epoch: Callable[[], float]) -> datetime:
@@ -119,6 +124,25 @@ def _present(stores: AppStores, lifetime: SessionLifetime) -> PresentAt:
         return stores.live_accounts(at, lifetime)
 
     return on_a_thread(present)
+
+
+def _asked_cards(listed_to: Callable[[str], Sequence[ListedCard]]) -> Callable[[str], Sequence[AskedCard]]:
+    """The store's read of a listener's cards, fitted to the answer's cards."""
+
+    def asked_cards(listener: str) -> Sequence[AskedCard]:
+        return [
+            AskedCard(
+                repository=listed.repository,
+                item=listed.item,
+                card_hash=listed.card_hash,
+                asked_by=listed.asked_by,
+                asked_on=listed.asked_on,
+                card=Card(dict(listed.card)),
+            )
+            for listed in listed_to(listener)
+        ]
+
+    return asked_cards
 
 
 def _calling_readers(auth: WebAuth, mcp: McpMount, stores: AppStores) -> CallingReaders:
@@ -141,6 +165,7 @@ def _mounted_app(
     people: PeopleMount | None,
     lifespan: Lifespan,
     readers: CallingReaders,
+    cards: CardReaders,
 ) -> FastAPI:
     # The pages are the whole surface; no schema or documentation routes.
     app = FastAPI(
@@ -153,6 +178,7 @@ def _mounted_app(
     serve_health(app, database_answers, mcp.alive)
     serve_api(app)
     install_calling(app, readers)
+    install_cards(app, cards)
     install_account(app, auth.admission.bound_issuer)
     mcp.add_route(app)
     try:

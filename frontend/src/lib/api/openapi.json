@@ -51,6 +51,186 @@
         "title": "AppRole",
         "type": "string"
       },
+      "AskedCard": {
+        "description": "A card asked for the signed-in person with the repository and item it is about, its hash and the desk and day it\nwas asked.",
+        "properties": {
+          "asked_by": {
+            "title": "Asked By",
+            "type": "string"
+          },
+          "asked_on": {
+            "format": "date",
+            "title": "Asked On",
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/Card"
+          },
+          "card_hash": {
+            "title": "Card Hash",
+            "type": "string"
+          },
+          "item": {
+            "title": "Item",
+            "type": "integer"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "item",
+          "card_hash",
+          "asked_by",
+          "asked_on",
+          "card"
+        ],
+        "title": "AskedCard",
+        "type": "object"
+      },
+      "Card": {
+        "additionalProperties": false,
+        "description": "A card as the agent sent it; its schema is aco's.",
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "decision_kind": {
+            "enum": [
+              "product",
+              "technical",
+              "data_risk",
+              "money",
+              "access",
+              "wording",
+              "release"
+            ],
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "contract": {
+                  "type": "string"
+                },
+                "cost": {
+                  "type": "string"
+                },
+                "effect": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "notice": {
+                  "type": "string"
+                },
+                "picture": {
+                  "type": "string"
+                },
+                "same_as_today": {
+                  "const": true
+                },
+                "undo": {
+                  "enum": [
+                    "reversible",
+                    "final"
+                  ],
+                  "type": "string"
+                },
+                "undo_how": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "effect",
+                "notice",
+                "cost",
+                "undo",
+                "undo_how",
+                "contract"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 2,
+            "type": "array"
+          },
+          "picture": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recommended": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "type": "string"
+          },
+          "recording": {
+            "type": "string"
+          },
+          "rollback": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "question",
+          "problem",
+          "decision_kind",
+          "area",
+          "topic",
+          "recommended",
+          "reason",
+          "options"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "CardsAnswer": {
+        "description": "The cards the person is a listener of, oldest kept first.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/AskedCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "title": "CardsAnswer",
+        "type": "object"
+      },
       "CentreAgentsAnswer": {
         "description": "What the control shows: whether it shows at all, whether the centre is full, and its rows.",
         "properties": {
@@ -249,6 +429,25 @@
           }
         },
         "summary": "Account"
+      }
+    },
+    "/api/cards": {
+      "get": {
+        "description": "The cards whose kept listeners name the signed-in person, oldest kept first.",
+        "operationId": "cards_api_cards_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cards"
       }
     },
     "/api/centre/agents": {

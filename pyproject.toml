@@ -91,6 +91,7 @@ select = [
 external = ["S", "T20", "V"]
 
 [tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -194,13 +195,13 @@ exhaustive = true
 layers = ["host", "web | store", "config"]
 
 [[tool.importlinter.contracts]]
-id = "aco-through-ask"
-name = "Only the ask tool imports aco"
+id = "aco-through-the-card-modules"
+name = "Only the card modules import aco"
 type = "forbidden"
 source_modules = ["board"]
 forbidden_modules = ["aco"]
-# The one allowed import: the ask tool reads aco's card contract.
-ignore_imports = ["board.web.ask -> aco"]
+# The allowed imports: the ask tool reads aco's card contract, and the Decisions read types the card by its schema.
+ignore_imports = ["board.web.ask -> aco", "board.web.decisions -> aco"]
 
 [[tool.importlinter.contracts]]
 id = "redis-in-its-store"

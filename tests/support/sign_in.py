@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from webauth.ports import ErasureIncomplete, HeldExport, KindCount, PersonCounts
 
     from board.config.settings import RedisSettings
+    from board.store.cards import ListedCard
     from board.web.centre import CentreBook
 
 REALM_PATH = "/realms/board"
@@ -308,6 +309,10 @@ def keeps_no_card(**_card: object) -> bool:
     return False
 
 
+def lists_no_card(_listener: str) -> list[ListedCard]:
+    return []
+
+
 class HoldsNobody:
     """The holdings of an app whose test names no people client, so no people route asks for them."""
 
@@ -345,6 +350,7 @@ def composed_app(
         web_auth=single_process_stores(),
         database_answers=database_answers,
         keep_card=keeps_no_card,
+        cards_listed_to=lists_no_card,
         person_holdings=HoldsNobody(),
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
