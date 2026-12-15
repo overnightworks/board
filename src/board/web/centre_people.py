@@ -117,7 +117,7 @@ def take_off_the_book(
     """The act of the erase of the account `subject` of `kind` in the transaction of `book`: the counts of what it
     takes off the book and what it changed, without the erased agent's own entry so that nothing wakes it, and with
     every seat so that the other seated agents' windows see it leave. A stay the end-of-stay check ended in the same act
-    counts as it stood before the check and rises the epoch once."""
+    counts as it stood before the check and raises the epoch once."""
     named = [*book.naming(subject), *([subject] if kind is AccountKind.AGENT else [])]
     locked = settle_locked(book, named, snapshot, issuer)
     decided = {
@@ -154,13 +154,6 @@ def _ended_call_item(agent: str, ended: EndedCall) -> _Item:
     return _Item({"outcome": ended.outcome.value, "at": ended.at}, frozenset({agent, ended.inviter}))
 
 
-def _stay_item(agent: str, seat: Seat, keep_days: int | None) -> _Item:
-    return _Item(
-        {"name": seat.name, "keep_days": keep_days, "generation": seat.generation},
-        frozenset({agent, *seat.admitted}),
-    )
-
-
 def _book_entry_item(entry: BookEntry) -> _Item:
     """An agent's own entry without the people in it."""
     listed: dict[str, ExportValue] = {"epoch": entry.epoch}
@@ -174,10 +167,10 @@ def _book_entry_item(entry: BookEntry) -> _Item:
     return _Item(listed, frozenset(accounts))
 
 
-def _seat_item(seat: Seat, keep_days: int | None) -> _Item:
+def _seat_item(agent: str, seat: Seat, keep_days: int | None) -> _Item:
     return _Item(
         {"name": seat.name, "keep_days": keep_days, "generation": seat.generation},
-        frozenset({seat.owner, *seat.admitted}),
+        frozenset({agent, seat.owner, *seat.admitted}),
     )
 
 
@@ -201,7 +194,11 @@ def _listed_items(
             for agent, seat in seats.items()
             if subject in seat.admitted
         ],
-        "stays": [_stay_item(agent, seat, keep_days[agent]) for agent, seat in seats.items() if seat.owner == subject],
+        "stays": [
+            _seat_item(agent, seat, keep_days[agent])
+            for agent, seat in seats.items()
+            if seat.owner == subject and agent in keep_days
+        ],
     }
     return {key: listed for key, listed in sections.items() if listed}
 
@@ -211,7 +208,7 @@ def _own_items(
 ) -> dict[str, _Item]:
     """An agent account's own entry, when it holds something, and its own seat."""
     items = {"book_entry": _book_entry_item(entry)} if entry != NO_ENTRY else {}
-    return items | ({"seat": _seat_item(seats[subject], keep_days[subject])} if subject in seats else {})
+    return items | ({"seat": _seat_item(subject, seats[subject], keep_days[subject])} if subject in keep_days else {})
 
 
 def centre_export(book: PeopleBook, subject: str) -> HeldExport:

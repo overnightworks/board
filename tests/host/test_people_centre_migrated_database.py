@@ -480,6 +480,13 @@ A_STAY = {"name": AGENT_NAME, "keep_days": KEPT_FOR_DAYS, "generation": STAY}
             id="the-inviter-of-an-open-invitation",
         ),
         pytest.param(
+            OWNER,
+            entered(an_invitation_from_the_viewer_until_the_end()),
+            {"invitations": [{"as_owner": True, "as_inviter": False, "expires_at": "2026-12-31T12:00:00Z"}]},
+            2,
+            id="the-owner-of-an-open-invitation",
+        ),
+        pytest.param(
             VIEWER,
             entered(a_call_told_to_the_viewer_at_its_end()),
             {"ended_calls": [{"outcome": "busy", "at": "2026-12-15T12:00:00Z"}]},
