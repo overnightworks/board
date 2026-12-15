@@ -1,11 +1,12 @@
 """The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once. The card's
-arguments, rules, defects and hash are aco's (`aco.card_contract`); this module and `board.web.decisions`, which types
-the card by aco's schema, are the card modules, the only places Board imports aco."""
+arguments, rules, defects and hash are aco's (`aco.card_contract`); this module is the one place Board imports aco, so
+the card's schema and the letters of its options, which the Decisions read types its answer by, come from here."""
 
 import json
 from typing import TYPE_CHECKING, Protocol, cast
 
-from aco.card_contract import AskAnswer, AskArguments, CardContractError, ask_arguments_schema, card_hash
+from aco.card_contract import AskAnswer, AskArguments, CardContractError, ask_arguments_schema, card_hash, card_schema
+from aco.expectation_grammar import OPTION_LETTERS
 from agents.mcp_server import PersonRequest, PersonTool
 from agents.mcp_server.route_call import tell_answer_parties
 from agents.member import AnswerParties
@@ -18,6 +19,17 @@ if TYPE_CHECKING:
     from datetime import date
 
     from agents.turn import JsonObject
+
+__all__ = [
+    "ASK",
+    "DESCRIPTION",
+    "NO_CALL_META_TEXT",
+    "OPTION_LETTERS",
+    "PLACE_ARGUMENT",
+    "KeepsCard",
+    "ask_tool",
+    "card_schema",
+]
 
 ASK = "ask"
 PLACE_ARGUMENT = "place"
