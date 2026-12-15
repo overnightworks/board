@@ -29,11 +29,11 @@ def account(request: Request, user: Annotated[AuthenticatedUser, Depends(current
     return AccountAnswer(
         username=user.username,
         role=AppRole(user.role),
-        account_console_url=_account_console_url(request),
+        account_console_url=account_console_address(request),
     )
 
 
-def _account_console_url(request: Request) -> str:
+def account_console_address(request: Request) -> str:
     """The console address installed on the app that serves `request`. Raises `RuntimeError` for an app without it."""
     url = getattr(request.app.state, ACCOUNT_CONSOLE_STATE, None)
     if url is None:
