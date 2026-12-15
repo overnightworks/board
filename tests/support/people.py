@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
 
-from board.config.settings import read_database_settings
+from board.config.settings import REALM_PREFIX, read_database_settings, setting_name
 from board.host.sign_in import SESSION_LIFETIME_SECONDS
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 PEOPLE_CLIENT_ID = "platform-people"
+PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 ADMIN_SUBJECT = "admin-olga"
 PERSON = "subject-anna"
 AGENT = "subject-head"

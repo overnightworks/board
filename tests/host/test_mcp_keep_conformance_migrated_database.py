@@ -1,7 +1,9 @@
 """Agents' scenarios for a keeping call, run against Board's own `/mcp` composed by `board serve` over a migrated
 database: the agent keeps a card through a real accept and ask, and the people erase of the opener, the bystander and
 the agent's account each deletes it. The owner of the agent holds a live session and is never erased, so the seat that
-names it stays."""
+names it stays. The opener is not the owner: the scenarios expect every holder that is not erased to count what it
+counted before the keep, which cannot hold for an owner, whose own erase ends her agent's stay and whose admission to
+that stay goes with the agent's erase."""
 
 import queue
 import threading

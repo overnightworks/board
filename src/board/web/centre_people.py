@@ -181,16 +181,11 @@ def _seat_item(seat: Seat, keep_days: int | None) -> _Item:
     )
 
 
-def centre_export(book: PeopleBook, subject: str) -> HeldExport:
-    """What the book and the seats hold about `subject`: the invitations she owns or sent, the calls she was told, the
-    stays she is admitted to and the stays she owns, and for an agent account its own entry and seat. Each key is
-    present only when something is listed; the other accounts the items name are counted once each per item as
-    `centre_accounts` and never named."""
-    naming = book.naming(subject)
-    seats = book.seats()
-    keep_days = book.keep_days_of([agent for agent, seat in seats.items() if _holds_a_stay(agent, seat, subject)])
-    own = book.entry_unlocked(subject)
-    sections: dict[str, list[_Item]] = {
+def _listed_items(
+    subject: str, naming: Mapping[str, BookEntry], seats: Mapping[str, Seat], keep_days: Mapping[str, int | None]
+) -> dict[str, list[_Item]]:
+    """The lists of the export in which the book and the seats name the subject, each only when it lists something."""
+    sections = {
         "invitations": [
             _invitation_item(subject, agent, invitation)
             for agent, entry in naming.items()
@@ -208,17 +203,30 @@ def centre_export(book: PeopleBook, subject: str) -> HeldExport:
         ],
         "stays": [_stay_item(agent, seat, keep_days[agent]) for agent, seat in seats.items() if seat.owner == subject],
     }
-    items = {key: listed for key, listed in sections.items() if listed}
-    data: dict[str, ExportValue] = {key: [item.listed for item in listed] for key, listed in items.items()}
-    accounts = [item.accounts for listed in items.values() for item in listed]
-    for key, own_item in (
-        ("book_entry", _book_entry_item(own) if own != NO_ENTRY else None),
-        ("seat", _seat_item(seats[subject], keep_days[subject]) if subject in seats else None),
-    ):
-        if own_item is not None:
-            data[key] = own_item.listed
-            accounts.append(own_item.accounts)
-    others = sum(len(named - {subject}) for named in accounts)
+    return {key: listed for key, listed in sections.items() if listed}
+
+
+def _own_items(
+    subject: str, entry: BookEntry, seats: Mapping[str, Seat], keep_days: Mapping[str, int | None]
+) -> dict[str, _Item]:
+    """An agent account's own entry, when it holds something, and its own seat."""
+    items = {"book_entry": _book_entry_item(entry)} if entry != NO_ENTRY else {}
+    return items | ({"seat": _seat_item(seats[subject], keep_days[subject])} if subject in seats else {})
+
+
+def centre_export(book: PeopleBook, subject: str) -> HeldExport:
+    """What the book and the seats hold about `subject`: the invitations she owns or sent, the calls she was told, the
+    stays she is admitted to and the stays she owns, and for an agent account its own entry and seat. Each key is
+    present only when something is listed; the other accounts the items name are counted once each per item as
+    `centre_accounts` and never named."""
+    seats = book.seats()
+    keep_days = book.keep_days_of([agent for agent, seat in seats.items() if _holds_a_stay(agent, seat, subject)])
+    listed = _listed_items(subject, book.naming(subject), seats, keep_days)
+    own = _own_items(subject, book.entry_unlocked(subject), seats, keep_days)
+    data: dict[str, ExportValue] = {key: [item.listed for item in items] for key, items in listed.items()}
+    data |= {key: item.listed for key, item in own.items()}
+    named = [item.accounts for items in listed.values() for item in items] + [item.accounts for item in own.values()]
+    others = sum(len(accounts - {subject}) for accounts in named)
     return HeldExport(
         data=data, withheld=(Withheld(CENTRE_ACCOUNTS_KIND, others, WithheldReason.OTHERS),) if others else ()
     )

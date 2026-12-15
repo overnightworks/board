@@ -9,14 +9,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
 import pytest
 from agents.calling import BookEntry, CallOutcome, EndedCall
 from webauth.ports import AccountKind
 
-from board.config.settings import REALM_PREFIX, read_database_settings, setting_name
+from board.config.settings import read_database_settings
 from board.store.centre import PostgresCentreBook, open_centre_book
 from board.store.postgres import database_engine
 from tests.support.calling import (
@@ -35,11 +35,12 @@ from tests.support.calling import (
 from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import AGENT_SUBJECT
 from tests.support.people import (
-    PEOPLE_CLIENT_ID,
+    ask,
     counted,
     erase,
     held,
     people_token,
+    read_export,
     seat_account,
     seed_account,
     seed_card,
@@ -56,21 +57,18 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
-PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 ANOTHER_AGENT = "another-agent"
 EPOCH = 3
 A_HOUR = timedelta(hours=1)
 STAY = "stay-1"
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client"),
+]
 
 type Arrangement = Callable[[ScratchDatabase], None]
 type Counts = Callable[..., dict[str, object]]
-
-
-@pytest.fixture(autouse=True)
-def people_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(PEOPLE_CLIENT_SETTING, PEOPLE_CLIENT_ID)
 
 
 @dataclass(frozen=True)
@@ -127,10 +125,13 @@ def a_call_told_to_the_viewer() -> BookEntry:
     return BookEntry(epoch=EPOCH, ended_call=EndedCall(inviter=VIEWER, outcome=CallOutcome.BUSY, at=datetime.now(UTC)))
 
 
-def seated_for_the_owner(_database: ScratchDatabase, epoch: int = EPOCH) -> None:
-    """The agent's book at `epoch` and its seat for the owner, to whose stay the viewer and the owner are admitted."""
+def seated_for_the_owner(_database: ScratchDatabase, epoch: int = EPOCH, keep_days: int | None = None) -> None:
+    """The agent's book at `epoch` and its seat for the owner, whose runner keeps what it remembers for `keep_days` days
+    and to whose stay the viewer and the owner are admitted."""
     put_in_the_book(BookEntry(epoch=epoch))
-    seat_account(AGENT_SUBJECT, owner=OWNER, generation=STAY, name=AGENT_NAME, admitted=(VIEWER, OWNER))
+    seat_account(
+        AGENT_SUBJECT, owner=OWNER, generation=STAY, name=AGENT_NAME, keep_days=keep_days, admitted=(VIEWER, OWNER)
+    )
 
 
 def nothing_arranged(_database: ScratchDatabase) -> None:
@@ -438,3 +439,92 @@ def test_an_erasure_takes_the_book_locks_before_it_touches_the_account(
         assert erasing.book() == book
 
     served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
+
+
+ENDS = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+ENDED_AT = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+CENTRE_KEYS = frozenset({"invitations", "ended_calls", "admissions", "stays", "book_entry", "seat"})
+KEPT_FOR_DAYS = 7
+
+
+def an_invitation_from_the_viewer_until_the_end() -> BookEntry:
+    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, ENDS))
+
+
+def a_call_told_to_the_viewer_at_its_end() -> BookEntry:
+    return BookEntry(epoch=EPOCH, ended_call=EndedCall(inviter=VIEWER, outcome=CallOutcome.BUSY, at=ENDED_AT))
+
+
+def kept_seated(database: ScratchDatabase) -> None:
+    seated_for_the_owner(database, keep_days=KEPT_FOR_DAYS)
+
+
+A_STAY = {"name": AGENT_NAME, "keep_days": KEPT_FOR_DAYS, "generation": STAY}
+
+
+@pytest.mark.parametrize(
+    ("subject", "arrangement", "listed", "others"),
+    [
+        pytest.param(
+            OWNER,
+            kept_seated,
+            {"admissions": [{"generation": STAY}], "stays": [A_STAY]},
+            3,
+            id="the-owner-of-a-seated-agent",
+        ),
+        pytest.param(
+            VIEWER,
+            entered(an_invitation_from_the_viewer_until_the_end()),
+            {"invitations": [{"as_owner": False, "as_inviter": True, "expires_at": "2026-12-31T12:00:00Z"}]},
+            2,
+            id="the-inviter-of-an-open-invitation",
+        ),
+        pytest.param(
+            VIEWER,
+            entered(a_call_told_to_the_viewer_at_its_end()),
+            {"ended_calls": [{"outcome": "busy", "at": "2026-12-15T12:00:00Z"}]},
+            1,
+            id="told-an-ended-call",
+        ),
+        pytest.param(VIEWER, seated_for_the_owner, {"admissions": [{"generation": STAY}]}, 2, id="admitted-to-a-stay"),
+        pytest.param(
+            AGENT_SUBJECT,
+            kept_seated,
+            {"book_entry": {"epoch": EPOCH}, "seat": A_STAY},
+            2,
+            id="a-seated-agent-account",
+        ),
+        pytest.param(
+            AGENT_SUBJECT,
+            entered(an_invitation_from_the_viewer_until_the_end()),
+            {"book_entry": {"epoch": EPOCH, "invitation": {"expires_at": "2026-12-31T12:00:00Z"}}},
+            2,
+            id="an-agent-account-holding-an-open-invitation",
+        ),
+    ],
+)
+def test_an_export_lists_each_part_of_the_book_that_names_the_person_and_withholds_the_other_accounts(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    subject: str,
+    arrangement: Arrangement,
+    listed: dict[str, object],
+    others: int,
+) -> None:
+    def exported(erasing: Erasing) -> None:
+        arrangement(migrated_database)
+
+        answer = ask(erasing.people, subject, erasing.token)
+
+        assert answer.status_code == HTTPStatus.OK
+        _, text, document = read_export(answer.content)
+        data = cast("dict[str, object]", document["data"])
+        assert {key: value for key, value in data.items() if key in CENTRE_KEYS} == listed
+        assert {"kind": "centre_accounts", "count": others, "reason": "others"} in cast(
+            "list[dict[str, object]]", document["withheld"]
+        )
+        assert [account for account in (OWNER, VIEWER, AGENT_SUBJECT) if account != subject and account in text] == []
+
+    served(migrated_database, build_directory, issuer, mcp_url, exported, **the_viewer_and_owner_agree())
