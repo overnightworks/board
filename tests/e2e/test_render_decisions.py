@@ -173,7 +173,7 @@ def test_an_opened_card_shows_its_pictures_as_images_with_their_captions(home: P
         picture = pictures.nth(index)
         expect(picture).to_have_attribute("src", re.compile(r"^data:image/svg\+xml;charset=utf-8,"))
         expect(picture).to_be_visible()
-        assert picture.evaluate("image => image.complete && image.naturalWidth > 0")
+        home.wait_for_function("image => image.complete && image.naturalWidth > 0", arg=picture.element_handle())
     for caption in (
         str(asked["caption"]),
         *(option["caption"] for option in cast("list[dict[str, str]]", asked["options"])),
