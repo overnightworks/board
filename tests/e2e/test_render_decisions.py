@@ -34,11 +34,6 @@ PHONE, DESKTOP = STANDARD_SIZES
 SIZES = pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
 
 
-@pytest.fixture(scope="module", params=LANGUAGES)
-def language(request: pytest.FixtureRequest) -> Language:
-    return request.param
-
-
 @dataclass(frozen=True)
 class Items:
     """The items of the cards of one language's run; a card is kept once by its repository, item and hash."""
@@ -78,7 +73,7 @@ def listener(language: Language) -> str:
 
 
 @pytest.fixture(scope="module")
-def listener_context(
+def signed_in_context(
     browser: Browser,
     board: RunningBoard,
     board_database: ScratchDatabase,
@@ -92,15 +87,6 @@ def listener_context(
         seed_card(board_database, asking_agent, item=item, listeners=[listener])
     with sign_in_as(browser, board, language, listener) as context:
         yield context
-
-
-@pytest.fixture
-def page(listener_context: BrowserContext, board: RunningBoard) -> Iterator[Page]:
-    page = listener_context.new_page()
-    page.goto(board.origin)
-    expect(page.get_by_role("heading", level=1)).to_be_visible()
-    yield page
-    page.close()
 
 
 def row_of(page: Page, item: int) -> Locator:
@@ -121,28 +107,28 @@ def become(page: Page, state: str) -> None:
 
 @SIZES
 def test_a_kept_card_shows_as_a_row_with_its_desk_area_question_day_and_item(
-    page: Page, language: Language, size: Size, items: Items
+    home: Page, language: Language, size: Size, items: Items
 ) -> None:
-    page.set_viewport_size(size)
-    row = row_of(page, items.first)
+    home.set_viewport_size(size)
+    row = row_of(home, items.first)
     asked = card()
 
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
-    expect(page.get_by_text(text(language, "decisions.gap"))).to_be_visible()
-    expect(page.get_by_text(text(language, "decisions.none"))).to_have_count(0)
+    expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+    expect(home.get_by_text(text(language, "decisions.gap"))).to_be_visible()
+    expect(home.get_by_text(text(language, "decisions.none"))).to_have_count(0)
     expect(row.get_by_text("AI", exact=True)).to_be_visible()
     expect(row.locator("summary")).to_contain_text(str(asked["area"]))
     expect(row.locator("summary")).to_contain_text(str(asked["question"]))
     expect(row.locator("time")).to_have_attribute("datetime", "2026-12-01")
-    expect(row_of(page, items.second)).to_be_visible()
+    expect(row_of(home, items.second)).to_be_visible()
 
 
 @SIZES
 def test_a_row_opens_in_place_to_its_problem_and_options_and_holds_nothing_to_press(
-    page: Page, language: Language, size: Size, items: Items
+    home: Page, language: Language, size: Size, items: Items
 ) -> None:
-    page.set_viewport_size(size)
-    row = row_of(page, items.first)
+    home.set_viewport_size(size)
+    row = row_of(home, items.first)
     asked = card()
     first, second = cast("list[dict[str, str]]", asked["options"])
 
@@ -156,31 +142,31 @@ def test_a_row_opens_in_place_to_its_problem_and_options_and_holds_nothing_to_pr
     expect(row.get_by_text(str(asked["reason"]))).to_be_visible()
     expect(row.locator("button, form, input, a, select, textarea")).to_have_count(0)
     for kept_out in (asked["text"], first["effect"], first["contract"], second["effect"], second["contract"]):
-        expect(page.get_by_text(str(kept_out))).to_have_count(0)
+        expect(home.get_by_text(str(kept_out))).to_have_count(0)
 
 
 @SIZES
 def test_the_view_with_an_opened_row_passes_the_kits_render_pass(
-    page: Page, language: Language, size: Size, items: Items
+    home: Page, language: Language, size: Size, items: Items
 ) -> None:
-    page.set_viewport_size(size)
-    row_of(page, items.first).locator("summary").click()
-    expect(row_of(page, items.first).get_by_text(str(card()["problem"]))).to_be_visible()
+    home.set_viewport_size(size)
+    row_of(home, items.first).locator("summary").click()
+    expect(row_of(home, items.first).get_by_text(str(card()["problem"]))).to_be_visible()
 
-    assert_render_pass(page, language=language, keys=WORDS[SOURCE_LANGUAGE])
+    assert_render_pass(home, language=language, keys=WORDS[SOURCE_LANGUAGE])
 
 
 def test_a_card_kept_while_the_page_was_hidden_shows_when_the_page_becomes_visible(
-    page: Page, board_database: ScratchDatabase, asking_agent: str, listener: str, items: Items
+    home: Page, board_database: ScratchDatabase, asking_agent: str, listener: str, items: Items
 ) -> None:
-    become(page, "hidden")
+    become(home, "hidden")
     seed_card(board_database, asking_agent, item=items.late, listeners=[listener])
-    become(page, "hidden")
-    expect(row_of(page, items.late)).to_have_count(0)
+    become(home, "hidden")
+    expect(row_of(home, items.late)).to_have_count(0)
 
-    become(page, "visible")
+    become(home, "visible")
 
-    expect(row_of(page, items.late)).to_be_visible()
+    expect(row_of(home, items.late)).to_be_visible()
 
 
 def test_a_page_that_reads_after_its_session_ended_goes_to_sign_in_with_the_page_as_its_return_address(

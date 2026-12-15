@@ -4,9 +4,11 @@ from uuid import uuid4
 
 import logline.testing
 import pytest
+from playwright.sync_api import expect
 from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
+from board.web.words import LANGUAGES
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
 from tests.support.loopback import (
     LOOPBACK_HOST,
@@ -23,9 +25,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from fastapi import FastAPI
-    from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
+    from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Page, Playwright
     from webauth.testing import FakeIssuer
 
+    from board.web.words import Language
     from tests.support.scratch_database import ScratchDatabase
 
 
@@ -129,6 +132,22 @@ def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFact
             finally:
                 thread.stop()
     assert thread.failure is None or (isinstance(thread.failure, SystemExit) and thread.failure.code in (None, 0))
+
+
+@pytest.fixture(scope="module", params=LANGUAGES)
+def language(request: pytest.FixtureRequest) -> Language:
+    """The language a module of signed-in tests runs in, one sign-in per language for the module."""
+    return request.param
+
+
+@pytest.fixture
+def home(signed_in_context: BrowserContext, board: RunningBoard) -> Iterator[Page]:
+    """The home page, open in the module's `signed_in_context`."""
+    page = signed_in_context.new_page()
+    page.goto(board.origin)
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    yield page
+    page.close()
 
 
 @pytest.fixture
