@@ -64,8 +64,8 @@ class PersonOnTheCentre(CentreHoldings):
 
 
 class _Erasing(AbstractContextManager["TakeOff"]):
-    """One erasure's step and its wake: the snapshot is read at the start and what the step changed wakes on a block that
-    ends without a failure, so a failed erasure wakes nothing."""
+    """One erasure's step and its wake: the snapshot is read at the start and what the step changed wakes on a block
+    that ends without a failure, so a failed erasure wakes nothing."""
 
     def __init__(self, acts: CentreActs, subject: str) -> None:
         self._acts = acts
