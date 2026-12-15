@@ -14,7 +14,7 @@ import pytest
 from board.config.settings import REALM_PREFIX, setting_name
 from board.web.decisions import CARDS_PATH
 from tests.support.calling import everyone_agrees, signed_in
-from tests.support.card import ASKED_BY, ask_arguments, card
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_ITEM, CARD_REPOSITORY, ask_arguments, card
 from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import AGENT_SUBJECT, CONCERNED, LISTENER, card_asked, seat_the_agent
 from tests.support.people import PEOPLE_CLIENT_ID, bearer, people_token, person_path
@@ -90,11 +90,11 @@ def test_the_listener_lists_the_card_the_agent_asked_with_its_card_and_its_desk_
 
         assert scene.cards_of(LISTENER) == [
             {
-                "repository": "owner/a",
-                "item": 7,
+                "repository": CARD_REPOSITORY,
+                "item": CARD_ITEM,
                 "card_hash": card_hash,
                 "asked_by": ASKED_BY,
-                "asked_on": "2026-12-01",
+                "asked_on": ASKED_ON,
                 "card": card(),
             }
         ]

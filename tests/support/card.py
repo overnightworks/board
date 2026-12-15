@@ -10,6 +10,9 @@ if TYPE_CHECKING:
 
 CARD_TEXT = "Ein Klick auf den Ursprungs-Link springt in der App, der Song bleibt offen."
 ASKED_BY = "head"
+ASKED_ON = "2026-12-01"
+CARD_REPOSITORY = "owner/a"
+CARD_ITEM = 7
 
 
 def card() -> JsonObject:
@@ -51,10 +54,10 @@ def ask_arguments(**changes: JsonValue) -> JsonObject:
     """The arguments of an ask of `card()` at the centre, with `changes` replacing members."""
     arguments: JsonObject = {
         "place": CENTRE.id,
-        "repository": "owner/a",
-        "item": 7,
+        "repository": CARD_REPOSITORY,
+        "item": CARD_ITEM,
         "asked_by": ASKED_BY,
-        "asked_on": "2026-12-01",
+        "asked_on": ASKED_ON,
         "card": card(),
     }
     return {**arguments, **changes}

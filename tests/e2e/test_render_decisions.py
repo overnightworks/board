@@ -10,13 +10,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from design.testing import STANDARD_SIZES, assert_render_pass
+from design.words import text as kit_text
 from playwright.sync_api import expect
 from webauth.ports import AccountKind
 
 from board.host.sign_in import SIGN_IN_PATHS
 from board.web.words import LANGUAGES, SOURCE_LANGUAGE, WORDS, text
-from tests.support.card import card
-from tests.support.people import CARD_REPOSITORY, seed_account, seed_card
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
+from tests.support.people import seed_account, seed_card
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -116,10 +117,11 @@ def test_a_kept_card_shows_as_a_row_with_its_desk_area_question_day_and_item(
     expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
     expect(home.get_by_text(text(language, "decisions.gap"))).to_be_visible()
     expect(home.get_by_text(text(language, "decisions.none"))).to_have_count(0)
-    expect(row.get_by_text("AI", exact=True)).to_be_visible()
+    expect(row.get_by_text(kit_text(language, "aiMark.label"), exact=True)).to_be_visible()
+    expect(row.locator("summary")).to_contain_text(ASKED_BY)
     expect(row.locator("summary")).to_contain_text(str(asked["area"]))
     expect(row.locator("summary")).to_contain_text(str(asked["question"]))
-    expect(row.locator("time")).to_have_attribute("datetime", "2026-12-01")
+    expect(row.locator("time")).to_have_attribute("datetime", ASKED_ON)
     expect(row_of(home, items.second)).to_be_visible()
 
 
@@ -183,4 +185,4 @@ def test_a_page_that_reads_after_its_session_ended_goes_to_sign_in_with_the_page
         with page.expect_request(lambda request: urlsplit(request.url).path == SIGN_IN_PATHS.start) as start:
             become(page, "visible")
 
-        assert parse_qs(urlsplit(start.value.url).query) == {"next": ["/"]}
+        assert parse_qs(urlsplit(start.value.url).query) == {SIGN_IN_PATHS.login_redirect.redirect_query_param: ["/"]}
