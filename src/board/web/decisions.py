@@ -1,13 +1,15 @@
 """The Decisions view's read: the cards the centre keeps whose listeners name the signed-in person. It is no read of the
 centre: a person sees a card only through the listeners it names, never through the concerned or the asking account,
-and the answer tells no account and no set of people. The card's schema is aco's (`aco.card_contract.card_schema`), so
-the wire types it from its one owner."""
+and the answer tells no account and no set of people. The card's schema is aco's (`aco.card_contract.card_schema`) and
+so are the letters of its options (`OPTION_LETTERS`), so the wire takes both from their one owner through this
+module."""
 
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Annotated, cast
 
 from aco.card_contract import card_schema
+from aco.expectation_grammar import OPTION_LETTERS
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, RootModel
 from webauth.dependencies import current_user
@@ -20,6 +22,8 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from pydantic.config import JsonDict
+
+__all__ = ["CARDS_PATH", "OPTION_LETTERS", "install_cards", "serve_cards"]
 
 CARDS_PATH = "/api/cards"
 READERS_STATE = "card_readers"
