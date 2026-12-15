@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
+    from playwright.sync_api import Browser, BrowserContext, StorageState
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth.testing import FakeIssuer
@@ -59,6 +60,32 @@ class RunningBoard:
     issuer: FakeIssuer
     person: PersonAtTheIssuer
     session_cookie_name: str
+
+
+class SignedInSessions:
+    """The sessions of one served board: each person signs in once, and every context after that carries the session
+    cookie, so the sign-in budget of the server is spent once per person and not once per test."""
+
+    def __init__(self, browser: Browser, board: RunningBoard) -> None:
+        self._browser = browser
+        self._board = board
+        self._states: dict[str, StorageState] = {}
+
+    def context(self, subject: str, language: str) -> BrowserContext:
+        """A context in `language` signed in as `subject`; the session is shared, so a test that ends it uses a subject
+        of its own."""
+        if subject not in self._states:
+            self._states[subject] = self._sign_in(subject, language)
+        return self._browser.new_context(locale=language, ignore_https_errors=True, storage_state=self._states[subject])
+
+    def _sign_in(self, subject: str, language: str) -> StorageState:
+        self._board.person.start_over(subject)
+        # The issuer's pages answer over a certificate the test made.
+        with self._browser.new_context(locale=language, ignore_https_errors=True) as context:
+            page = context.new_page()
+            page.goto(self._board.origin)
+            page.wait_for_url(f"{self._board.origin}/")
+            return context.storage_state()
 
 
 def issuer_pages(issuer: FakeIssuer, issuer_url: str, board_origin: str, person: PersonAtTheIssuer) -> Starlette:

@@ -9,7 +9,13 @@ from webauth.config import installed_web_auth_config
 
 from board.host.main import main, server_config
 from board.web.words import LANGUAGES
-from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
+from tests.support.issuer_in_browser import (
+    PersonAtTheIssuer,
+    RunningBoard,
+    SignedInSessions,
+    issuer_pages,
+    serving_over_https,
+)
 from tests.support.loopback import (
     LOOPBACK_HOST,
     SERVER_START_DEADLINE_SECONDS,
@@ -98,11 +104,12 @@ def board_database(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> 
         yield database
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
-    """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
-    `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place of the realm whose
-    browser-facing pages run over https on a port of their own.
+    """Board composed as `board serve` composes it, one for each test module, in this process on a free loopback port
+    over a database that `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place
+    of the realm whose browser-facing pages run over https on a port of their own. Each served board holds a sign-in
+    budget of its own, so a module spends only what its own tests draw.
 
     The origin is `http://localhost:<port>`: Chromium treats it as secure, so the session cookie keeps its `Secure`
     attribute without a certificate.
@@ -148,6 +155,19 @@ def home(signed_in_context: BrowserContext, board: RunningBoard) -> Iterator[Pag
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     yield page
     page.close()
+
+
+@pytest.fixture(scope="module")
+def sessions(browser: Browser, board: RunningBoard) -> SignedInSessions:
+    """The people the served board has signed in: the budget of its sign-in routes is spent once for each."""
+    return SignedInSessions(browser, board)
+
+
+@pytest.fixture
+def viewer_context(sessions: SignedInSessions, browser_language: str) -> Iterator[BrowserContext]:
+    """A context in the browser's language, signed in as a member who holds no card."""
+    with sessions.context("subject-viewer", browser_language) as context:
+        yield context
 
 
 @pytest.fixture
