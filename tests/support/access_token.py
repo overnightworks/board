@@ -8,7 +8,7 @@ from tests.support.sign_in import ISSUER_URL
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 TOKEN_LIFETIME_SECONDS = 300
 ACCESS_TOKEN_TYPE = "at+jwt"

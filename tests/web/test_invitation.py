@@ -54,7 +54,7 @@ if TYPE_CHECKING:
     from agents.sharing import SharingList
     from agents.tools import ToolDeclaration
     from agents.turn import JsonObject
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from board.web.centre import CentreBook
 

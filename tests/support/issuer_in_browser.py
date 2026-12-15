@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from starlette.requests import Request
     from starlette.responses import Response
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 
 @dataclass

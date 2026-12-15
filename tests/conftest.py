@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 
 @pytest.fixture

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from agents.member import MemberFacts, MemberStanding, Party, PlaceRef, PlaceWindow, RelayedCallRefusal
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import JsonObject
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

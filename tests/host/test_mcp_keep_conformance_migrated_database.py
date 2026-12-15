@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from agents.member import PlaceRef
     from anyio.from_thread import BlockingPortal
     from fastapi import FastAPI
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
 

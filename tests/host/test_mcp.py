@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import httpx2
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 MEBIBYTE = 1024 * 1024
 

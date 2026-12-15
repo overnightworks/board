@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Playwright
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 
 class ServerThread(threading.Thread):

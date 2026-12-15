@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from httpx2 import Response
     from webauth.config import SessionLifetime
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from board.web.centre import CentreBook
 

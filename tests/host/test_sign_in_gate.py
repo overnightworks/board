@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastapi.testclient import TestClient
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 NAVIGATION = {"Accept": "text/html"}
 
