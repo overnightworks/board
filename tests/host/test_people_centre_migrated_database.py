@@ -508,6 +508,13 @@ A_STAY = {"name": AGENT_NAME, "keep_days": KEPT_FOR_DAYS, "generation": STAY}
             2,
             id="an-agent-account-holding-an-open-invitation",
         ),
+        pytest.param(
+            AGENT_SUBJECT,
+            entered(a_call_told_to_the_viewer_at_its_end()),
+            {"book_entry": {"epoch": EPOCH, "ended_call": {"outcome": "busy", "at": "2026-12-15T12:00:00Z"}}},
+            1,
+            id="an-agent-account-holding-an-ended-call",
+        ),
     ],
 )
 def test_an_export_lists_each_part_of_the_book_that_names_the_person_and_withholds_the_other_accounts(
