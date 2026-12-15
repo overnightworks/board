@@ -1,0 +1,8 @@
+claim_id = "386570b8a77e46ec8f2e65802eb4803c"
+agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+role = "builder"
+base = "dac5b0ba2c28ca0192c5c6a3b2a6abf8349485c1"
+branch = "claude/issue-191-the-signed-in-page-has-its-rail-and-phon"
+scope = ["docs/ARCHITECTURE.md", "frontend/src/lib/api/openapi.json", "frontend/src/lib/api/types.ts", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/wire.test.ts", "frontend/src/lib/wire.ts", "frontend/src/lib/words/de.ts", "frontend/src/lib/words/en.ts", "frontend/src/routes/+error.svelte", "frontend/src/routes/+page.svelte", "src/board/host/app.py", "src/board/host/sign_in.py", "src/board/web/account.py", "src/board/web/words.py", "tests/e2e/test_sign_in.py", "tests/e2e/test_signed_in_page.py"]
+opened_commit = "b99475448f56207dfa82d23e3377d188a1397b8f"
+whole_reason = "The signed-in page's shell across its page, error page, wire helper, account answer and both catalogs, with the generated wire and words and the render pass."
