@@ -114,7 +114,7 @@ class CentreRefusalAnswer(BaseModel):
 
 class SeatRefusal(StrEnum):
     """Why a person is refused a place at the centre while an agent sits: she is not known to share places with agents
-    (CALLING-66). The page answers the person, not the control, so the reason is Board's own."""
+    (CALLING-66). The reason is Board's own: it answers the person, not the control."""
 
     NOT_KNOWN_YES = "not-known-yes"
 
