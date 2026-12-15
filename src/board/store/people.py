@@ -152,6 +152,8 @@ class PostgresPersonHoldings(PersonHoldings):
 
     @contextmanager
     def _read(self, subject: str) -> Generator[tuple[Connection, AccountRecord | None]]:
-        """The account of `subject` and the read connection it came from, in one transaction."""
-        with database_errors_as_store_errors(), self._sign_in.engine.begin() as connection:
+        """The account of `subject` and the read connection it came from, in one transaction that reads one snapshot, so
+        the several statements of an export or a census never mix the states before and after a concurrent commit."""
+        snapshots = self._sign_in.engine.execution_options(isolation_level="REPEATABLE READ")
+        with database_errors_as_store_errors(), snapshots.begin() as connection:
             yield connection, PostgresSubjectUserStore(connection).get(subject)
