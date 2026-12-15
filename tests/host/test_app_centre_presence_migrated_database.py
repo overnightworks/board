@@ -43,7 +43,7 @@ from tests.support.calling import (
     the_place_store,
     the_seats_hold,
 )
-from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_listed_to, tool_called_by
+from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_listed_to, standing_read_by, tool_called_by
 from tests.support.people import a_person_past_the_end_of_the_session, seat_account, seed_account
 from tests.support.waiting import WAIT_SECONDS
 
@@ -552,4 +552,31 @@ def test_an_admission_wakes_every_seated_agents_window_once(
         run,
         place_store=the_place_store(store),
         sharing_list=lambda: a_list_of(*yes),
+    )
+
+
+def test_an_agents_standing_read_ends_its_invitation_whose_owner_a_seated_stay_does_not_admit_and_wakes_it_once(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+
+    def run(centre: ServedCentre) -> None:
+        seed_account(migrated_database, ANOTHER_AGENT, kind=AccountKind.AGENT)
+        seat_account(AGENT_SUBJECT, owner=OWNER, admitted=(VIEWER,))
+        ends = datetime.now(UTC) + timedelta(hours=1)
+        put_in_the_book(BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, ends)), ANOTHER_AGENT)
+
+        held = standing_read_by(centre.port, mcp_url, another_agents_token(issuer, mcp_url)).standings
+
+        assert held == ()
+        assert store.standings_woken() == [ANOTHER_AGENT]
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        run,
+        place_store=the_place_store(store),
+        sharing_list=lambda: a_list_of(*EVERYONE),
     )

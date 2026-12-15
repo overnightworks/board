@@ -171,18 +171,22 @@ def admission_of(sharing_list: SharingList | None, issuer: str, present: Collect
     return shares_with_agents(sharing_list, [Principal(iss=issuer, sub=sub) for sub in present], now, unidentified=0)
 
 
+def present_of(live: frozenset[str], seat: Seat) -> frozenset[str]:
+    """Who is present in the stay of `seat`: the people with a live session whom the stay admits."""
+    return live & seat.admitted
+
+
 def present_at_the_centre(live: frozenset[str], seats: Collection[Seat]) -> frozenset[str]:
-    """Who is present while the `seats` are held: everyone with a live session when none is held, else the people with
-    a live session whom every stay admits."""
-    return live.intersection(*(seat.admitted for seat in seats))
+    """Who is present while the `seats` are held: everyone with a live session when none is held, else the people
+    present in every stay."""
+    return live.intersection(*(present_of(live, seat) for seat in seats))
 
 
 def window_present(
     live: frozenset[str], seats: Mapping[str, Seat], agent: str
 ) -> tuple[frozenset[str], frozenset[str]]:
-    """Who the window of the seated `agent` lists as present: the people with a live session whom its stay admits and
-    the seated agents."""
-    return live & seats[agent].admitted, frozenset(seats)
+    """Who the window of the seated `agent` lists as present: the people present in its stay and the seated agents."""
+    return present_of(live, seats[agent]), frozenset(seats)
 
 
 def owner_at(owner: str, present: Collection[str]) -> OwnerAt:
@@ -217,7 +221,7 @@ def stays_ending(seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str) -> 
     return frozenset(
         agent
         for agent, seat in seats.items()
-        if admission_of(snapshot.sharing_list, issuer, snapshot.live & seat.admitted, snapshot.now)
+        if admission_of(snapshot.sharing_list, issuer, present_of(snapshot.live, seat), snapshot.now)
         is not Admission.ADMITTED
     )
 
@@ -369,8 +373,9 @@ class CentreResources(MemberResources):
         acts = self._acts
         snapshot = await acts.snapshot()
         entries, seats = await acts.on_the_book(partial(_read_unlocked, named=named))
+        present = present_at_the_centre(snapshot.live, seats.values())
         unchanged = not stays_ending(seats, snapshot, acts.issuer) and all(
-            settled(entry, snapshot.live, snapshot.now) == entry for entry in entries.values()
+            settled(entry, present, snapshot.now) == entry for entry in entries.values()
         )
         if unchanged:
             return _Read(entries, seats, snapshot)
