@@ -13,6 +13,7 @@ import pytest
 from agents.calling import BookEntry, ControlRefusal, ControlRowState
 from agents.member import STANDING_URI, Standing, StandingState
 from fastapi import FastAPI
+from mcp_types import INTERNAL_ERROR
 from starlette.requests import Request
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
@@ -39,7 +40,14 @@ from tests.support.calling import (
     row_key_of,
 )
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
-from tests.support.mcp import AGENT_SUBJECT, listening_on, resource_token, resources_listed_to, standing_read_by
+from tests.support.mcp import (
+    AGENT_SUBJECT,
+    listening_on,
+    resource_list_answer,
+    resource_token,
+    resources_listed_to,
+    standing_read_by,
+)
 from tests.support.sign_in import (
     LOGIN_GROUP,
     InMemoryBook,
@@ -244,6 +252,28 @@ EACH_PRESS = [
 ]
 
 
+@pytest.mark.parametrize(
+    "live_accounts",
+    [
+        pytest.param(an_unreachable_session_store, id="the-session-store-is-unreachable"),
+        pytest.param(a_failing_session_store, id="the-session-store-fails"),
+    ],
+)
+def test_a_session_store_that_fails_answers_the_agents_resource_list_with_the_fronts_resource_error(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]],
+) -> None:
+    served = composed_app(build_directory, issuer, live_accounts=live_accounts, sharing_list=lambda: EVERYONE_AGREES)
+    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+    with bound_loopback_socket() as listener, serving_on_loopback(served.app, listener):
+        answer = resource_list_answer(listener.getsockname()[1], token)
+
+    assert "result" not in answer
+    assert answer["error"]["code"] == INTERNAL_ERROR
+
+
 @pytest.mark.parametrize("path", [pytest.param(None, id="a-read"), *EACH_PRESS])
 @pytest.mark.parametrize(
     ("scene", "place_store", "live_accounts", "open_centre_book"),
@@ -340,6 +370,25 @@ def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(
         answer = press(viewer, row_key_of(viewer.app, AGENT_SUBJECT))
 
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": refusal})
+
+
+@pytest.mark.parametrize("path", [pytest.param(None, id="a-read"), *EACH_PRESS])
+def test_a_person_not_admitted_while_an_agent_sits_is_refused_by_every_centre_route_with_not_known_yes(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, path: str | None
+) -> None:
+    seat = a_seat_of(admitted=(OWNER,))
+    book = InMemoryBook(entries={AGENT_SUBJECT: BookEntry(epoch=4)}, seats={AGENT_SUBJECT: seat})
+    with centre_of(
+        build_directory, issuer, mcp_url, Scene(sharing_list=a_list_of(OWNER)), open_centre_book=opening(book)
+    ) as viewer:
+        answer = (
+            viewer.get(CENTRE_AGENTS_PATH)
+            if path is None
+            else press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), path)
+        )
+
+    assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": "not-known-yes"})
+    assert (book.seats(), book.saved) == ({AGENT_SUBJECT: seat}, [])
 
 
 @pytest.mark.parametrize(

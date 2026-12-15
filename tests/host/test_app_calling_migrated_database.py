@@ -438,7 +438,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
 
     def send_away(centre: ServedCentre) -> None:
         put_in_the_book(BookEntry(epoch=3))
-        seat_account(AGENT_SUBJECT, owner=owner, name=AGENT_NAME)
+        seat_account(AGENT_SUBJECT, owner=owner, name=AGENT_NAME, admitted=(VIEWER, OWNER))
         seated_rows = centre.rows()
         window_before = centre.window()
 

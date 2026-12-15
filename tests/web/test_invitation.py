@@ -211,6 +211,17 @@ def test_an_accept_that_changes_nothing_answers_its_refusal_and_writes_nothing(
     assert (outcome, book.saved, book.seatings) == (accept_refused(refusal), [], [])
 
 
+def test_an_accept_the_rules_take_seats_the_agent_and_admits_the_people_present_to_its_stay(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    book = InMemoryBook({AGENT_SUBJECT: a_standing_invitation()})
+    with served_centre(build_directory, issuer, mcp_url, opening(book)) as call:
+        outcome = call(ACCEPT_INVITATION_TOOL, an_accept())
+
+    assert not outcome.is_error
+    assert {agent: seat.admitted for agent, seat in book.seats().items()} == {AGENT_SUBJECT: frozenset({OWNER})}
+
+
 @pytest.mark.parametrize(
     ("book", "place", "as_a_person"),
     [

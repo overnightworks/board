@@ -92,29 +92,37 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
     assert migrated_database.rows(ACCOUNTS) == [(AGENT_SUBJECT, "user", "agent")]
 
 
-def a_live_person(database: ScratchDatabase, subject: str) -> Party:
-    """The account `subject` with a session that runs, and the party that is present for it."""
+def a_live_person(database: ScratchDatabase, subject: str) -> None:
+    """The account `subject` with a session that runs."""
     seed_account(database, subject, sessions=1)
-    return Party(principal=Principal(iss=ISSUER_URL, sub=subject), kind=PartyKind.PERSON)
 
 
-@pytest.mark.parametrize("session_past_its_end", [False, True], ids=["a-live-session", "a-session-past-its-end"])
-def test_the_window_lists_the_people_with_a_live_session_and_the_seated_agents_as_present(
+@pytest.mark.parametrize(
+    ("admitted", "session_past_its_end"),
+    [
+        pytest.param(True, False, id="an-admitted-person-with-a-live-session"),
+        pytest.param(True, True, id="an-admitted-person-whose-session-is-past-its-end"),
+        pytest.param(False, False, id="a-person-with-a-live-session-who-is-not-admitted"),
+    ],
+)
+def test_the_window_lists_the_admitted_people_with_a_live_session_and_the_seated_agents_as_present(
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
     *,
+    admitted: bool,
     session_past_its_end: bool,
 ) -> None:
     def read(port: int) -> None:
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-        seat_the_agent(migrated_database, "stay-of-the-test")
         if session_past_its_end:
             a_person_past_the_end_of_the_session(migrated_database, LISTENER)
-            people: tuple[Party, ...] = ()
         else:
-            people = (a_live_person(migrated_database, LISTENER),)
+            a_live_person(migrated_database, LISTENER)
+        seat_the_agent(migrated_database, "stay-of-the-test", admitted=(LISTENER,) if admitted else ())
+        listener = Party(principal=Principal(iss=ISSUER_URL, sub=LISTENER), kind=PartyKind.PERSON)
+        people = (listener,) if admitted and not session_past_its_end else ()
         agent = Party(principal=Principal(iss=ISSUER_URL, sub=AGENT_SUBJECT), kind=PartyKind.AGENT)
 
         assert window_read_by(port, mcp_url, token, CENTRE) == PlaceWindow(
@@ -258,8 +266,8 @@ def test_an_ask_is_judged_against_the_windows_present(
         )
         answers.append(tool_called_by(port, mcp_url, token, "ask", ask_arguments(), people_meta(told_present=told)))
 
-    seat_the_agent(migrated_database)
     a_live_person(migrated_database, LISTENER)
+    seat_the_agent(migrated_database, admitted=(LISTENER,))
     serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     [answer] = answers

@@ -246,10 +246,31 @@ def test_a_seat_reads_back_as_written(
 
     with open_centre_book(engine) as book:
         seats = book.seats()
-    assert seats == {AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart")}
+    assert seats == {AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", admitted=frozenset())}
     assert migrated_database.rows(
         "SELECT account_id, generation, owner_account_id, name, keep_days FROM centre_seats"
     ) == [(AGENT, "stay-1", OWNER, "Mozart", keep_days)]
+
+
+@pytest.mark.usefixtures("book_accounts")
+@pytest.mark.parametrize(
+    "admitted",
+    [
+        pytest.param((), id="nobody-admitted"),
+        pytest.param((OWNER, INVITER), id="two-people-admitted"),
+    ],
+)
+def test_a_seat_reads_back_with_the_people_admitted_to_its_stay(engine: Engine, admitted: tuple[str, ...]) -> None:
+    with open_centre_book(engine) as book:
+        book.entries([AGENT])
+        book.seat(AGENT, generation="stay-1", owner=OWNER, name="Mozart", keep_days=None)
+        if admitted:
+            book.admit(AGENT, admitted)
+
+    with open_centre_book(engine) as book:
+        assert book.seats() == {
+            AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", admitted=frozenset(admitted))
+        }
 
 
 @pytest.mark.usefixtures("book_accounts")
@@ -267,7 +288,9 @@ def test_an_unseated_agent_holds_no_seat_and_the_seat_of_another_agent_stays(
         book.unseat(AGENT)
 
     with open_centre_book(engine) as book:
-        assert book.seats() == {ANOTHER_AGENT: Seat(generation="stay-2", owner=OWNER, name="Haydn")}
+        assert book.seats() == {
+            ANOTHER_AGENT: Seat(generation="stay-2", owner=OWNER, name="Haydn", admitted=frozenset())
+        }
 
 
 @pytest.mark.usefixtures("book_accounts")

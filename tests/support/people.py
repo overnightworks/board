@@ -20,7 +20,7 @@ from tests.support.card import ASKED_BY, card
 from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from fastapi.testclient import TestClient
     from httpx2 import Response
@@ -174,13 +174,22 @@ def seed_card(
 
 
 def seat_account(
-    account_id: str, *, owner: str, generation: str = "stay-1", name: str = "Mozart", keep_days: int | None = None
+    account_id: str,
+    *,
+    owner: str,
+    generation: str = "stay-1",
+    name: str = "Mozart",
+    keep_days: int | None = None,
+    admitted: Collection[str] = (),
 ) -> None:
-    """The seat at the centre of the account `account_id` for the stay of `generation`, written as the app writes it:
-    through the book's port, under the entry's lock. The account and its `owner` exist."""
+    """The seat at the centre of the account `account_id` for the stay of `generation`, with the `admitted` people
+    admitted to the stay, written as the app writes it: through the book's port, under the entry's lock. The account,
+    its `owner` and the admitted people exist."""
     with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
         book.entries([account_id])
         book.seat(account_id, generation=generation, owner=owner, name=name, keep_days=keep_days)
+        if admitted:
+            book.admit(account_id, admitted)
 
 
 type Held = tuple[list[TupleRow], list[TupleRow], list[TupleRow]]

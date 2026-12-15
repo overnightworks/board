@@ -5,7 +5,7 @@ import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx2
@@ -24,7 +24,7 @@ from tests.support.people import seat_account, seed_account
 from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator, Mapping
+    from collections.abc import Collection, Generator, Iterator, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import MemberSession
@@ -185,12 +185,17 @@ def resources_honored_to_a_listen(port: int, token: str, uri: str) -> list[str]:
         return listen.honored
 
 
-def resources_listed_to(port: int, token: str) -> list[str]:
-    """The addresses `resources/list` answers `token`'s bearer with."""
+def resource_list_answer(port: int, token: str) -> dict[str, Any]:
+    """The JSON-RPC answer of `resources/list` to `token`'s bearer: its result, or its error."""
     body, headers = _request_of_method("resources/list")
     answer = post_to_loopback(port, token, body=body, **headers)
     assert answer.status_code == HTTPStatus.OK, answer.text
-    return [resource["uri"] for resource in answer.json()["result"]["resources"]]
+    return answer.json()
+
+
+def resources_listed_to(port: int, token: str) -> list[str]:
+    """The addresses `resources/list` answers `token`'s bearer with."""
+    return [resource["uri"] for resource in resource_list_answer(port, token)["result"]["resources"]]
 
 
 def standing_read_by(port: int, url: str, token: str) -> MemberStanding:
@@ -225,8 +230,9 @@ def lease_of(store: AgentPlaceStore, subject: str) -> MemberFacts | None:
     return asyncio.run(store.facts([principal])).get(principal)
 
 
-def seat_the_agent(database: ScratchDatabase, generation: str = "stay-1") -> None:
-    """The agent's account and its owner's, and the agent's seat at the centre for the stay of `generation`."""
+def seat_the_agent(database: ScratchDatabase, generation: str = "stay-1", admitted: Collection[str] = ()) -> None:
+    """The agent's account and its owner's, and the agent's seat at the centre for the stay of `generation`, to which
+    the `admitted` people, whose accounts exist, are admitted."""
     seed_account(database, AGENT_OWNER)
     seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
-    seat_account(AGENT_SUBJECT, owner=AGENT_OWNER, generation=generation)
+    seat_account(AGENT_SUBJECT, owner=AGENT_OWNER, generation=generation, admitted=admitted)
