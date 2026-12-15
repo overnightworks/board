@@ -85,12 +85,14 @@ def centre_of(
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]] | None = None,
 ) -> Generator[TestClient]:
     """The viewer's client, signed in at the app, while the agent is as `scene` says and the app serves on a loopback
-    port. `place_store`, `live_accounts` and `open_centre_book` replace what the scene arranges."""
+    port. `place_store` and `open_centre_book` replace what the scene arranges, and `live_accounts` replaces who holds
+    a live session once the agent has arranged itself, for the agent's own reads end a stay by that answer too."""
+    accounts = these_accounts_are_live(*scene.present)
     served = composed_app(
         build_directory,
         issuer,
         place_store=place_store,
-        live_accounts=live_accounts or these_accounts_are_live(*scene.present),
+        live_accounts=lambda at, lifetime: accounts(at, lifetime),
         sharing_list=lambda: scene.sharing_list,
         open_centre_book=open_centre_book
         or a_book_that_seats({} if scene.seat is None else {AGENT_SUBJECT: scene.seat}),
@@ -102,9 +104,11 @@ def centre_of(
         port = listener.getsockname()[1]
         if scene.agent is Agent.LISTENS:
             with listening_on(port, token, STANDING_URI):
+                accounts = live_accounts or accounts
                 yield viewer
         else:
             resources_listed_to(port, token)
+            accounts = live_accounts or accounts
             yield viewer
 
 
