@@ -21,14 +21,7 @@ pytestmark = pytest.mark.e2e
 
 in_each_language = pytest.mark.parametrize("browser_language", LANGUAGES)
 
-SURFACES = ("/", "/login", "/no-access")
-
-
-@pytest.fixture
-def surface_context(request: pytest.FixtureRequest, address: str) -> BrowserContext:
-    """The home page is the signed-in surface and opens in a session the board already holds; the others are signed
-    out."""
-    return request.getfixturevalue("viewer_context" if address == "/" else "context")
+SIGNED_OUT_SURFACES = ("/login", "/no-access")
 
 
 @in_each_language
@@ -78,16 +71,33 @@ def test_a_sign_in_page_renders_the_kits_words_in_the_browsers_language_without_
     assert errors == []
 
 
-@in_each_language
-@pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
-@pytest.mark.parametrize("address", SURFACES)
-def test_a_surface_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
-    surface_context: BrowserContext, board_address: str, address: str, size: Size, browser_language: Language
-) -> None:
-    page = surface_context.new_page()
+def assert_surface_render_pass(context: BrowserContext, url: str, size: Size, browser_language: Language) -> None:
+    page = context.new_page()
     page.set_viewport_size(size)
 
-    page.goto(f"{board_address}{address}")
+    page.goto(url)
     expect(page.get_by_role("heading", level=1)).to_be_visible()
 
     assert_render_pass(page, language=browser_language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS)
+
+
+each_standard_size = pytest.mark.parametrize(
+    "size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}"
+)
+
+
+@in_each_language
+@each_standard_size
+def test_the_home_page_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
+    viewer_context: BrowserContext, board_address: str, size: Size, browser_language: Language
+) -> None:
+    assert_surface_render_pass(viewer_context, board_address, size, browser_language)
+
+
+@in_each_language
+@each_standard_size
+@pytest.mark.parametrize("address", SIGNED_OUT_SURFACES)
+def test_a_signed_out_surface_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
+    context: BrowserContext, board_address: str, address: str, size: Size, browser_language: Language
+) -> None:
+    assert_surface_render_pass(context, f"{board_address}{address}", size, browser_language)
