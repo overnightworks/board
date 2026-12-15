@@ -24,11 +24,18 @@ in_each_language = pytest.mark.parametrize("browser_language", LANGUAGES)
 SURFACES = ("/", "/login", "/no-access")
 
 
+@pytest.fixture
+def surface_context(request: pytest.FixtureRequest, address: str) -> BrowserContext:
+    """The home page is the signed-in surface and opens in a session the board already holds; the others are signed
+    out."""
+    return request.getfixturevalue("viewer_context" if address == "/" else "context")
+
+
 @in_each_language
 def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
-    context: BrowserContext, board_address: str, browser_language: Language
+    viewer_context: BrowserContext, board_address: str, browser_language: Language
 ) -> None:
-    page = context.new_page()
+    page = viewer_context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -75,9 +82,9 @@ def test_a_sign_in_page_renders_the_kits_words_in_the_browsers_language_without_
 @pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
 @pytest.mark.parametrize("address", SURFACES)
 def test_a_surface_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
-    context: BrowserContext, board_address: str, address: str, size: Size, browser_language: Language
+    surface_context: BrowserContext, board_address: str, address: str, size: Size, browser_language: Language
 ) -> None:
-    page = context.new_page()
+    page = surface_context.new_page()
     page.set_viewport_size(size)
 
     page.goto(f"{board_address}{address}")
