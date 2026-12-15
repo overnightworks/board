@@ -1,12 +1,14 @@
 """The signed-in account's own address: who it is, whether it administers, and where the realm's account console is."""
 
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from webauth.admission import AppRole
 from webauth.dependencies import current_user
 from webauth.ports import AuthenticatedUser
+
+from board.web.installed import installed_on_app
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -35,10 +37,7 @@ def account(request: Request, user: Annotated[AuthenticatedUser, Depends(current
 
 def account_console_address(request: Request) -> str:
     """The console address installed on the app that serves `request`. Raises `RuntimeError` for an app without it."""
-    url = getattr(request.app.state, ACCOUNT_CONSOLE_STATE, None)
-    if url is None:
-        raise RuntimeError("the app has no account console address: call install_account when composing it")
-    return cast("str", url)
+    return installed_on_app(request, ACCOUNT_CONSOLE_STATE, str, "install_account")
 
 
 def install_account(app: FastAPI, bound_issuer: str) -> None:
