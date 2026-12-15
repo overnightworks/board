@@ -14,6 +14,7 @@ from board.web.words import LANGUAGES, text
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from design.testing import Size
     from playwright.sync_api import Browser, BrowserContext, Page, Route
 
     from board.web.words import Language
@@ -21,8 +22,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-# The mockup's breakpoint: above it the navigation is a left rail, at it and below a top bar.
-LEFT_RAIL_ABOVE = 820
+PHONE, DESKTOP = STANDARD_SIZES
 
 
 @pytest.fixture(scope="module", params=LANGUAGES)
@@ -50,21 +50,27 @@ def page(signed_in_context: BrowserContext, board: RunningBoard) -> Iterator[Pag
     page.close()
 
 
-def test_the_column_has_the_width_the_page_leaves_it_at_each_standard_size_and_the_page_does_not_scroll_sideways(
-    page: Page,
+@pytest.mark.parametrize(
+    ("size", "rail_beside_the_column"),
+    [
+        pytest.param(DESKTOP, True, id="left-rail-beside-the-column"),
+        pytest.param(PHONE, False, id="top-bar-above-the-column"),
+    ],
+)
+def test_the_column_has_the_width_the_page_leaves_it_and_the_page_does_not_scroll_sideways(
+    page: Page, size: Size, rail_beside_the_column: bool
 ) -> None:
-    for size in STANDARD_SIZES:
-        page.set_viewport_size(size)
-        main = page.get_by_role("main").bounding_box()
-        rail = page.get_by_role("navigation").bounding_box()
-        assert main is not None
-        assert rail is not None
-        assert page.evaluate("document.documentElement.scrollWidth") <= size["width"]
-        if size["width"] > LEFT_RAIL_ABOVE:
-            assert main["x"] >= rail["x"] + rail["width"]
-        else:
-            assert (main["x"], main["width"]) == (0, size["width"])
-            assert main["y"] >= rail["y"] + rail["height"]
+    page.set_viewport_size(size)
+    main = page.get_by_role("main").bounding_box()
+    rail = page.get_by_role("navigation").bounding_box()
+    assert main is not None
+    assert rail is not None
+    assert page.evaluate("document.documentElement.scrollWidth") <= size["width"]
+    if rail_beside_the_column:
+        assert main["x"] >= rail["x"] + rail["width"]
+    else:
+        assert (main["x"], main["width"]) == (0, size["width"])
+        assert main["y"] >= rail["y"] + rail["height"]
 
 
 def test_the_account_row_opens_the_realms_account_console(page: Page, board: RunningBoard) -> None:
