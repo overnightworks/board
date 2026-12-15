@@ -3,7 +3,7 @@ agent afterwards, a seated account reads the centre's window, which serves prese
 centre keeps once when the ask was told the whole present, and a refused caller or ask leaves the store as it was."""
 
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -27,6 +27,7 @@ from board.config.settings import REDIS_URL_SETTING
 from board.host.main import main, serve
 from board.web.ask import NO_CALL_META_TEXT
 from board.web.centre import CENTRE
+from tests.support.calling import everyone_agrees
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
 from tests.support.mcp import (
     AGENT_SUBJECT,
@@ -41,7 +42,7 @@ from tests.support.mcp import (
     tools_declared_to,
     window_read_by,
 )
-from tests.support.people import seed_account
+from tests.support.people import a_person_past_the_end_of_the_session, seed_account
 from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import (
     AGENT_GROUP,
@@ -54,6 +55,7 @@ from tests.support.sign_in import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from agents.turn import JsonObject
@@ -64,7 +66,6 @@ if TYPE_CHECKING:
 ACCOUNTS = "SELECT id, role, kind FROM accounts"
 CARDS = "SELECT repository, item, card_hash, asked_by, asked_on, card, account_id, listeners, concerned FROM cards"
 PERSON_SUBJECT = "person-subject"
-AN_HOUR = timedelta(hours=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -97,11 +98,6 @@ def a_live_person(database: ScratchDatabase, subject: str) -> Party:
     return Party(principal=Principal(iss=ISSUER_URL, sub=subject), kind=PartyKind.PERSON)
 
 
-def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str) -> None:
-    now = datetime.now(UTC)
-    seed_account(database, subject, sessions=1, created_at=now - 2 * AN_HOUR, expires_at=now - AN_HOUR)
-
-
 @pytest.mark.parametrize("session_past_its_end", [False, True], ids=["a-live-session", "a-session-past-its-end"])
 def test_the_window_lists_the_people_with_a_live_session_and_the_seated_agents_as_present(
     migrated_database: ScratchDatabase,
@@ -126,7 +122,7 @@ def test_the_window_lists_the_people_with_a_live_session_and_the_seated_agents_a
         )
         assert resources_listed_to(port, token) == [STANDING_URI, place_window_uri(CENTRE)]
 
-    serve_on_loopback(build_directory, issuer, read)
+    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER))
 
 
 @pytest.mark.parametrize(
@@ -153,7 +149,7 @@ def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_only_its
         assert window_read_by(port, mcp_url, token, place) is None
         assert resources_listed_to(port, token) == [STANDING_URI, *([place_window_uri(CENTRE)] if seated else [])]
 
-    serve_on_loopback(build_directory, issuer, read)
+    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER))
 
 
 @pytest.mark.parametrize(
@@ -212,7 +208,7 @@ def test_a_seated_members_ask_is_kept_with_its_card_its_desk_and_day_its_account
         answers.append(card_asked(issuer, mcp_url, port))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     [answer] = answers
     assert written_of(answer)
@@ -264,7 +260,7 @@ def test_an_ask_is_judged_against_the_windows_present(
 
     seat_the_agent(migrated_database)
     a_live_person(migrated_database, LISTENER)
-    serve_on_loopback(build_directory, issuer, ask)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     [answer] = answers
     assert (isinstance(answer, Relayed), len(migrated_database.rows(CARDS))) == (kept, int(kept))
@@ -291,7 +287,7 @@ def test_the_same_card_again_answers_written_false_and_adds_no_row(
 
     seat_the_agent(migrated_database)
     for _ in range(servers):
-        serve_on_loopback(build_directory, issuer, ask)
+        serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     assert written == [True, False]
     assert len(migrated_database.rows(CARDS)) == 1
@@ -325,7 +321,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
         answers.append(card_asked(issuer, mcp_url, port, arguments))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     [answer] = answers
     assert answer.answer.is_error
@@ -382,6 +378,44 @@ def test_a_refused_ask_keeps_no_card(
     assert migrated_database.rows(CARDS) == []
 
 
+def a_persons_resource_list(port: int, _url: str, token: str) -> list[str]:
+    return resources_listed_to(port, token)
+
+
+def a_persons_window_read(port: int, url: str, token: str) -> PlaceWindow | None:
+    return window_read_by(port, url, token, CENTRE)
+
+
+@pytest.mark.parametrize(
+    ("read", "answer"),
+    [
+        pytest.param(a_persons_resource_list, [], id="her-resource-list"),
+        pytest.param(a_persons_window_read, None, id="her-window-read"),
+    ],
+)
+def test_a_persons_read_at_mcp_while_a_stay_should_end_writes_no_book_row_under_her_account(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    read: Callable[[int, str, str], object],
+    answer: object,
+) -> None:
+    answers: list[object] = []
+    persons_claims = {"sub": PERSON_SUBJECT, "azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP, MCP_GROUP]}
+
+    def read_as_a_person(port: int) -> None:
+        answers.append(read(port, mcp_url, resource_token(issuer, mcp_url, AGENT_SUBJECT, persons_claims)))
+
+    seat_the_agent(migrated_database)
+    seed_account(migrated_database, PERSON_SUBJECT)
+    serve_on_loopback(build_directory, issuer, read_as_a_person)
+
+    assert answers == [answer]
+    assert migrated_database.rows("SELECT account_id FROM centre_seats") == []
+    assert migrated_database.rows("SELECT agent_account_id FROM centre_book") == [(AGENT_SUBJECT,)]
+
+
 def test_the_asking_account_without_a_seat_exists_from_its_admission(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
@@ -405,7 +439,7 @@ def test_no_log_line_carries_a_cards_text_at_the_default_level(
         assert written_of(card_asked(issuer, mcp_url, port))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
 
     lines = capsys.readouterr()
     assert lines.out

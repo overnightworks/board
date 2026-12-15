@@ -128,6 +128,14 @@ def seed_account(
             )
 
 
+def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str) -> None:
+    """The account `subject` whose one session ended an hour ago."""
+    now = datetime.now(UTC)
+    seed_account(
+        database, subject, sessions=1, created_at=now - timedelta(hours=2), expires_at=now - timedelta(hours=1)
+    )
+
+
 ASKED_ON = "2026-12-01"
 CARD_REPOSITORY = "owner/a"
 

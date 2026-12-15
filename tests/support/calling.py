@@ -1,12 +1,12 @@
 """The scene of the centre's calling control: a viewer, the owner of an agent that listens on its standing, and what the
 control reads about them, which a test over the composed app and a test over a migrated database share."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, TypedDict, override
 
 import httpx2
 from agents.calling import OpenInvitation
@@ -52,7 +52,7 @@ from tests.support.serve import serve_and_run
 from tests.support.sign_in import ISSUER_URL, LOGIN_GROUP, PUBLIC_ORIGIN, member_claims, sign_in
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping
+    from collections.abc import Callable, Collection, Generator, Mapping
     from pathlib import Path
 
     from agents.calling import BookEntry
@@ -104,9 +104,15 @@ def the_owner_leaves(database: ScratchDatabase) -> None:
         connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
 
 
-def the_viewer_and_the_owner_agree() -> dict[str, object]:
-    """What `main` takes so that a call or an accept is judged on a list on which everyone present said yes."""
-    return {"sharing_list": lambda: a_list_of(VIEWER, OWNER)}
+class AList(TypedDict):
+    """What `main` takes to read the sharing list."""
+
+    sharing_list: Callable[[], SharingList | None]
+
+
+def everyone_agrees(*people: str) -> AList:
+    """What `main` takes so that a call or an accept is judged on a list on which `people` said yes."""
+    return {"sharing_list": lambda: a_list_of(*people)}
 
 
 def an_invitation_by(inviter: str, ends: datetime) -> OpenInvitation:
@@ -239,16 +245,29 @@ class ServedCentre:
         return tool_called_by(self.port, self.mcp_url, self.token, "ask", ask_arguments(), meta)
 
 
+@contextmanager
+def signed_in(
+    port: int, issuer: FakeIssuer, subject: str, groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP)
+) -> Generator[httpx2.Client]:
+    """A client of the app served on `port` with `subject` signed in as a member of `groups`."""
+    # The cookies are `Secure`, so the client talks to the public origin's https address.
+    with httpx2.Client(base_url=PUBLIC_ORIGIN, transport=ToLoopbackSync(port), follow_redirects=False) as client:
+        sign_in(client, issuer, subject, member_claims(groups=groups))
+        yield client
+
+
 def serve_the_centre(
     database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
     body: Callable[[ServedCentre], None],
+    *,
+    groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP),
     **outside: Any,
 ) -> None:
     """`board serve` over the migrated `database`, where the owner holds a live session and the viewer, a member of the
-    calling group, signs in, while the agent listens on its standing; `body` runs with them. `outside` replaces what
+    groups `groups`, signs in, while the agent listens on its standing; `body` runs with them. `outside` replaces what
     `main` takes from outside the process."""
     seed_account(database, OWNER, sessions=1)
 
@@ -258,11 +277,7 @@ def serve_the_centre(
             listener = stack.enter_context(bound_loopback_socket())
             stack.enter_context(serving_on_loopback(app, listener))
             port = listener.getsockname()[1]
-            # The cookies are `Secure`, so the viewer talks to the public origin's https address.
-            viewer = stack.enter_context(
-                httpx2.Client(base_url=PUBLIC_ORIGIN, transport=ToLoopbackSync(port), follow_redirects=False)
-            )
-            sign_in(viewer, issuer, VIEWER, member_claims(groups=(LOGIN_GROUP, CALLING_GROUP)))
+            viewer = stack.enter_context(signed_in(port, issuer, VIEWER, groups))
             listen = stack.enter_context(listening_on(port, token, STANDING_URI))
             body(ServedCentre(app, viewer, port, mcp_url, token, listen))
 
