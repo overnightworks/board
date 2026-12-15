@@ -15,6 +15,7 @@ from board.host.mcp import build_mcp, on_a_thread
 from board.host.people import build_people
 from board.host.session_sweep import SESSION_SWEEP_INTERVAL_SECONDS, sweeping_while_serving
 from board.host.sign_in import SignInConfiguration, build_sign_in, refused_setting
+from board.web.account import install_account
 from board.web.api import serve_api
 from board.web.calling import CallingReaders, install_calling
 from board.web.health import serve_health
@@ -152,6 +153,7 @@ def _mounted_app(
     serve_health(app, database_answers, mcp.alive)
     serve_api(app)
     install_calling(app, readers)
+    install_account(app, auth.admission.bound_issuer)
     mcp.add_route(app)
     try:
         auth.install(app, bearer=_bearer_gate(mcp, people), people=None if people is None else people.holdings)

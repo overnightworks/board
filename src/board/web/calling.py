@@ -18,7 +18,7 @@ import logging
 from dataclasses import dataclass
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from agents.calling import (
     CallFacts,
@@ -58,6 +58,7 @@ from board.web.centre import (
     settle_locked,
     wake_changed,
 )
+from board.web.installed import installed_on_app
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -164,10 +165,7 @@ def install_calling(app: FastAPI, readers: CallingReaders) -> None:
 
 def calling_readers(request: Request) -> CallingReaders:
     """The readers installed on the app that serves `request`. Raises `RuntimeError` for an app without them."""
-    readers = getattr(request.app.state, READERS_STATE, None)
-    if readers is None:
-        raise RuntimeError("the app has no calling readers: call install_calling when composing it")
-    return cast("CallingReaders", readers)
+    return installed_on_app(request, READERS_STATE, CallingReaders, "install_calling")
 
 
 @dataclass(frozen=True)
