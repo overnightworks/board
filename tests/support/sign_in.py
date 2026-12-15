@@ -3,7 +3,7 @@ app composed from them over webauth's single-process stores."""
 
 import secrets
 from contextlib import asynccontextmanager, contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NoReturn, override
 
 from agents.calling import BookEntry
@@ -241,7 +241,11 @@ class InMemoryBook:
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         self.seatings.append(Seating(agent, generation, owner, name, keep_days))
-        self._seats[agent] = Seat(generation, owner, name)
+        self._seats[agent] = Seat(generation, owner, name, admitted=frozenset())
+
+    def admit(self, agent: str, people: Collection[str]) -> None:
+        seat = self._seats[agent]
+        self._seats[agent] = replace(seat, admitted=seat.admitted | set(people))
 
     def unseat(self, agent: str) -> None:
         del self._seats[agent]
@@ -258,6 +262,10 @@ class HoldsNoCall(InMemoryBook):
     @override
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         raise AssertionError((agent, generation, owner, name, keep_days))
+
+    @override
+    def admit(self, agent: str, people: Collection[str]) -> None:
+        raise AssertionError((agent, people))
 
     @override
     def unseat(self, agent: str) -> None:

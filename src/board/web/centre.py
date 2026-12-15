@@ -3,12 +3,15 @@ the MCP front serves to its seated account, and the book of calls that the stand
 epoch and its open invitation or the call that last ended without a seat, and the seats of the agents that sit.
 
 Every act on the book runs one frame in one transaction. It locks the entries of the agents it names and of every
-agent that sits, in one ordered call, settles them, and ends each stay that the end-of-stay check finds: a stay ends as
-a send-away does, its seat removed and its epoch raised, when the list is not valid or a person with a live session is
-not known yes. The act then decides over the seats that remain, and one closing step saves what changed and reads the
-seats back. A change of what an account's standing says wakes the account's listen after the transaction that wrote
-it. The resource list, the window and the standing, which the MCP front serves, run the frame only when the check or
-the settle would change something. The window serves present: the people with a live session and the seated agents."""
+agent that sits, in one ordered call, ends each stay that the end-of-stay check finds, admits the person who acts, and
+settles the entries: a stay ends as a send-away does, its seat removed and its epoch raised, when the list is not valid
+or a person admitted to it with a live session is not known yes. A person is present only once admitted to the stay,
+at the accept or at her first act on a list that knows her yes; a person who is not known yes is refused. The act then
+decides over the seats that remain, and one closing step saves what changed and reads the seats back. A change of what
+an account's standing says, or of the people a seated agent's window lists, wakes the account's listen after the
+transaction that wrote it. The resource list, the window and the standing, which the MCP front serves, run the frame
+only when the check or the settle would change something. The window serves present: the people with a live session
+admitted to the stay and the seated agents."""
 
 import logging
 import secrets
@@ -51,14 +54,15 @@ TOKEN_BYTES = 16
 
 logger = logging.getLogger(__name__)
 
-# Signals every listen of an agent account on its standing, which the front owes the member after a change.
-type WakesStanding = Callable[[Principal], Awaitable[None]]
+# Signals every listen of an agent account on a resource, which the front owes the member after a change.
+type WakesResource = Callable[[Principal, str], Awaitable[None]]
 # The accounts that hold a live session at a time.
 type PresentAt = Callable[[datetime], Awaitable[frozenset[str]]]
 
 
 class Seat(Protocol):
-    """The stay of an agent account that holds a seat: its generation, the account of its owner and its name."""
+    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name and the
+    accounts of the people admitted to the stay."""
 
     @property
     def generation(self) -> str: ...
@@ -69,12 +73,16 @@ class Seat(Protocol):
     @property
     def name(self) -> str: ...
 
+    @property
+    def admitted(self) -> frozenset[str]: ...
+
 
 class CentreBook(Protocol):
     """One transaction on the book, keyed by the agent account's id: `entries` reads the entry of each agent locked
     until the transaction ends (an agent no row holds has epoch 0), `entry_unlocked` reads one with no lock, `seats`
-    reads each seat as the transaction sees it, `save` writes the entry of an agent that `entries` locked and `seat`
-    and `unseat` seat and unseat such an agent. Every act reads `seats` after `entries`."""
+    reads each seat as the transaction sees it, `save` writes the entry of an agent that `entries` locked and `seat`,
+    `admit` and `unseat` seat such an agent, admit people to its stay and unseat it. Every act reads `seats` after
+    `entries`."""
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]: ...
 
@@ -85,6 +93,8 @@ class CentreBook(Protocol):
     def save(self, agent: str, entry: BookEntry) -> None: ...
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None: ...
+
+    def admit(self, agent: str, people: Collection[str]) -> None: ...
 
     def unseat(self, agent: str) -> None: ...
 
@@ -110,13 +120,13 @@ class Snapshot:
 class CentreActs:
     """What an act on the centre's book reads and runs, each of the app's stores or clock: `now`, who is `present`, the
     `sharing_list` of who shares places with agents, `on_the_book` the one transaction on the book, `wake` the wake of
-    an agent's listen on its standing and the `issuer` of every principal."""
+    an agent's listen on a resource and the `issuer` of every principal."""
 
     now: Callable[[], datetime]
     present: PresentAt
     sharing_list: Callable[[], SharingList | None]
     on_the_book: OnTheCentreBook
-    wake: WakesStanding
+    wake: WakesResource
     issuer: str
 
     async def snapshot(self) -> Snapshot:
@@ -129,13 +139,15 @@ class CentreActs:
 class Settled:
     """The agents an act locked, as the frame left them for the act to decide on: their entries as read and as settled
     (a stay the check ended carries the entry of a send-away), the seats they held under the lock and the seats they
-    hold after the check ended its stays, and who is present."""
+    hold after the check ended its stays and the person's admission, who is present, and whether the person who acts
+    is refused for not being known yes."""
 
     before: Mapping[str, BookEntry]
     after: Mapping[str, BookEntry]
     seats_before: Mapping[str, Seat]
     seats: Mapping[str, Seat]
     present: frozenset[str]
+    refused: bool
 
 
 @dataclass(frozen=True)
@@ -157,6 +169,24 @@ def new_token() -> str:
 def admission_of(sharing_list: SharingList | None, issuer: str, present: Collection[str], now: datetime) -> Admission:
     """Whether everyone present is known to share places with agents, on `sharing_list`."""
     return shares_with_agents(sharing_list, [Principal(iss=issuer, sub=sub) for sub in present], now, unidentified=0)
+
+
+def present_of(live: frozenset[str], seat: Seat) -> frozenset[str]:
+    """Who is present in the stay of `seat`: the people with a live session whom the stay admits."""
+    return live & seat.admitted
+
+
+def present_at_the_centre(live: frozenset[str], seats: Collection[Seat]) -> frozenset[str]:
+    """Who is present while the `seats` are held: everyone with a live session when none is held, else the people
+    present in every stay."""
+    return live.intersection(*(present_of(live, seat) for seat in seats))
+
+
+def window_present(
+    live: frozenset[str], seats: Mapping[str, Seat], agent: str
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Who the window of the seated `agent` lists as present: the people present in its stay and the seated agents."""
+    return present_of(live, seats[agent]), frozenset(seats)
 
 
 def owner_at(owner: str, present: Collection[str]) -> OwnerAt:
@@ -185,12 +215,15 @@ def standing_of(entry: BookEntry, *, seated: bool, now: datetime) -> Standing | 
     )
 
 
-def stays_ending(seats: Collection[str], snapshot: Snapshot, issuer: str) -> frozenset[str]:
-    """The seats whose stay ends: every one while somebody present is not known to share places with agents, and a list
-    that is not valid fails that even when nobody is present."""
-    if admission_of(snapshot.sharing_list, issuer, snapshot.live, snapshot.now) is Admission.ADMITTED:
-        return frozenset()
-    return frozenset(seats)
+def stays_ending(seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str) -> frozenset[str]:
+    """The seats whose stay ends: each one whose admitted people with a live session are not all known to share places
+    with agents, and a list that is not valid fails that even when nobody is present."""
+    return frozenset(
+        agent
+        for agent, seat in seats.items()
+        if admission_of(snapshot.sharing_list, issuer, present_of(snapshot.live, seat), snapshot.now)
+        is not Admission.ADMITTED
+    )
 
 
 def end_stay(book: CentreBook, agent: str, entry: BookEntry) -> BookEntry:
@@ -199,18 +232,41 @@ def end_stay(book: CentreBook, agent: str, entry: BookEntry) -> BookEntry:
     return after_send_away(entry)
 
 
-def settle_locked(book: CentreBook, named: Collection[str], snapshot: Snapshot, issuer: str) -> Settled:
+def _admitting(
+    book: CentreBook, viewer: str | None, seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str
+) -> tuple[Mapping[str, Seat], bool]:
+    """The seats after the person `viewer`, if there is one, is admitted to every stay that lacks her, and whether she
+    is refused instead: a person who is not known yes is admitted to nothing. The stays that remain hold a valid list,
+    so she is known yes or not."""
+    if viewer is None:
+        return seats, False
+    lacking = [agent for agent, seat in seats.items() if viewer not in seat.admitted]
+    if not lacking:
+        return seats, False
+    if admission_of(snapshot.sharing_list, issuer, [viewer], snapshot.now) is not Admission.ADMITTED:
+        return seats, True
+    for agent in lacking:
+        book.admit(agent, [viewer])
+    return {agent: seat for agent, seat in book.seats().items() if agent in seats}, False
+
+
+def settle_locked(
+    book: CentreBook, named: Collection[str], snapshot: Snapshot, issuer: str, *, viewer: str | None = None
+) -> Settled:
     """The first step of every act on the book. It locks, in the book's one ordered call, the entries of the named
     agents and of every agent that holds a seat, reads the seats after the locks, ends the stays that
-    `stays_ending` names, and settles each entry over who is present. It writes nothing but the end of a stay."""
+    `stays_ending` names, admits the person `viewer` who acts to the stays that remain, and settles each entry over who
+    is present. It writes nothing but the end of a stay and the person's admission."""
     entries = book.entries({*named, *book.seats()})
     seats_before = {agent: seat for agent, seat in book.seats().items() if agent in entries}
-    after = {agent: settled(entry, snapshot.live, snapshot.now) for agent, entry in entries.items()}
     ended = stays_ending(seats_before, snapshot, issuer)
-    for agent in ended:
-        after[agent] = end_stay(book, agent, after[agent])
-    seats = {agent: seat for agent, seat in seats_before.items() if agent not in ended}
-    return Settled(entries, after, seats_before, seats, snapshot.live)
+    after = {agent: end_stay(book, agent, entries[agent]) for agent in ended}
+    seats, refused = _admitting(
+        book, viewer, {agent: seat for agent, seat in seats_before.items() if agent not in ended}, snapshot, issuer
+    )
+    present = present_at_the_centre(snapshot.live, seats.values())
+    after |= {agent: settled(entry, present, snapshot.now) for agent, entry in entries.items() if agent not in ended}
+    return Settled(entries, after, seats_before, seats, present, refused)
 
 
 def close(book: CentreBook, locked: Settled, decided: Mapping[str, BookEntry]) -> Change:
@@ -224,17 +280,28 @@ def close(book: CentreBook, locked: Settled, decided: Mapping[str, BookEntry]) -
     return Change(locked.before, after, locked.seats_before, seats_after)
 
 
-async def wake_changed_standings(wake: WakesStanding, issuer: str, change: Change, *, now: datetime) -> None:
-    """Wakes the agent accounts whose standing at `now` is not what it was before the transaction, once each and after
-    it committed. A wake the place store fails is logged, and the change stands: the listen reads today's standing at
-    its next read."""
+async def _wake(wake: WakesResource, issuer: str, agent: str, uri: str) -> None:
+    """Wakes the listens of the agent account on `uri`. A wake the place store fails is logged, and the change stands:
+    the listen reads today's resource at its next read."""
+    try:
+        await wake(Principal(iss=issuer, sub=agent), uri)
+    except PlaceStoreError as failure:
+        logger.exception("centre.wake_failed", extra={"why": type(failure).__name__})
+
+
+async def wake_changed(wake: WakesResource, issuer: str, change: Change, snapshot: Snapshot) -> None:
+    """Wakes, once each and after the transaction committed, the agent accounts whose standing at the snapshot's time is
+    not what it was before the transaction, and the agents that sat before and after whose window lists other present
+    people or other seated agents."""
     for agent, entry in change.after.items():
-        was = standing_of(change.before[agent], seated=agent in change.seats_before, now=now)
-        if was != standing_of(entry, seated=agent in change.seats_after, now=now):
-            try:
-                await wake(Principal(iss=issuer, sub=agent))
-            except PlaceStoreError as failure:
-                logger.exception("centre_standing.wake_failed", extra={"why": type(failure).__name__})
+        was = standing_of(change.before[agent], seated=agent in change.seats_before, now=snapshot.now)
+        if was != standing_of(entry, seated=agent in change.seats_after, now=snapshot.now):
+            await _wake(wake, issuer, agent, STANDING_URI)
+    for agent in sorted(change.seats_before.keys() & change.seats_after.keys()):
+        if window_present(snapshot.live, change.seats_before, agent) != window_present(
+            snapshot.live, change.seats_after, agent
+        ):
+            await _wake(wake, issuer, agent, place_window_uri(CENTRE))
 
 
 def _parties(issuer: str, kind: PartyKind, accounts: Collection[str]) -> tuple[Party, ...]:
@@ -257,10 +324,10 @@ def _read_unlocked(book: CentreBook, named: Collection[str]) -> tuple[Mapping[st
 
 class CentreResources(MemberResources):
     """The centre's standing for an agent account, which holds the centre when it has a seat and an invitation while it
-    holds one open, and its window for a seated account, which serves present (the people with a live session and the
-    seated agents) and no line; every other address, and every account without a seat for the window, is unknown. Each
-    read judges the end of a stay and the standing settles the account's entry, in memory; only when either changes
-    something does it run the act's frame, which writes under the entries' locks."""
+    holds one open, and its window for a seated account, which serves present (the people with a live session whom its
+    stay admits and the seated agents) and no line; every other address, and every account without a seat for the
+    window, is unknown. Each read judges the end of a stay and the standing settles the account's entry, in memory; only
+    when either changes something does it run the act's frame, which writes under the entries' locks."""
 
     def __init__(self, acts: CentreActs) -> None:
         self._acts = acts
@@ -280,18 +347,16 @@ class CentreResources(MemberResources):
         if place_ref_from_window_uri(uri) != CENTRE:
             return None
         read = await self._read([])
-        seat = read.seats.get(caller.principal.sub)
-        if seat is None:
+        agent = caller.principal.sub
+        if agent not in read.seats:
             return None
         issuer = caller.principal.iss
+        people, agents = window_present(read.snapshot.live, read.seats, agent)
         return PlaceWindow(
-            generation=seat.generation,
+            generation=read.seats[agent].generation,
             starts_at=1,
             entries=(),
-            present=(
-                *_parties(issuer, PartyKind.PERSON, read.snapshot.live),
-                *_parties(issuer, PartyKind.AGENT, read.seats),
-            ),
+            present=(*_parties(issuer, PartyKind.PERSON, people), *_parties(issuer, PartyKind.AGENT, agents)),
         )
 
     async def _standing(self, caller: Caller) -> MemberStanding:
@@ -308,11 +373,12 @@ class CentreResources(MemberResources):
         acts = self._acts
         snapshot = await acts.snapshot()
         entries, seats = await acts.on_the_book(partial(_read_unlocked, named=named))
+        present = present_at_the_centre(snapshot.live, seats.values())
         unchanged = not stays_ending(seats, snapshot, acts.issuer) and all(
-            settled(entry, snapshot.live, snapshot.now) == entry for entry in entries.values()
+            settled(entry, present, snapshot.now) == entry for entry in entries.values()
         )
         if unchanged:
             return _Read(entries, seats, snapshot)
         change = await acts.on_the_book(lambda book: close(book, settle_locked(book, named, snapshot, acts.issuer), {}))
-        await wake_changed_standings(acts.wake, acts.issuer, change, now=snapshot.now)
+        await wake_changed(acts.wake, acts.issuer, change, snapshot)
         return _Read({agent: change.after[agent] for agent in named}, change.seats_after, snapshot)

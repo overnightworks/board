@@ -365,6 +365,26 @@
         "title": "OpenAgentRow",
         "type": "object"
       },
+      "SeatRefusal": {
+        "description": "Why a person is refused a place at the centre while an agent sits: she is not known to share places with agents\n(CALLING-66). The reason is Board's own: it answers the person, not the control.",
+        "enum": [
+          "not-known-yes"
+        ],
+        "title": "SeatRefusal",
+        "type": "string"
+      },
+      "SeatRefusalAnswer": {
+        "properties": {
+          "refusal": {
+            "$ref": "#/components/schemas/SeatRefusal"
+          }
+        },
+        "required": [
+          "refusal"
+        ],
+        "title": "SeatRefusalAnswer",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -469,7 +489,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CentreRefusalAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SeatRefusalAnswer"
+                    }
+                  ],
+                  "title": "Response 409 Centre Agents Api Centre Agents Get"
                 }
               }
             },
@@ -509,7 +537,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CentreRefusalAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SeatRefusalAnswer"
+                    }
+                  ],
+                  "title": "Response 409 Call Centre Agent Api Centre Agents  Key  Call Post"
                 }
               }
             },
@@ -559,7 +595,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CentreRefusalAnswer"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CentreRefusalAnswer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SeatRefusalAnswer"
+                    }
+                  ],
+                  "title": "Response 409 Send Centre Agent Away Api Centre Agents  Key  Send Away Post"
                 }
               }
             },

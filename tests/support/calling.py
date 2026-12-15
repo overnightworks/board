@@ -18,6 +18,7 @@ from agents.member import (
     AcceptInvitationArguments,
     DeclineInvitationArguments,
     DeclineInvitationReason,
+    place_window_uri,
 )
 from agents.sharing import SharingList
 from agents.tools import ToolOutcome
@@ -82,9 +83,9 @@ class Agent(StrEnum):
     HOLDS_A_LEASE_ONLY = "was admitted but listens to nothing"
 
 
-def a_seat_of(owner: str = OWNER, name: str = AGENT_NAME) -> Seat:
-    """The seat the agent holds for `owner` under `name`."""
-    return Seat(generation="a-stay", owner=owner, name=name)
+def a_seat_of(owner: str = OWNER, name: str = AGENT_NAME, admitted: Collection[str] = (VIEWER, OWNER)) -> Seat:
+    """The seat the agent holds for `owner` under `name`, with the `admitted` people admitted to its stay."""
+    return Seat(generation="a-stay", owner=owner, name=name, admitted=frozenset(admitted))
 
 
 def a_list_of(*yes: str) -> SharingList:
@@ -98,10 +99,15 @@ def a_list_of(*yes: str) -> SharingList:
     )
 
 
+def a_person_leaves(database: ScratchDatabase, subject: str) -> None:
+    """Ends every session of the person `subject`, so that she is no longer present."""
+    with database.connect() as connection:
+        connection.execute("DELETE FROM sessions WHERE account_id = %s", [subject])
+
+
 def the_owner_leaves(database: ScratchDatabase) -> None:
     """Ends every session of the agent's owner, so that the owner is no longer present."""
-    with database.connect() as connection:
-        connection.execute("DELETE FROM sessions WHERE account_id = %s", [OWNER])
+    a_person_leaves(database, OWNER)
 
 
 class AList(TypedDict):
@@ -168,13 +174,21 @@ class WakeRecordingPlaceStore(InMemoryPlaceStore):
         self.published.append(signal)
         await super().publish(signal)
 
-    def standings_woken(self) -> list[str]:
-        """The accounts whose listen on their standing was woken, in the order of the wakes."""
+    def woken_on(self, uri: str) -> list[str]:
+        """The accounts whose listen on `uri` was woken, in the order of the wakes."""
         return [
             signal.principal.sub
             for signal in self.published
-            if isinstance(signal, ResourceChange) and signal.uri == STANDING_URI
+            if isinstance(signal, ResourceChange) and signal.uri == uri
         ]
+
+    def standings_woken(self) -> list[str]:
+        """The accounts whose listen on their standing was woken, in the order of the wakes."""
+        return self.woken_on(STANDING_URI)
+
+    def windows_woken(self) -> list[str]:
+        """The accounts whose listen on the centre's window was woken, in the order of the wakes."""
+        return self.woken_on(place_window_uri(CENTRE))
 
 
 class LeaseFactsLosingPlaceStore(InMemoryPlaceStore):
@@ -284,11 +298,11 @@ def serve_the_centre(
     serve_and_run(build_directory, issuer, run_the_app, **outside)
 
 
-def put_in_the_book(entry: BookEntry) -> None:
-    """The entry as the agent's row, written the way the app writes it."""
+def put_in_the_book(entry: BookEntry, agent: str = AGENT_SUBJECT) -> None:
+    """The entry as the row of `agent`, written the way the app writes it."""
     with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
-        book.entries([AGENT_SUBJECT])
-        book.save(AGENT_SUBJECT, entry)
+        book.entries([agent])
+        book.save(agent, entry)
 
 
 def the_seats_hold() -> Mapping[str, Seat]:
