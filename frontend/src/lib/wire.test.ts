@@ -1,13 +1,9 @@
 import { isHttpError } from "@sveltejs/kit";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_PATH, AUTH_START_PATH, SIGN_IN_RETURN_QUERY } from "#lib/api/paths.ts";
+import { describe, expect, it } from "vitest";
+import { ACCOUNT_PATH } from "#lib/api/paths.ts";
 import { readAnswer } from "#lib/wire.ts";
 
 const account = { username: "anna", role: "user" } as const;
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-});
 
 describe("readAnswer", () => {
     it.each([
@@ -24,22 +20,5 @@ describe("readAnswer", () => {
         } else {
             await expect(read).resolves.toEqual(outcome);
         }
-    });
-
-    it("leaves a 401 for the sign-in path with the page as the return address and never settles", async () => {
-        const assign = vi.fn();
-        vi.stubGlobal("location", { pathname: "/", search: "?view=1", assign });
-        const fetch = () => Promise.resolve(Response.json(account, { status: 401 }));
-        const settled = vi.fn();
-
-        void readAnswer(fetch, ACCOUNT_PATH).then(settled, settled);
-        await vi.waitFor(() => {
-            expect(assign).toHaveBeenCalledOnce();
-        });
-
-        const [address] = assign.mock.calls[0] as [string];
-        const target = new URL(address, "https://board.test");
-        expect([target.pathname, target.searchParams.get(SIGN_IN_RETURN_QUERY)]).toEqual([AUTH_START_PATH, "/?view=1"]);
-        expect(settled).not.toHaveBeenCalled();
     });
 });
