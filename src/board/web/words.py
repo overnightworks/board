@@ -21,6 +21,7 @@ type Key = Literal[
     'decisions.undoYes',
     'decisions.undoNo',
     'decisions.sameAsToday',
+    'decisions.today',
     'logout.button',
     'error.read',
 ]
@@ -58,6 +59,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'decisions.undoYes': 'Ja:',
         'decisions.undoNo': 'Nein:',
         'decisions.sameAsToday': 'Bleibt wie heute',
+        'decisions.today': 'So ist es heute',
         'logout.button': 'Abmelden',
         'error.read': 'Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.',
     },
@@ -76,6 +78,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'decisions.undoYes': 'Yes:',
         'decisions.undoNo': 'No:',
         'decisions.sameAsToday': 'Same as today',
+        'decisions.today': 'As it is today',
         'logout.button': 'Log out',
         'error.read': 'Your decisions could not be loaded. Please reload the page.',
     },

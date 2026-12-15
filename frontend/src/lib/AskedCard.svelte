@@ -2,6 +2,7 @@
     import { AiMark } from "overnightworks-design";
     import type { components } from "#lib/api/types.ts";
     import { OPTION_LETTERS } from "#lib/api/paths.ts";
+    import CardPictures from "#lib/CardPictures.svelte";
     import type { Words } from "#lib/words/de.ts";
 
     type Props = { asked: components["schemas"]["AskedCard"]; words: Words; language: string };
@@ -29,6 +30,7 @@
     </summary>
     <div class="detail">
         <p class="problem">{asked.card.problem}</p>
+        <CardPictures picture={asked.card.picture} caption={asked.card.caption} {words} today />
         <ol class="options">
             {#each options as { option, letter }, index (index)}
                 <li class="option" class:recommended={letter === asked.card.recommended}>
@@ -58,6 +60,7 @@
                                 <dd>{asked.card.reason}</dd>
                             {/if}
                         </dl>
+                        <CardPictures picture={option.picture} caption={option.caption} {words} />
                     </div>
                 </li>
             {/each}
