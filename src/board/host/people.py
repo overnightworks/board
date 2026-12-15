@@ -2,7 +2,7 @@
 realm that holds the people token. The caller is an admin's access token on a machine path of the bearer gate; Board
 supplies the holdings and the client to webauth's `install`, and writes no route, body or token check of its own."""
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
@@ -16,7 +16,7 @@ from board.web.centre import wake_changed
 from board.web.centre_people import centre_census, centre_export, take_off_the_book
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from types import TracebackType
 
     from webauth.ports import AccountKind, HeldExport, PersonCounts, PersonHoldings
 
@@ -58,21 +58,37 @@ class PersonOnTheCentre(CentreHoldings):
     def census(self, book: PostgresCentreBook, subject: str) -> PersonCounts:
         return centre_census(book, subject)
 
-    @contextmanager
     @override
-    def erasing(self, subject: str) -> Generator[TakeOff]:
-        acts = self._acts
-        snapshot = from_thread.run(acts.snapshot)
-        changes: list[Change] = []
+    def erasing(self, subject: str) -> AbstractContextManager[TakeOff]:
+        return _Erasing(self._acts, subject)
 
-        def take_off(book: PostgresCentreBook, kind: AccountKind) -> PersonCounts:
-            counts, change = take_off_the_book(book, subject, kind, snapshot, acts.issuer)
-            changes.append(change)
-            return counts
 
-        yield take_off
-        for change in changes:
-            from_thread.run(wake_changed, acts.wake, acts.issuer, change, snapshot)
+class _Erasing(AbstractContextManager["TakeOff"]):
+    """One erasure's step and its wake: the snapshot is read at the start and what the step changed wakes on a block that
+    ends without a failure, so a failed erasure wakes nothing."""
+
+    def __init__(self, acts: CentreActs, subject: str) -> None:
+        self._acts = acts
+        self._subject = subject
+        self._snapshot = from_thread.run(acts.snapshot)
+        self._changes: list[Change] = []
+
+    @override
+    def __enter__(self) -> TakeOff:
+        return self._take_off
+
+    @override
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc_value: BaseException | None, traceback: TracebackType | None
+    ) -> None:
+        if exc_type is None:
+            for change in self._changes:
+                from_thread.run(wake_changed, self._acts.wake, self._acts.issuer, change, self._snapshot)
+
+    def _take_off(self, book: PostgresCentreBook, kind: AccountKind) -> PersonCounts:
+        counts, change = take_off_the_book(book, self._subject, kind, self._snapshot, self._acts.issuer)
+        self._changes.append(change)
+        return counts
 
 
 def build_people(realm: RealmSettings, holdings: PersonHoldings) -> PeopleMount | None:
