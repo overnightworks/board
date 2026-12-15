@@ -1,0 +1,8 @@
+claim_id = "cd68595bd84b4ab8bb4f34d06306cc32"
+agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+role = "builder"
+base = "e7fe535463564169d096c19d8b58868f2136b187"
+branch = "claude/issue-208-an-opened-card-shows-its-pictures"
+scope = ["docs/ARCHITECTURE.md", "frontend/src/lib/AskedCard.svelte", "frontend/src/lib/CardPictures.svelte", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/words", "src/board/web/words.py", "tests/e2e/test_render_decisions.py", "tests/support/card.py"]
+opened_commit = "a90510f7c7c706ccf5597625aa6b92d949ede9db"
+whole_reason = "One view change: the picture component, its catalog words and their generated modules, its e2e proof and its architecture line go together."
