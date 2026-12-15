@@ -55,6 +55,7 @@ class RunningBoard:
     """A Board that `board serve` composed over a migrated database, reached at `origin`."""
 
     origin: str
+    issuer_url: str
     issuer: FakeIssuer
     person: PersonAtTheIssuer
     session_cookie_name: str

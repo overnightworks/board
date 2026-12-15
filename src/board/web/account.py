@@ -1,8 +1,8 @@
-"""The signed-in account's own address: who it is and whether it administers."""
+"""The signed-in account's own address: who it is, whether it administers, and where the realm's account console is."""
 
 from typing import TYPE_CHECKING, Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from webauth.admission import AppRole
 from webauth.dependencies import current_user
@@ -17,14 +17,25 @@ ACCOUNT_PATH = "/api/account"
 class AccountAnswer(BaseModel):
     username: str
     role: AppRole
+    account_console_url: str
 
 
 router = APIRouter()
 
 
 @router.get(ACCOUNT_PATH)
-def account(user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AccountAnswer:
-    return AccountAnswer(username=user.username, role=AppRole(user.role))
+def account(request: Request, user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AccountAnswer:
+    account_console_url: str = request.app.state.account_console_url
+    return AccountAnswer(
+        username=user.username,
+        role=AppRole(user.role),
+        account_console_url=account_console_url,
+    )
+
+
+def install_account(app: FastAPI, bound_issuer: str) -> None:
+    """Puts the realm's account console, `{bound_issuer}/account`, on `app` for the route to answer."""
+    app.state.account_console_url = f"{bound_issuer}/account"
 
 
 def serve_account(app: FastAPI) -> None:

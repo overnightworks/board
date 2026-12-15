@@ -6,4 +6,5 @@ export const words: Words = {
     "home.title": "ACO Centre",
     "home.lead": "Board will be the hosted centre for decisions, roles and sessions that aco serves.",
     "logout.button": "Log out",
+    "error.read": "The centre could not be loaded. Please reload the page.",
 };

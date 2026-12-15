@@ -115,7 +115,8 @@ def board(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             thread = started_board(environment, listener, issuer)
             try:
                 assert thread.app is not None
-                yield RunningBoard(origin, issuer, person, installed_web_auth_config(thread.app).session_cookie_name)
+                session_cookie_name = installed_web_auth_config(thread.app).session_cookie_name
+                yield RunningBoard(origin, issuer_url, issuer, person, session_cookie_name)
             finally:
                 thread.stop()
     assert thread.failure is None or (isinstance(thread.failure, SystemExit) and thread.failure.code in (None, 0))

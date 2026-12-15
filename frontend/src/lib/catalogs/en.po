@@ -14,3 +14,7 @@ msgstr "Board will be the hosted centre for decisions, roles and sessions that a
 msgctxt "logout.button"
 msgid "Abmelden"
 msgstr "Log out"
+
+msgctxt "error.read"
+msgid "Die Zentrale konnte nicht geladen werden. Bitte lade die Seite neu."
+msgstr "The centre could not be loaded. Please reload the page."

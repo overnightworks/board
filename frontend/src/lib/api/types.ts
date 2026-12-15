@@ -96,6 +96,8 @@ export interface components {
     schemas: {
         /** AccountAnswer */
         AccountAnswer: {
+            /** Account Console Url */
+            account_console_url: string;
             role: components["schemas"]["AppRole"];
             /** Username */
             username: string;

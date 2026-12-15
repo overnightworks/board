@@ -34,13 +34,13 @@
 </svelte:head>
 <svelte:window onkeydown={closeOnEscape} onclick={closeOnOutsideClick} />
 
-<div class="rail">
+<nav class="rail" aria-label={data.words["home.title"]}>
     <div class="account">
         {#if menuOpen}
             <div class="popover">
                 <AccountMenu
                     name={data.account.username}
-                    accountHref="/"
+                    accountHref={data.account.account_console_url}
                     onAccountOpen={() => (menuOpen = false)}
                     appRows={[]}
                     theme={{ choice: themeChoice, onChange: chooseTheme }}
@@ -61,7 +61,7 @@
             <span class="name">{data.account.username}</span>
         </button>
     </div>
-</div>
+</nav>
 
 <main>
     <h1>{data.words["home.title"]}</h1>
@@ -75,7 +75,7 @@
         display: flex;
         flex-direction: column;
         justify-content: flex-end;
-        width: 256px;
+        width: 248px;
         padding: 8px;
         box-sizing: border-box;
         border-right: 1px solid var(--border);
@@ -128,23 +128,36 @@
         white-space: nowrap;
     }
     main {
-        margin-left: 256px;
+        margin-left: 248px;
         padding: 0 24px;
     }
-    @media (max-width: 640px) {
+    @media (max-width: 820px) {
         .rail {
             position: static;
+            flex-direction: row;
+            justify-content: flex-end;
+            align-items: center;
             width: auto;
+            height: 54px;
             border-right: 0;
             border-bottom: 1px solid var(--border);
         }
+        .account {
+            max-width: 100%;
+        }
+        .me {
+            width: auto;
+        }
         .popover {
             top: 100%;
+            right: 0;
             bottom: auto;
+            left: auto;
             margin: 4px 0 0;
         }
         main {
             margin-left: 0;
+            padding: 0 14px;
         }
     }
 </style>
