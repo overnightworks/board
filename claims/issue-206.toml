@@ -1,5 +1,5 @@
 claim_id = "f3a1b0b4085d441ca10bef08bedfc43f"
-agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
 role = "builder"
 base = "854714e539ab19c222cf853e4a67db9dac558168"
 branch = "claude/issue-206-e2e-tests-share-a-sign-in-budget"
