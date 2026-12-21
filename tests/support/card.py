@@ -67,10 +67,12 @@ PICTURE_TEXT = "Zeichnung-7f3a91"
 PICTURE_CAPTION = "So sieht der Sprung aus."
 
 
-def picture(label: str) -> str:
-    """An SVG of the size and shape aco's card contract accepts, whose one `<text>` is `label`."""
+def picture(label: str, *, namespaced: bool = True) -> str:
+    """An SVG of the size and shape aco's card contract accepts, whose one `<text>` is `label`. The contract takes inline
+    SVG, so a picture need not declare its namespace."""
+    namespace = ' xmlns="http://www.w3.org/2000/svg"' if namespaced else ""
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60">'
+        f'<svg{namespace} viewBox="0 0 120 60">'
         '<rect width="120" height="60" fill="#fff"/>'
         f'<text x="10" y="35" fill="#123">{label}</text></svg>'
     )
@@ -81,7 +83,7 @@ def pictured_card() -> JsonObject:
     pictured = card()
     options = cast("list[JsonObject]", pictured["options"])
     for index, option in enumerate(options):
-        option["picture"] = picture(f"{PICTURE_TEXT}-{index}")
+        option["picture"] = picture(f"{PICTURE_TEXT}-{index}", namespaced=index == 0)
         option["caption"] = f"{PICTURE_CAPTION} {index}"
     return {
         **pictured,

@@ -4,9 +4,17 @@
     type Props = { picture: string | undefined; caption: string | undefined; words: Words; today?: boolean };
     const { picture, caption, words, today = false }: Props = $props();
 
-    // An <img> never runs the SVG's script or styles, and the markup never becomes part of the page's DOM.
+    // An <img> loads only standalone XML, which inline SVG need not be. The HTML parser reads it into an inert
+    // document, so the markup never becomes part of the page's DOM, and an <img> never runs its script or styles.
+    function standalone(markup: string): string {
+        const { body } = new DOMParser().parseFromString(markup, "text/html");
+        return new XMLSerializer().serializeToString(body.firstElementChild ?? body);
+    }
+
     const source = $derived(
-        picture === undefined ? undefined : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture)}`,
+        picture === undefined
+            ? undefined
+            : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(standalone(picture))}`,
     );
 </script>
 
