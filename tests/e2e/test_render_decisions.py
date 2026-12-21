@@ -7,7 +7,7 @@ sign-in."""
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 from design.testing import STANDARD_SIZES, assert_render_pass
@@ -179,6 +179,24 @@ def test_an_opened_card_shows_its_pictures_as_images_with_their_captions(home: P
         *(option["caption"] for option in cast("list[dict[str, str]]", asked["options"])),
     ):
         expect(row.get_by_text(caption)).to_be_visible()
+
+
+def test_each_picture_shows_its_own_drawing_with_its_own_caption(home: Page, items: Items) -> None:
+    row = row_of(home, items.pictured)
+    asked = pictured_card()
+    captions = [
+        str(asked["caption"]),
+        *(option["caption"] for option in cast("list[dict[str, str]]", asked["options"])),
+    ]
+
+    row.locator("summary").click()
+
+    figures = row.locator("figure")
+    expect(figures).to_have_count(len(captions))
+    for index, (label, caption) in enumerate(zip(("today", "0", "1"), captions, strict=True)):
+        figure = figures.nth(index)
+        assert f"{PICTURE_TEXT}-{label}" in unquote(str(figure.locator("img").get_attribute("src")))
+        expect(figure.get_by_text(caption, exact=True)).to_be_visible()
 
 
 def test_a_pictures_text_never_enters_the_page(home: Page, items: Items) -> None:
