@@ -1,5 +1,5 @@
 claim_id = "cd68595bd84b4ab8bb4f34d06306cc32"
-agent = "Claude 224c1779-ac6d-433c-8124-4251f22c6b98"
+agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
 role = "builder"
 base = "e7fe535463564169d096c19d8b58868f2136b187"
 branch = "claude/issue-208-an-opened-card-shows-its-pictures"
