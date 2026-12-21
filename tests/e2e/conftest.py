@@ -146,7 +146,7 @@ def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFact
 
 @pytest.fixture(scope="module", params=LANGUAGES)
 def language(request: pytest.FixtureRequest) -> Language:
-    """The language a module of signed-in tests runs in, one sign-in per language for the module."""
+    """The language a module of signed-in tests runs in; `sessions` signs a person in once, whatever the language."""
     return request.param
 
 

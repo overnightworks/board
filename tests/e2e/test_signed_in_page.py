@@ -1,6 +1,6 @@
 """The signed-in page's shell in Chromium, in each language: its column at each standard width, the views' navigation
-and the account's place, the account row's address, and the words of a read that failed. One sign-in per language
-serves the module: Board spends a budget on each sign-in."""
+and the account's place, the account row's address, and the words of a read that failed. One person signs in once, and
+both languages reuse that session."""
 
 from typing import TYPE_CHECKING
 
