@@ -1,8 +1,7 @@
 <script lang="ts">
-    import type { Words } from "#lib/words/de.ts";
-
-    type Props = { picture: string | undefined; caption: string | undefined; words: Words; today?: boolean };
-    const { picture, caption, words, today = false }: Props = $props();
+    type Picture = { name: string; picture?: string | undefined; caption?: string | undefined };
+    type Props = { pictures: Picture[] };
+    const { pictures }: Props = $props();
 
     // An <img> loads only standalone XML, which inline SVG need not be. The HTML parser reads it into an inert
     // document, so the markup never becomes part of the page's DOM, and an <img> never runs its script or styles.
@@ -11,50 +10,64 @@
         return new XMLSerializer().serializeToString(body.firstElementChild ?? body);
     }
 
-    const source = $derived(
-        picture === undefined
-            ? undefined
-            : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(standalone(picture))}`,
+    function source(markup: string): string {
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(standalone(markup))}`;
+    }
+
+    const tiles = $derived(
+        pictures.flatMap(({ name, picture, caption }) =>
+            picture === undefined ? [] : [{ name, caption, source: source(picture) }],
+        ),
     );
 </script>
 
-{#if source !== undefined}
-    <figure class="picture">
-        {#if today}
-            <p class="label">{words["decisions.today"]}</p>
-        {/if}
-        <img src={source} alt="" />
-        {#if caption !== undefined}
-            <figcaption>{caption}</figcaption>
-        {/if}
-    </figure>
+{#if tiles.length > 0}
+    <div class="pictures">
+        {#each tiles as tile, index (index)}
+            <figure>
+                <img src={tile.source} alt="" />
+                <figcaption>
+                    <span class="name">{tile.name}</span>
+                    {#if tile.caption !== undefined}
+                        <span>{tile.caption}</span>
+                    {/if}
+                </figcaption>
+            </figure>
+        {/each}
+    </div>
 {/if}
 
 <style>
-    .picture {
+    .pictures {
         display: grid;
-        gap: 6px;
-        justify-items: start;
-        margin: 10px 0 0;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 240px));
+        align-items: start;
+        gap: 14px;
+        margin: 16px 0 4px;
     }
-    .label {
+    figure {
+        display: grid;
+        gap: 7px;
         margin: 0;
-        color: var(--text-muted);
-        font-size: 12px;
-        font-weight: 600;
     }
     img {
-        max-width: 100%;
+        box-sizing: border-box;
+        width: 100%;
         max-height: 260px;
         padding: 8px;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: 10px;
         background: light-dark(var(--surface), var(--text));
     }
     figcaption {
-        max-width: 72ch;
+        display: grid;
+        gap: 2px;
         color: var(--text-muted);
         font-size: 13px;
         line-height: 19px;
+    }
+    .name {
+        font-size: 12.5px;
+        font-weight: 600;
     }
 </style>

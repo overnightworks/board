@@ -199,6 +199,34 @@ def test_each_picture_shows_its_own_drawing_with_its_own_caption(home: Page, ite
         expect(figure.get_by_text(caption, exact=True)).to_be_visible()
 
 
+@SIZES
+def test_the_pictures_stand_in_one_row_between_the_problem_and_the_options_each_naming_its_option(
+    home: Page, language: Language, size: Size, items: Items
+) -> None:
+    home.set_viewport_size(size)
+    row = row_of(home, items.pictured)
+    asked = pictured_card()
+    options = cast("list[dict[str, str]]", asked["options"])
+
+    row.locator("summary").click()
+
+    figures = row.locator("figure")
+    expect(figures).to_have_count(3)
+    names = [text(language, "decisions.today"), f"A · {options[0]['name']}", f"B · {options[1]['name']}"]
+    for index, name in enumerate(names):
+        expect(figures.nth(index).get_by_text(name, exact=True)).to_be_visible()
+    boxes = [box for figure in figures.all() if (box := figure.bounding_box())]
+    problem = row.get_by_text(str(asked["problem"])).bounding_box()
+    first_option = row.get_by_role("listitem").first.bounding_box()
+    assert problem
+    assert first_option
+    assert problem["y"] + problem["height"] <= min(box["y"] for box in boxes)
+    assert max(box["y"] + box["height"] for box in boxes) <= first_option["y"]
+    assert all(box["x"] + box["width"] <= size["width"] for box in boxes)
+    if size == DESKTOP:
+        assert len({box["y"] for box in boxes}) == 1
+
+
 def test_a_pictures_text_never_enters_the_page(home: Page, items: Items) -> None:
     row_of(home, items.pictured).locator("summary").click()
     expect(row_of(home, items.pictured).locator("img")).to_have_count(3)

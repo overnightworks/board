@@ -14,6 +14,14 @@
     const options = $derived(
         asked.card.options.map((option, index) => ({ option, letter: OPTION_LETTERS.charAt(index) })),
     );
+    const pictures = $derived([
+        { name: words["decisions.today"], picture: asked.card.picture, caption: asked.card.caption },
+        ...options.map(({ option, letter }) => ({
+            name: `${letter} · ${option.name}`,
+            picture: option.picture,
+            caption: option.caption,
+        })),
+    ]);
 </script>
 
 <details class="asked">
@@ -30,7 +38,7 @@
     </summary>
     <div class="detail">
         <p class="problem">{asked.card.problem}</p>
-        <CardPictures picture={asked.card.picture} caption={asked.card.caption} {words} today />
+        <CardPictures {pictures} />
         <ol class="options">
             {#each options as { option, letter }, index (index)}
                 <li class="option" class:recommended={letter === asked.card.recommended}>
@@ -60,7 +68,6 @@
                                 <dd>{asked.card.reason}</dd>
                             {/if}
                         </dl>
-                        <CardPictures picture={option.picture} caption={option.caption} {words} />
                     </div>
                 </li>
             {/each}
