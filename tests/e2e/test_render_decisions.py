@@ -1,8 +1,7 @@
 """The Decisions view in Chromium, in each language at each standard width: the cards that name the signed-in person as
 listener show as rows, a row opens in place to its problem and options and holds nothing to press, the page reads again
 when it becomes visible, and a read after the session ended goes to sign-in. The empty text is judged with the page's
-other words in `test_render_languages`. One sign-in per language serves the cards tests: Board spends a budget on each
-sign-in."""
+other words in `test_render_languages`. Each language's listener signs in once for the cards tests."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
