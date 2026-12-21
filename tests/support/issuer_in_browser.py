@@ -4,6 +4,7 @@ server on loopback that answers the redirects the real issuer would send."""
 
 import json
 from dataclasses import dataclass, field
+from ipaddress import ip_network
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
@@ -62,9 +63,25 @@ class RunningBoard:
     session_cookie_name: str
 
 
+# Benchmarking addresses, which name no real client.
+_CLIENT_ADDRESSES = ip_network("198.18.0.0/15").hosts()
+
+
+def browser_context(browser: Browser, language: str, storage_state: StorageState | None = None) -> BrowserContext:
+    """A context in `language` that names a client address of its own to a board that trusts loopback as its front, so
+    what it draws on the sign-in budget leaves every other context's budget whole."""
+    # The issuer's pages answer over a certificate the test made.
+    return browser.new_context(
+        locale=language,
+        ignore_https_errors=True,
+        storage_state=storage_state,
+        extra_http_headers={"X-Forwarded-For": str(next(_CLIENT_ADDRESSES))},
+    )
+
+
 class SignedInSessions:
     """The sessions of one served board: each person signs in once, and every context after that carries the session
-    cookie, so the sign-in budget of the server is spent once per person and not once per test."""
+    cookie, so a module walks the sign-in once per person and not once per test."""
 
     def __init__(self, browser: Browser, board: RunningBoard) -> None:
         self._browser = browser
@@ -76,12 +93,11 @@ class SignedInSessions:
         of its own."""
         if subject not in self._states:
             self._states[subject] = self._sign_in(subject, language)
-        return self._browser.new_context(locale=language, ignore_https_errors=True, storage_state=self._states[subject])
+        return browser_context(self._browser, language, self._states[subject])
 
     def _sign_in(self, subject: str, language: str) -> StorageState:
         self._board.person.start_over(subject)
-        # The issuer's pages answer over a certificate the test made.
-        with self._browser.new_context(locale=language, ignore_https_errors=True) as context:
+        with browser_context(self._browser, language) as context:
             page = context.new_page()
             page.goto(self._board.origin)
             page.wait_for_url(f"{self._board.origin}/")
