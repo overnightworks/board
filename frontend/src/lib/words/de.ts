@@ -17,6 +17,7 @@ export type Words = {
     readonly "decisions.undoYes": string;
     readonly "decisions.undoNo": string;
     readonly "decisions.sameAsToday": string;
+    readonly "decisions.today": string;
     readonly "logout.button": string;
     readonly "error.read": string;
 };
@@ -36,6 +37,7 @@ export const words: Words = {
     "decisions.undoYes": "Ja:",
     "decisions.undoNo": "Nein:",
     "decisions.sameAsToday": "Bleibt wie heute",
+    "decisions.today": "So ist es heute",
     "logout.button": "Abmelden",
     "error.read": "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.",
 };

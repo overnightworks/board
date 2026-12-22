@@ -59,6 +59,10 @@ msgctxt "decisions.sameAsToday"
 msgid "Bleibt wie heute"
 msgstr ""
 
+msgctxt "decisions.today"
+msgid "So ist es heute"
+msgstr ""
+
 msgctxt "logout.button"
 msgid "Abmelden"
 msgstr ""
