@@ -1,8 +1,0 @@
-claim_id = "12ce769e010742759a3e789dc156e630"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "de8b6e4aa1bc6fce24814ef306f069563ce6d69e"
-branch = "claude/issue-221-each-fact-of-the-centre-s-code-has-one-o"
-scope = ["src/board/web/account.py", "src/board/web/api.py", "src/board/web/calling.py", "src/board/web/centre.py", "src/board/web/decisions.py", "src/board/web/invitation.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_mcp_invitation_migrated_database.py", "tests/host/test_mcp_keep_conformance_migrated_database.py", "tests/host/test_people_centre_migrated_database.py", "tests/support/calling.py", "tests/web/test_invitation.py"]
-opened_commit = "acddb38286ea21c52a27f2d821074003355c395b"
-whole_reason = "Each part is a few lines in the same three centre modules and their tests, so separate lanes would only meet each other."
