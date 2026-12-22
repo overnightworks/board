@@ -5,7 +5,7 @@ install:
 
 lint:
 	uv run ruff check .
-	uv run ruff format --check src tests
+	uv run ruff format --check .
 	uv run pyright
 	PYTHONPATH=src uv run lint-imports
 	$(MAKE) words-check
@@ -29,7 +29,7 @@ words-check:
 
 format:
 	uv run ruff check --fix .
-	uv run ruff format src tests
+	uv run ruff format .
 
 test:
 	uv run pytest -n 4 -m "not e2e and not integration"
