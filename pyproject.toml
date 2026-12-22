@@ -87,7 +87,7 @@ select = [
     "SLF",    # flake8-self
     "PT",     # flake8-pytest-style
 ]
-# quality owns S and T20 and vulture owns V; their noqa lines would read as unused here
+# quality owns S, T20 and V; their noqa lines would read as unused here
 external = ["S", "T20", "V"]
 
 [tool.ruff.lint.flake8-type-checking]
@@ -171,12 +171,6 @@ show_missing = true
 # the code runs under plain pytest, which judges no floor.
 fail_under = 100
 
-# --- Vulture ---
-
-[tool.vulture]
-paths = ["src/board"]
-min_confidence = 80
-
 # --- Import contracts ---
 
 [tool.importlinter]
@@ -226,5 +220,4 @@ dev = [
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.0",
     "trustme>=1.2.1",
-    "vulture>=2.15",
 ]
