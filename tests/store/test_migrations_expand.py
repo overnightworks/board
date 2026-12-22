@@ -228,26 +228,23 @@ DROP_FIRST: Final = "ALTER TABLE added DROP COLUMN first"
 DROP_SECOND: Final = "ALTER TABLE added DROP COLUMN second"
 # Writes the floor's current value again.
 RESTATE_THE_FLOOR: Final = "UPDATE release_floor SET revision = revision"
-
-
-def move_the_floor_to(revision: str) -> str:
-    return f"UPDATE release_floor SET revision = '{revision}'"
+MOVE_THE_FLOOR_TO_THE_SECOND: Final = "UPDATE release_floor SET revision = 'later_2'"
 
 
 @pytest.mark.parametrize(
     ("revisions", "reported"),
     [
         pytest.param([TABLE], [], id="an-expanding-step-writes-nothing"),
-        pytest.param([TABLE, (DROP_FIRST, move_the_floor_to("later_2"))], [], id="a-contraction-raises-the-floor"),
+        pytest.param([TABLE, (DROP_FIRST, MOVE_THE_FLOOR_TO_THE_SECOND)], [], id="a-contraction-raises-the-floor"),
         pytest.param([TABLE, (DROP_FIRST, RESTATE_THE_FLOOR)], [], id="a-contraction-writes-the-floor-again"),
         pytest.param(
-            [TABLE, (DROP_FIRST, move_the_floor_to("later_2")), (DROP_SECOND, move_the_floor_to("later_2"))],
+            [TABLE, (DROP_FIRST, MOVE_THE_FLOOR_TO_THE_SECOND), (DROP_SECOND, MOVE_THE_FLOOR_TO_THE_SECOND)],
             [],
             id="a-second-contraction-writes-the-first-ones-floor-again",
         ),
         pytest.param([TABLE, (DROP_FIRST,)], ["later_2"], id="a-contraction-leaves-the-row-untouched"),
         pytest.param(
-            [TABLE, (DROP_FIRST, move_the_floor_to("later_2")), (DROP_SECOND,)],
+            [TABLE, (DROP_FIRST, MOVE_THE_FLOOR_TO_THE_SECOND), (DROP_SECOND,)],
             ["later_3"],
             id="a-contraction-relies-on-the-one-before-it",
         ),
@@ -256,9 +253,9 @@ def move_the_floor_to(revision: str) -> str:
             ["later_2"],
             id="an-update-matches-no-row",
         ),
-        pytest.param([(move_the_floor_to("0006"),)], ["later_1"], id="the-floor-goes-back"),
-        pytest.param([(move_the_floor_to("nope"),)], ["later_1"], id="the-floor-is-misspelt"),
-        pytest.param([(move_the_floor_to("later_2"),), ()], ["later_1"], id="the-floor-runs-ahead-of-its-step"),
+        pytest.param([("UPDATE release_floor SET revision = '0006'",)], ["later_1"], id="the-floor-goes-back"),
+        pytest.param([("UPDATE release_floor SET revision = 'nope'",)], ["later_1"], id="the-floor-is-misspelt"),
+        pytest.param([(MOVE_THE_FLOOR_TO_THE_SECOND,), ()], ["later_1"], id="the-floor-runs-ahead-of-its-step"),
         pytest.param([("DELETE FROM release_floor",)], ["later_1"], id="the-floor-row-is-deleted"),
         pytest.param([("DROP TABLE release_floor",)], ["later_1"], id="the-floor-table-is-dropped"),
     ],

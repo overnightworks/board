@@ -12,7 +12,7 @@ from board.store.postgres import database_engine
 from tests.support.migrations import floor_row, upgrade_database
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
     from alembic.config import Config
     from sqlalchemy import Connection
@@ -50,6 +50,10 @@ RULES: Final = text("""
     WHERE c.relnamespace = 'public'::regnamespace AND i.indisunique
       AND NOT EXISTS (SELECT FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
 """)
+
+
+# What the walk tells the author of a step to add.
+DECLARATION: Final = "op.execute(\"UPDATE release_floor SET revision = '<revision>'\")"
 
 
 @dataclass(frozen=True)
@@ -90,30 +94,47 @@ def catalog(connection: Connection) -> Catalog:
 def taken_away(before: Catalog, after: Catalog) -> list[str]:
     """Each thing the release before may use that is gone or tighter in `after`, measured against what existed in
     `before`."""
-    old_tables = {table for table, _ in before.columns}
-    found: list[str] = []
+    return sorted(
+        [
+            *_columns_gone_or_changed(before, after),
+            *_columns_newly_required(before, after),
+            *_rules_lost_or_gained(before, after),
+        ]
+    )
+
+
+def _columns_gone_or_changed(before: Catalog, after: Catalog) -> Iterator[str]:
     for (table, name), old in before.columns.items():
         new = after.columns.get((table, name))
         if new is None:
-            found.append(f"{table}.{name} is dropped or renamed")
+            yield f"{table}.{name} is dropped or renamed"
             continue
         if new.type_name != old.type_name:
-            found.append(f"{table}.{name} changes its type")
+            yield f"{table}.{name} changes its type"
         if old.server_default is not None and new.server_default != old.server_default:
-            found.append(f"{table}.{name} loses or changes its server default")
+            yield f"{table}.{name} loses or changes its server default"
+
+
+def _columns_newly_required(before: Catalog, after: Catalog) -> Iterator[str]:
+    old_tables = {table for table, _ in before.columns}
     for (table, name), new in after.columns.items():
+        if not new.required:
+            continue
         old = before.columns.get((table, name))
-        if old is not None and new.required and not old.required:
-            found.append(f"{table}.{name} becomes NOT NULL")
-        if old is None and table in old_tables and new.required and new.server_default is None:
-            found.append(f"{table}.{name} is new and NOT NULL without a default")
-    found.extend(f"{rule.table} loses {rule.definition}" for rule in before.rules - after.rules if rule.kind != "c")
-    found.extend(
-        f"{rule.table} gains {rule.definition}"
-        for rule in after.rules - before.rules
-        if any((rule.table, name) in before.columns for name in rule.columns) or rule.holds_rows_of in old_tables
-    )
-    return sorted(found)
+        if old is None:
+            if table in old_tables and new.server_default is None:
+                yield f"{table}.{name} is new and NOT NULL without a default"
+        elif not old.required:
+            yield f"{table}.{name} becomes NOT NULL"
+
+
+def _rules_lost_or_gained(before: Catalog, after: Catalog) -> Iterator[str]:
+    old_tables = {table for table, _ in before.columns}
+    # A check the older release already met binds it no more once it is gone.
+    yield from (f"{rule.table} loses {rule.definition}" for rule in before.rules - after.rules if rule.kind != "c")
+    for rule in after.rules - before.rules:
+        if any((rule.table, name) in before.columns for name in rule.columns) or rule.holds_rows_of in old_tables:
+            yield f"{rule.table} gains {rule.definition}"
 
 
 def walk(config: Config) -> list[str]:
@@ -137,9 +158,9 @@ def walk(config: Config) -> list[str]:
             if taken and floor_after.written_by == floor_before.written_by:
                 problems.append(
                     f"{revision} takes something away without writing the release floor: {'; '.join(taken)}. Add "
-                    "op.execute(\"UPDATE release_floor SET revision = '<revision>'\") to its upgrade(), naming the "
-                    "oldest revision from which on every released image works on the new schema, never below the "
-                    f"current floor {floor_before.revision!r}; docs/ARCHITECTURE.md says how to choose it."
+                    f"{DECLARATION} to its upgrade(), naming the oldest revision from which on every released image "
+                    f"works on the new schema, never below the current floor {floor_before.revision!r}; "
+                    "docs/ARCHITECTURE.md says how to choose it."
                 )
             if floor_after.revision not in chain[chain.index(floor_before.revision) : position + 1]:
                 return [
