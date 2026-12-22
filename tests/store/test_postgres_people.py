@@ -1,23 +1,45 @@
 """Board's person holdings against the sign-in lock that every sign-in, logout and token admission takes."""
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, override
 
 import pytest
-from webauth.ports import AccountKind
+from webauth.ports import AccountKind, HeldExport, PersonCounts
 
 from board.store.accounts import LoggingAuditSink
-from board.store.people import PostgresPersonHoldings
+from board.store.people import CentreHoldings, PostgresPersonHoldings
 from board.store.postgres import SIGN_IN_LOCK_KEY, PostgresSignIn
 from tests.support.people import AGENT, PERSON, held, seed_account, seed_card
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from sqlalchemy import Engine
 
+    from board.store.centre import PostgresCentreBook
+    from board.store.people import TakeOff
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.integration
+
+
+class HoldsNothingOnTheCentre(CentreHoldings):
+    """The centre's holdings of a person that hold nothing, so that the erasure is judged on the sign-in lock alone."""
+
+    @override
+    def export(self, book: PostgresCentreBook, subject: str) -> HeldExport:
+        return HeldExport(data={}, withheld=())
+
+    @override
+    def census(self, book: PostgresCentreBook, subject: str) -> PersonCounts:
+        return PersonCounts(kinds=(), affects_others=())
+
+    @contextmanager
+    @override
+    def erasing(self, subject: str) -> Generator[TakeOff]:
+        yield lambda _book, _kind: PersonCounts(kinds=(), affects_others=())
 
 
 def test_an_erasure_waits_for_a_sign_in_entry_that_holds_the_lock_and_then_removes_the_account_its_sessions_and_cards(
@@ -27,7 +49,7 @@ def test_an_erasure_waits_for_a_sign_in_entry_that_holds_the_lock_and_then_remov
     seed_account(migrated_database, AGENT, kind=AccountKind.AGENT)
     seed_card(migrated_database, AGENT, item=1, concerned=[PERSON])
     before = held(migrated_database)
-    holdings = PostgresPersonHoldings(PostgresSignIn(engine, LoggingAuditSink()))
+    holdings = PostgresPersonHoldings(PostgresSignIn(engine, LoggingAuditSink()), HoldsNothingOnTheCentre())
 
     with migrated_database.connect() as holder, ThreadPoolExecutor(max_workers=1) as pool:
         holder.execute("SELECT pg_advisory_lock(%s)", [SIGN_IN_LOCK_KEY])

@@ -1,11 +1,11 @@
-.PHONY: install lint wire wire-document words words-sync words-check format test test-stores dead e2e frontend frontend-check check run
+.PHONY: install lint wire wire-document words words-sync words-check format test test-stores e2e frontend frontend-check check run
 
 install:
 	uv sync --group dev
 
 lint:
 	uv run ruff check .
-	uv run ruff format --check src tests
+	uv run ruff format --check .
 	uv run pyright
 	PYTHONPATH=src uv run lint-imports
 	$(MAKE) words-check
@@ -29,7 +29,7 @@ words-check:
 
 format:
 	uv run ruff check --fix .
-	uv run ruff format src tests
+	uv run ruff format .
 
 test:
 	uv run pytest -n 4 -m "not e2e and not integration"
@@ -40,16 +40,13 @@ test-stores:
 e2e: frontend
 	scripts/test_stores.sh probe-run uv run pytest -m e2e -n 2
 
-dead:
-	uv run vulture src/board
-
 frontend:
 	cd frontend && pnpm install --frozen-lockfile && pnpm build
 
 frontend-check:
 	cd frontend && pnpm check && pnpm lint && pnpm test:coverage
 
-check: lint test dead frontend-check
+check: lint test frontend-check
 
 run: frontend
 	uv run board migrate

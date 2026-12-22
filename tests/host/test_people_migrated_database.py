@@ -16,8 +16,6 @@ from board.config.settings import (
     DATABASE_URL_SETTING,
     LOGIN_GROUP_SETTING,
     PUBLIC_ORIGIN_SETTING,
-    REALM_PREFIX,
-    setting_name,
 )
 from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
 from tests.support.loopback import LOOPBACK_HOST
@@ -25,12 +23,13 @@ from tests.support.people import (
     ADMIN_SUBJECT,
     AGENT,
     ID_TOKEN,
-    PEOPLE_CLIENT_ID,
+    PEOPLE_CLIENT_SETTING,
     PERSON,
     REFRESH_TOKEN,
     Held,
     ask,
     card_hash,
+    counted,
     erase,
     held,
     people_token,
@@ -60,17 +59,14 @@ if TYPE_CHECKING:
 
     from tests.support.scratch_database import ScratchDatabase
 
-PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 BYSTANDER = "subject-ben"
 UNKNOWN = "subject-nobody"
 BROWSER = {"Accept": "application/json"}
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
-
-
-@pytest.fixture(autouse=True)
-def people_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(PEOPLE_CLIENT_SETTING, PEOPLE_CLIENT_ID)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client"),
+]
 
 
 def asked(
@@ -89,23 +85,6 @@ def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatab
     """The store as the admin's browser sign-in leaves it."""
     sign_in(client, issuer, ADMIN_SUBJECT, member_claims(groups=(ADMIN_GROUP,), username="olga"))
     return held(stored)
-
-
-def counted(
-    subject: str, *, dry_run: bool, sessions: int, accounts: int, cards: int = 0, kept_by_others: int = 0
-) -> dict[str, object]:
-    return {
-        "people_erasure": 1,
-        "app": "board",
-        "subject": subject,
-        "dry_run": dry_run,
-        "kinds": [
-            {"kind": "session", "count": sessions},
-            {"kind": "account", "count": accounts},
-            {"kind": "card", "count": cards},
-        ],
-        "affects_others": [{"kind": "card", "count": kept_by_others, "action": "delete"}] if kept_by_others else [],
-    }
 
 
 @pytest.fixture
@@ -155,6 +134,9 @@ def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_an
     assert held(stored) == (
         [row for row in before[0] if row[0] == BYSTANDER],
         [row for row in before[1] if row[1] == BYSTANDER],
+        [],
+        [],
+        [],
         [],
     )
 

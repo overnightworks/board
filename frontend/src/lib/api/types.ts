@@ -218,7 +218,9 @@ export interface components {
         /**
          * ControlRefusal
          * @description The reasons the shared control has a sentence for. ``TRY_AGAIN`` is also the app's own answer
-         *     to a failed read or a reused command id; the core maps ``NO_SHARING_LIST`` onto it.
+         *     to a failed read or a reused command id; ``control_refusal`` maps both ``not_everyone_agreed``
+         *     values onto ``NOT_EVERYONE_AGREED`` and both ``no_sharing_list`` values onto ``TRY_AGAIN``
+         *     (CALLING-24).
          * @enum {string}
          */
         ControlRefusal: "not-allowed" | "owner-absent" | "place-full" | "agent-unavailable" | "not-everyone-agreed" | "try-again";
