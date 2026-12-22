@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 
     from board.web.centre import CentreBook
 
-pytestmark = pytest.mark.usefixtures("sign_in_settings")
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("sign_in_settings")]
 
 EVERYONE_AGREES = a_list_of(VIEWER, OWNER)
 

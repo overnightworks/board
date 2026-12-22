@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
     from webauth.testing import FakeIssuer
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.usefixtures("sign_in_settings")
 @pytest.mark.parametrize(

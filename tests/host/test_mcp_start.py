@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from webauth.testing import FakeIssuer
 
-pytestmark = pytest.mark.usefixtures("sign_in_settings")
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("sign_in_settings")]
 
 
 def the_time() -> datetime:

@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from webauth.testing import FakeIssuer
 
+pytestmark = pytest.mark.integration
+
 NAVIGATION = {"Accept": "text/html"}
 
 
