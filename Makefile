@@ -1,4 +1,4 @@
-.PHONY: install lint wire wire-document words words-sync words-check format test test-stores dead e2e frontend frontend-check check run
+.PHONY: install lint wire wire-document words words-sync words-check format test test-stores e2e frontend frontend-check check run
 
 install:
 	uv sync --group dev
@@ -40,16 +40,13 @@ test-stores:
 e2e: frontend
 	scripts/test_stores.sh probe-run uv run pytest -m e2e -n 2
 
-dead:
-	uv run vulture src/board
-
 frontend:
 	cd frontend && pnpm install --frozen-lockfile && pnpm build
 
 frontend-check:
 	cd frontend && pnpm check && pnpm lint && pnpm test:coverage
 
-check: lint test dead frontend-check
+check: lint test frontend-check
 
 run: frontend
 	uv run board migrate

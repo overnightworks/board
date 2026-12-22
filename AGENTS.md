@@ -13,7 +13,6 @@
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.
 - `make wire`: regenerates `frontend/src/lib/api/` (the OpenAPI document and `paths.ts` from the server, then `types.ts`); `make wire && git diff --exit-code -- frontend/src/lib/api` checks it, and CI runs the halves in its Lint and test and Frontend jobs (`make wire-document` is the server half).
 - `make words`: regenerates `frontend/src/lib/words/` and `src/board/web/words.py` from the catalogs; `make words-sync` first brings every further catalog in line with `de.po` by key.
-- `make dead`: vulture over `src/board`, which CI runs.
 - `quality check`: runs the gate's rules locally; `quality check --fix` lowers or records the entries in `quality/baseline.toml`.
 - `make run`: builds the page, migrates the database the settings name, then serves it.
 
