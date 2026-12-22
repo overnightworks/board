@@ -21,7 +21,7 @@ SHORT_INTERVAL_SECONDS = 0.01
     [StoreUnavailableError("the store is out"), RuntimeError("an unexpected failure")],
     ids=["store", "other"],
 )
-def test_a_sweep_that_fails_is_logged_and_run_again_at_the_next_interval(
+def test_a_sweep_that_fails_is_logged_and_run_again_with_the_time_the_clock_reads_then(
     failure: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     first_reading = datetime(2000, 1, 1, tzinfo=UTC)
