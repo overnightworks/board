@@ -85,6 +85,7 @@ def pictured_card(option_count: int = 2) -> JsonObject:
     last = options[-1]
     options.extend({**last, "name": f"{last['name']} {index}"} for index in range(len(options), option_count))
     for index, option in enumerate(options):
+        option.pop("same_as_today", None)
         option["picture"] = picture(f"{PICTURE_TEXT}-{index}", namespaced=index == 0)
         option["caption"] = f"{PICTURE_CAPTION} {index}"
     return {
