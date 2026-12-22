@@ -1,0 +1,8 @@
+claim_id = "f2f7b12bb24c4fc8ad072a9cd9740ca8"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "a42468d8582a65bf7ce52a749bc376e16ddd7fe6"
+branch = "claude/issue-227-a-board-release-keeps-serving-after-a-ne"
+scope = ["README.md", "docs/ARCHITECTURE.md", "src/board/host/app.py", "src/board/host/main.py", "src/board/store/migrations/versions/0007_release_floor.py", "src/board/store/postgres.py", "src/board/store/schema.py", "tests/host/test_main_migrated_database.py", "tests/host/test_main_newer_release.py", "tests/store/test_migrations_expand.py", "tests/store/test_postgres.py", "tests/support/migrations.py", "tests/support/schema_contractions.py"]
+opened_commit = "bccfa9969339fe610349c545ee1056f279407cb8"
+whole_reason = "The floor, the two commands that read it, the check that makes a migration write it and the documents that say how hold only together, and all must be in one release before the next migration."
