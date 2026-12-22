@@ -68,8 +68,8 @@ PICTURE_CAPTION = "So sieht der Sprung aus."
 
 
 def picture(label: str, *, namespaced: bool = True) -> str:
-    """An SVG of the size and shape aco's card contract accepts, whose one `<text>` is `label`. The contract takes inline
-    SVG, so a picture need not declare its namespace."""
+    """An SVG of the size and shape aco's card contract accepts, whose one `<text>` is `label`. The contract takes
+    inline SVG, so a picture need not declare its namespace."""
     namespace = ' xmlns="http://www.w3.org/2000/svg"' if namespaced else ""
     return (
         f'<svg{namespace} viewBox="0 0 120 60">'
