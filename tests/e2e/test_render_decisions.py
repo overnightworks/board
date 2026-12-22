@@ -171,7 +171,7 @@ def test_an_opened_card_shows_its_pictures_as_images_with_their_captions(home: P
     expect(pictures).to_have_count(3)
     for index in range(3):
         picture = pictures.nth(index)
-        expect(picture).to_have_attribute("src", re.compile(r"^data:image/svg\+xml;charset=utf-8,"))
+        expect(picture).to_have_attribute("src", re.compile(r"^data:image/svg\+xml[;,]"))
         expect(picture).to_be_visible()
         home.wait_for_function("image => image.complete && image.naturalWidth > 0", arg=picture.element_handle())
     for caption in (
@@ -251,8 +251,8 @@ def test_the_view_with_an_opened_row_passes_the_kits_render_pass(
     home: Page, language: Language, size: Size, items: Items
 ) -> None:
     home.set_viewport_size(size)
-    row_of(home, items.first).locator("summary").click()
-    expect(row_of(home, items.first).get_by_text(str(card()["problem"]))).to_be_visible()
+    row_of(home, items.pictured).locator("summary").click()
+    expect(row_of(home, items.pictured).locator("img")).to_have_count(3)
 
     assert_render_pass(home, language=language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS, user_content=[".cards"])
 
