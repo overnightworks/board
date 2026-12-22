@@ -1,7 +1,0 @@
-claim_id = "f3a1b0b4085d441ca10bef08bedfc43f"
-agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
-role = "builder"
-base = "854714e539ab19c222cf853e4a67db9dac558168"
-branch = "claude/issue-206-e2e-tests-share-a-sign-in-budget"
-scope = ["tests/e2e/conftest.py", "tests/support/sign_in.py"]
-opened_commit = "cca7ee0177c6d25a62fcb88b6885f618cf6c046c"
