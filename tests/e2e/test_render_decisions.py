@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import urlopen
+from urllib.request import DataHandler, OpenerDirector
 
 import pytest
 from design.testing import STANDARD_SIZES, assert_render_pass
@@ -95,6 +95,14 @@ def signed_in_context(
 
 def row_of(page: Page, item: int) -> Locator:
     return page.locator("details", has_text=f"{CARD_REPOSITORY}#{item}")
+
+
+def drawing_of(source: str) -> str:
+    """The markup of a picture's data URL, percent or base64 encoded; no other kind of URL can be opened."""
+    opener = OpenerDirector()
+    opener.add_handler(DataHandler())
+    with opener.open(source) as drawing:
+        return drawing.read().decode()
 
 
 def become(page: Page, state: str) -> None:
@@ -186,8 +194,7 @@ def test_each_picture_shows_its_own_drawing_with_its_own_caption(home: Page, ite
     expect(figures).to_have_count(len(captions))
     for index, (label, caption) in enumerate(zip(("today", "0", "1"), captions, strict=True)):
         figure = figures.nth(index)
-        with urlopen(str(figure.locator("img").get_attribute("src"))) as drawing:
-            assert f"{PICTURE_TEXT}-{label}" in drawing.read().decode()
+        assert f"{PICTURE_TEXT}-{label}" in drawing_of(str(figure.locator("img").get_attribute("src")))
         expect(figure.get_by_text(caption, exact=True)).to_be_visible()
 
 
