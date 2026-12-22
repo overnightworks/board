@@ -1,7 +1,0 @@
-claim_id = "b6bfeda0c34d4cd5982f3cb50d51b56b"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "9a26f1f2853b4c89abdba293888021a7b2a938f5"
-branch = "claude/issue-254-the-checks-of-the-schema-cannot-drift"
-scope = ["tests/store/test_migrations_expand.py", "tests/store/test_postgres.py", "tests/support/schema_contractions.py"]
-opened_commit = "dff9bbf4d4e5c84d3a17d039414d4f7d8b265060"
