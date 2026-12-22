@@ -26,7 +26,7 @@ class Pages:
 def load_pages(build: Path) -> Pages:
     """Reads the build once; raises `PageBuildError` for a build the shell refuses. Each page is answered in the
     request's language."""
-    shell = PageShell.load(build, APP_LANGUAGES, language_of=request_language)
+    shell = PageShell.load(build, APP_LANGUAGES, language_of=request_language, theme_of=lambda _request: None)
     return Pages(shell, shell.load_sign_in_pages(SIGN_IN_ADDRESSES))
 
 

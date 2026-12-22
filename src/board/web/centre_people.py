@@ -218,5 +218,7 @@ def centre_export(book: PeopleBook, subject: str) -> HeldExport:
     named = [item.accounts for items in listed.values() for item in items] + [item.accounts for item in own.values()]
     others = sum(len(accounts - {subject}) for accounts in named)
     return HeldExport(
-        data=data, withheld=(Withheld(CENTRE_ACCOUNTS_KIND, others, WithheldReason.OTHERS),) if others else ()
+        data=data,
+        files=(),
+        withheld=(Withheld(CENTRE_ACCOUNTS_KIND, others, WithheldReason.OTHERS),) if others else (),
     )

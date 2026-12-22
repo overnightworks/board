@@ -47,7 +47,7 @@ overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag 
 overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.53.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.23.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.21.0" }
-overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.62.0" }
 
 [tool.hatch.metadata]
 allow-direct-references = true
