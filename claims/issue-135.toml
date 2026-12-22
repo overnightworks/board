@@ -1,8 +1,0 @@
-claim_id = "62e351494c8a42c1ade8317601079027"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "4aa92a98ab19810055adad0bf326bf433fa4fe45"
-branch = "claude/issue-135-board-declares-that-core-tests-import-no"
-scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "pyproject.toml", "tests/config/test_settings.py", "tests/host/test_app.py", "tests/host/test_app_request_line.py", "tests/host/test_main.py", "tests/host/test_mcp.py", "tests/host/test_mcp_start.py", "tests/host/test_session_sweep.py", "tests/host/test_sign_in.py", "tests/host/test_sign_in_gate.py", "tests/store/test_accounts.py", "tests/web/test_account.py", "tests/web/test_calling.py", "tests/web/test_health.py", "tests/web/test_invitation.py"]
-opened_commit = "cb8800da37e783d41a8a24d52b0213c06960b169"
-whole_reason = "One contract and the marks it makes due land together: without the marks, quality's integration-marker rule fails on the contract's first run."
