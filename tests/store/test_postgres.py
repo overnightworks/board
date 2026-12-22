@@ -15,6 +15,7 @@ from board.store.postgres import MIGRATION_LOCK_KEY, database_engine, migrate, r
 from board.store.schema import metadata
 from tests.support.migrations import upgrade_database, with_later_revisions
 from tests.support.people import seat_account, seed_account, seed_card
+from tests.support.schema_contractions import catalog, checks_apart
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -117,6 +118,17 @@ def test_the_migration_leaves_the_schema_the_metadata_describes(migrated_databas
         difference = compare_metadata(MigrationContext.configure(connection), metadata)
 
     assert difference == []
+
+
+def test_the_migration_leaves_the_checks_the_metadata_describes(migrated_database: ScratchDatabase) -> None:
+    with database_engine(read_database_settings()) as engine, engine.connect() as connection:
+        migrated = catalog(connection)
+        # The metadata's side takes the migrated schema's place in the same database, and nothing is committed.
+        connection.exec_driver_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+        metadata.create_all(connection)
+        apart = checks_apart(migrated, catalog(connection))
+
+    assert not apart, "\n".join(apart)
 
 
 def test_the_migration_lifts_the_first_release_s_database_to_head_with_its_accounts_and_sessions_kept(

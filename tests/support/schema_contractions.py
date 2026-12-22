@@ -1,5 +1,6 @@
-"""What a migration takes away from the release before it, read from Postgres' own catalog before and after the step,
-and the walk over a migration chain that holds every such step to writing the release floor."""
+"""Board's schema as Postgres' own catalog holds it: what a migration takes away from the release before it, read before
+and after the step, the walk over a migration chain that holds every such step to writing the release floor, and the
+CHECK constraints two schemas do not hold alike."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
@@ -30,9 +31,10 @@ COLUMNS: Final = text("""
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped
 """)
 # The constraints, and the unique indexes that belong to none, with the columns they touch. `holds_rows_of` names the
-# table whose rows a foreign key keeps from being deleted.
+# table whose rows a foreign key keeps from being deleted. Only a constraint has a `constraint_name`.
 RULES: Final = text("""
-    SELECT c.relname AS table_name, pg_get_constraintdef(k.oid) AS definition, k.contype::text AS kind,
+    SELECT c.relname AS table_name, k.conname::text AS constraint_name, pg_get_constraintdef(k.oid) AS definition,
+           k.contype::text AS kind,
            ARRAY(SELECT a.attname::text FROM pg_attribute a
                  WHERE a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey) ORDER BY 1) AS column_names,
            CASE WHEN k.confdeltype NOT IN ('c', 'n') THEN f.relname END AS holds_rows_of
@@ -41,7 +43,7 @@ RULES: Final = text("""
     LEFT JOIN pg_class f ON f.oid = k.confrelid AND k.contype = 'f'
     WHERE c.relnamespace = 'public'::regnamespace AND k.contype <> 'n'
     UNION ALL
-    SELECT c.relname, regexp_replace(pg_get_indexdef(i.indexrelid), '^.* USING ', 'UNIQUE INDEX '), 'u',
+    SELECT c.relname, NULL, regexp_replace(pg_get_indexdef(i.indexrelid), '^.* USING ', 'UNIQUE INDEX '), 'u',
            ARRAY(SELECT DISTINCT a.attname::text FROM pg_depend p
                  JOIN pg_attribute a ON (a.attrelid, a.attnum) = (p.refobjid, p.refobjsubid)
                  WHERE p.objid = i.indexrelid AND p.refobjid = i.indrelid ORDER BY 1),
@@ -78,6 +80,8 @@ class Rule:
 class Catalog:
     columns: Mapping[tuple[str, str], Column]
     rules: frozenset[Rule]
+    # The condition of each CHECK as Postgres prints it, by table and constraint name.
+    checks: Mapping[tuple[str, str], str]
 
 
 def catalog(connection: Connection) -> Catalog:
@@ -85,11 +89,23 @@ def catalog(connection: Connection) -> Catalog:
         (row.table_name, row.column_name): Column(row.type_name, row.server_default, row.required)
         for row in connection.execute(COLUMNS)
     }
+    rows = connection.execute(RULES).all()
     rules = frozenset(
-        Rule(row.table_name, row.definition, row.kind, tuple(row.column_names), row.holds_rows_of)
-        for row in connection.execute(RULES)
+        Rule(row.table_name, row.definition, row.kind, tuple(row.column_names), row.holds_rows_of) for row in rows
     )
-    return Catalog(columns, rules)
+    checks = {(row.table_name, row.constraint_name): row.definition for row in rows if row.kind == "c"}
+    return Catalog(columns, rules, checks)
+
+
+def checks_apart(migrated: Catalog, described: Catalog) -> list[str]:
+    """One line for each CHECK, named by table and constraint, that the migrated database and the database made from
+    `schema.py` do not hold alike."""
+    return [
+        f"{table}.{name}: the migrations have {migrated.checks.get((table, name), 'no such CHECK')}, "
+        f"schema.py has {described.checks.get((table, name), 'no such CHECK')}"
+        for table, name in sorted(migrated.checks.keys() | described.checks.keys())
+        if migrated.checks.get((table, name)) != described.checks.get((table, name))
+    ]
 
 
 def taken_away(before: Catalog, after: Catalog) -> list[str]:
