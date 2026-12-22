@@ -142,7 +142,7 @@ markers = [
 # The measured set has one owner, here: `coverage run -m pytest` takes its
 # sources from this key, so every measured run measures the same files. Plain
 # pytest measures nothing and judges no floor.
-source = ["src"]
+source = ["src", "scripts"]
 branch = true
 # The unit and end-to-end runs happen on different runners; relative paths
 # let their data combine.
