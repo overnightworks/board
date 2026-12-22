@@ -1,5 +1,5 @@
 claim_id = "9f99da97aab5425fa565d37c2c9c26de"
-agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
 role = "builder"
 base = "8f5cd8c7beb78918e69be42291c4af24c4efcbb1"
 branch = "claude/issue-223-board-pins-quality-v0-37-0"
