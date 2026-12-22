@@ -50,7 +50,7 @@ class AppStores:
     what the centre holds about her), the sweep of expired sessions, the place store and the leases it keeps, the
     accounts that hold a live session at a time under a session lifetime, the list of who shares places with agents,
     and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
-    `require_schema` raises `StartRefusedError` for a store that is not at this image's schema."""
+    `require_schema` raises `StartRefusedError` for a store whose schema this image may not run on."""
 
     require_schema: Callable[[], None]
     web_auth: WebAuthStores
@@ -89,8 +89,8 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     """The one composer of the app: its pages, its account, centre and readiness and liveness paths, its MCP endpoint,
     and webauth's sign-in routes, gates and people routes, installed after the last route, over `stores`. The sweep of
     expired sessions, the MCP front and its leases run while the app serves. It enters and starts nothing itself. Raises
-    `StartRefusedError` for a page build the shell refuses, a store not at this image's schema, a secret file or
-    discovery that fails, and a setting webauth refuses, in that order."""
+    `StartRefusedError` for a page build the shell refuses, a store whose schema this image may not run on, a secret
+    file or discovery that fails, and a setting webauth refuses, in that order."""
     pages = load_pages(build_directory)
     stores.require_schema()
     auth = build_sign_in(sign_in, pages=pages, stores=stores.web_auth)

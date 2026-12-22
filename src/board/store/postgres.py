@@ -1,5 +1,8 @@
-"""The Postgres Board's processes share: the engine, `board migrate`, the start's check that the schema is the image's
-head, the readiness check and the sign-in's two transactions and the sweep of expired sessions.
+"""The Postgres Board's processes share: the engine, `board migrate`, the start's check that the image may run on the
+schema, the readiness check and the sign-in's two transactions and the sweep of expired sessions.
+
+An image runs on a schema at its own head, and on one a newer image migrated while the release floor names a revision
+the image has among its migrations.
 
 The URL names no password and the password file holds only it; neither value reaches a log or an error line: the engine
 hides statement parameters and never sets `echo`, which keeps `sqlalchemy.engine` at SQLAlchemy's default WARNING (its
@@ -20,7 +23,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, delete_expired, sign_in_entry
@@ -28,7 +31,7 @@ from webauth.postgres import PostgresSessionStore, database_errors_as_store_erro
 from board.config.secret_files import StartRefusedError, read_secret_file
 from board.config.settings import DATABASE_PASSWORD_FILE_SETTING, DATABASE_URL_SETTING
 from board.store.accounts import PostgresSubjectUserStore
-from board.store.schema import sessions
+from board.store.schema import release_floor, sessions
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -125,7 +128,8 @@ def database_engine(
         engine.dispose()
 
 
-def _alembic_config() -> Config:
+def alembic_config() -> Config:
+    """This image's migration chain."""
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
     return config
@@ -134,16 +138,39 @@ def _alembic_config() -> Config:
 @cache
 def _head_revision() -> str | None:
     """The newest revision, which the migration files fix for the life of the process."""
-    return ScriptDirectory.from_config(_alembic_config()).get_current_head()
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
 
 
 def _current_heads(connection: Connection) -> tuple[str, ...]:
-    """The database's schema revisions; a schema this image does not know is refused."""
-    heads = MigrationContext.configure(connection).get_current_heads()
-    known = {script.revision for script in ScriptDirectory.from_config(_alembic_config()).walk_revisions()}
-    if not set(heads) <= known:
-        raise StartRefusedError("the database is at a schema this image does not know; a newer image migrated it")
-    return heads
+    return MigrationContext.configure(connection).get_current_heads()
+
+
+def _migrated_by_a_newer_image(connection: Connection, heads: tuple[str, ...]) -> bool:
+    """Whether `heads`, the database's revisions, hold one this image does not know while the release floor lets this
+    image run on it. A floor this image does not have, or none, is refused.
+
+    `heads` are read before the floor: the floor only rises, so a floor read after them is at least as strict as they
+    ask, while the other order could pair an old floor with a newer revision and let an image run that may not.
+    """
+    known = {script.revision for script in ScriptDirectory.from_config(alembic_config()).walk_revisions()}
+    if set(heads) <= known:
+        return False
+    floor = (
+        connection.execute(select(release_floor.c.revision)).scalar_one_or_none()
+        if inspect(connection).has_table(release_floor.name)
+        else None
+    )
+    if floor is None:
+        raise StartRefusedError(
+            "the database is at a schema this image does not know, and nothing in it says which images may run on it;"
+            f" check that {DATABASE_URL_SETTING} names Board's database"
+        )
+    if floor not in known:
+        raise StartRefusedError(
+            f"a newer image migrated the database, and only an image that has schema revision {floor} may run on it;"
+            f" this image ends at {_head_revision()}, so start the newer image again"
+        )
+    return True
 
 
 @contextmanager
@@ -163,28 +190,31 @@ def _connection_to_an_answering_database(engine: Engine) -> Generator[Connection
 
 
 def migrate(engine: Engine) -> None:
-    """Bring the database to head; concurrent runs wait for one another on a Postgres advisory lock."""
-    config = _alembic_config()
+    """Bring the database to head; concurrent runs wait for one another on a Postgres advisory lock. A database a newer
+    image migrated is left as it is where this image may run on it."""
+    config = alembic_config()
     with _connection_to_an_answering_database(engine) as connection:
         connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         connection.commit()
         try:
-            _current_heads(connection)
-            # Ends the read's transaction, so that the migration's own commits are not folded into it.
-            connection.rollback()
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            if not _migrated_by_a_newer_image(connection, _current_heads(connection)):
+                # Ends the read's transaction, so that the migration's own commits are not folded into it.
+                connection.rollback()
+                config.attributes["connection"] = connection
+                command.upgrade(config, "head")
         finally:
             connection.rollback()
             connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_KEY})
             connection.commit()
 
 
-def require_head(engine: Engine) -> None:
-    """Refuses a start on a database that is not at this image's head, in a line that names `board migrate` or the
-    newer image."""
+def require_schema(engine: Engine) -> None:
+    """Refuses a start on a database this image may not run on: one that is behind its head, in a line that names
+    `board migrate`, and one a newer image migrated past what the release floor admits."""
     with _connection_to_an_answering_database(engine) as connection:
         heads = _current_heads(connection)
+        if _migrated_by_a_newer_image(connection, heads):
+            return
     if heads != (_head_revision(),):
         raise StartRefusedError("the database is not at this image's schema; run board migrate")
 

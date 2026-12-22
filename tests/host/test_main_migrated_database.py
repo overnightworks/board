@@ -15,7 +15,9 @@ from board.config.settings import (
 )
 from board.host.main import DEFAULT_PORT, main
 from board.store.schema import metadata
+from tests.support.migrations import upgrade_database
 from tests.support.people import seed_account
+from tests.support.serve import serve_and_run
 from tests.support.sign_in import outside_arguments
 from tests.support.waiting import wait_for
 
@@ -25,8 +27,6 @@ if TYPE_CHECKING:
     from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
-
-UNKNOWN_REVISION = "feedfacecafe"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -94,6 +94,27 @@ def test_serve_refuses_an_unmigrated_database_in_one_line_naming_the_command(
     assert server.app is None
 
 
+def test_a_database_one_revision_before_the_floor_s_is_refused_until_migrate_lifts_it_with_its_rows(
+    empty_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    upgrade_database("0006")
+    seed_account(empty_database, "subject", sessions=1)
+
+    with pytest.raises(SystemExit):
+        serve_and_run(build_directory, issuer, lambda _app: None)
+    refused = capsys.readouterr().err.splitlines()
+    main(["migrate"])
+    served: list[FastAPI] = []
+    serve_and_run(build_directory, issuer, served.append)
+
+    assert refused == ["the database is not at this image's schema; run board migrate"]
+    assert len(served) == 1
+    assert empty_database.rows("SELECT account_id FROM sessions") == [("subject",)]
+
+
 def test_a_wrong_password_ends_the_start_without_naming_it(
     empty_database: ScratchDatabase,
     tmp_path: Path,
@@ -114,27 +135,6 @@ def test_a_wrong_password_ends_the_start_without_naming_it(
         f"check {DATABASE_URL_SETTING} and {DATABASE_PASSWORD_FILE_SETTING}"
     ]
     assert empty_database.password not in output.out + output.err
-
-
-def test_migrate_refuses_a_schema_this_image_does_not_know_and_leaves_the_database_as_it_is(
-    migrated_database: ScratchDatabase, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with migrated_database.connect() as connection:
-        connection.execute("UPDATE alembic_version SET version_num = %s", [UNKNOWN_REVISION])
-    tables_before = migrated_database.tables()
-    capsys.readouterr()
-
-    with pytest.raises(SystemExit) as refusal:
-        main(["migrate"])
-
-    assert refusal.value.code == 1
-    output = capsys.readouterr()
-    assert output.err.splitlines() == [
-        "the database is at a schema this image does not know; a newer image migrated it"
-    ]
-    assert migrated_database.password not in output.out + output.err
-    assert migrated_database.versions() == [UNKNOWN_REVISION]
-    assert migrated_database.tables() == tables_before
 
 
 def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_second_run(
