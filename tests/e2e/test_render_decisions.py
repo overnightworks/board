@@ -248,6 +248,21 @@ def test_the_most_pictures_a_card_can_carry_stand_in_one_row_on_the_desktop(home
     assert max(box["x"] + box["width"] for box in boxes) <= DESKTOP["width"]
 
 
+def test_in_the_dark_theme_each_picture_stands_on_a_light_tile(home: Page, items: Items) -> None:
+    home.emulate_media(color_scheme="dark")
+    row = row_of(home, items.pictured)
+
+    row.locator("summary").click()
+
+    pictures = row.locator("img")
+    expect(pictures).to_have_count(3)
+    for picture in pictures.all():
+        tile = picture.evaluate("image => getComputedStyle(image).backgroundColor")
+        red, green, blue, *alpha = (float(part) for part in re.findall(r"[\d.]+", tile))
+        assert alpha in ([], [1.0]), tile
+        assert 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.7 * 255, tile
+
+
 def test_a_pictures_text_never_enters_the_page(home: Page, items: Items) -> None:
     row_of(home, items.pictured).locator("summary").click()
     expect(row_of(home, items.pictured).locator("img")).to_have_count(3)
