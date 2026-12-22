@@ -6,6 +6,8 @@ from starlette.requests import Request
 
 from board.web.account import account_console_address
 
+pytestmark = pytest.mark.integration
+
 
 def test_an_app_without_an_account_console_fails_loud() -> None:
     request = Request({"type": "http", "app": FastAPI()})

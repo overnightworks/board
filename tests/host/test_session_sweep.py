@@ -13,6 +13,8 @@ from tests.support.waiting import WAIT_SECONDS
 if TYPE_CHECKING:
     from datetime import datetime
 
+pytestmark = pytest.mark.integration
+
 SHORT_INTERVAL_SECONDS = 0.01
 
 
