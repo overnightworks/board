@@ -1,11 +1,12 @@
 """Board's tables as one `MetaData`: the accounts, the centre's seats, the people admitted to each seat's stay, the
-centre's book of calls, the cards asked at the centre and webauth's session table. The migrations write the same
-tables out literally; the drift test in `tests/store` compares their tables, columns, keys and key options, which
-leaves a check constraint to the tests that break it, and a webauth release that changes its table fails there. The
-accounts, seats, admissions, book and cards tables are Board's own."""
+centre's book of calls, the cards asked at the centre, the release floor and webauth's session table. The migrations
+write the same tables out literally; the drift test in `tests/store` compares their tables, columns, keys and key
+options, which leaves a check constraint to the tests that break it, and a webauth release that changes its table fails
+there. The accounts, seats, admissions, book, cards and release floor tables are Board's own."""
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     Date,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Table,
     Text,
     func,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from webauth.postgres import session_table
@@ -112,4 +114,14 @@ cards = Table(
     # The ids of the people the turn's words reached and of every other person the request drew on.
     Column("listeners", ARRAY(Text), nullable=False),
     Column("concerned", ARRAY(Text), nullable=False),
+)
+
+# One row, which only a migration writes, in the transaction that changes the schema: the revision an image must have
+# among its own migrations to run on a schema that a newer image migrated.
+release_floor = Table(
+    "release_floor",
+    metadata,
+    Column("only_row", Boolean, primary_key=True, server_default=true()),
+    Column("revision", Text, nullable=False),
+    CheckConstraint("only_row", name="release_floor_is_one_row"),
 )

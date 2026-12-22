@@ -1,10 +1,11 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
 `/api/centre/agents` with its call and its send-away, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's
-people client, the people routes once the database is at this image's schema; the front follows the Redis
+people client, the people routes once this image may run on the database's schema; the front follows the Redis
 `BOARD_REDIS_URL` names, and the start ends where that Redis does not confirm its subscription. Webauth serves
 `/auth/start`, `/auth/callback`, `/logout`, `/auth/backchannel-logout` and the gated session probe `GET /auth/session`.
-`board migrate` brings the database to that schema and reads only the database settings. A start refused for a known
-reason ends in one stderr line per refused setting or cause and a nonzero exit."""
+`board migrate` brings the database to this image's schema, or leaves one a newer image migrated as it is where this
+image may run on it, and reads only the database settings. A start refused for a known reason ends in one stderr line
+per refused setting or cause and a nonzero exit."""
 
 import argparse
 from functools import partial
@@ -35,7 +36,7 @@ from board.store.postgres import (
     database_engine,
     delete_expired_sessions,
     migrate,
-    require_head,
+    require_schema,
 )
 from board.store.redis import redis_place_store
 from board.web.calling import no_sharing_list
@@ -79,11 +80,13 @@ def command_line_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="board", description="Run Board.")
     commands = parser.add_subparsers(dest="command", required=True)
     server = commands.add_parser(
-        SERVE_COMMAND, help="serve the page; it refuses a database that is not at this image's schema"
+        SERVE_COMMAND, help="serve the page; it refuses a database whose schema this image may not run on"
     )
     server.add_argument("--host", help=f"the address to listen on; {HOST_SETTING} sets it, else {DEFAULT_LISTEN_HOST}")
     server.add_argument("--port", default=DEFAULT_PORT, type=int, help="the port to listen on")
-    commands.add_parser(MIGRATE_COMMAND, help="bring the database to this image's schema")
+    commands.add_parser(
+        MIGRATE_COMMAND, help="bring the database to this image's schema, or leave a newer one it may run on"
+    )
     return parser
 
 
@@ -94,7 +97,7 @@ def _outside_stores(
     places with agents."""
     transactions = PostgresSignIn(engine, LoggingAuditSink())
     return AppStores(
-        require_schema=partial(require_head, engine),
+        require_schema=partial(require_schema, engine),
         web_auth=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         database_answers=DatabaseReadiness(engine),
         keep_card=partial(keep_card, engine),
@@ -119,7 +122,7 @@ def serve_on_migrated_database(
     port: int,
     run_server: Callable[..., None],
 ) -> None:
-    """Refuses a page build the shell refuses, a database that is not at this image's head or does not answer, and a
+    """Refuses a page build the shell refuses, a database this image may not run on or that does not answer, and a
     sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
     front follows `place_store` from the app's start, and a person's call is judged on `sharing_list`."""
     with database_engine(settings) as engine:
