@@ -1,8 +1,0 @@
-claim_id = "f9cc6fb37ee5489b9f0ce930231f2707"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "aea9a00789c02f31816c922de73dac801e01eb6e"
-branch = "claude/issue-226-take-design-v0-53-0-overflow-excuses-onl"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "uv.lock"]
-opened_commit = "d784fb1779bcbd9cc9b1ac5d26eb9c762c9a9b06"
-whole_reason = "One kit pin move: the pins, their lockfiles and the callers the release reaches go together."
