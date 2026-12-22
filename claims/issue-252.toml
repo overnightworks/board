@@ -1,0 +1,8 @@
+claim_id = "48fb1304b409427a963a6d2b3d8f4f51"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "5c1bdd45ebdf2fda1372f79c1be78d9a8fcd27c7"
+branch = "claude/issue-252-4a-the-agents-view-with-the-kit-s-contro"
+scope = ["README.md", "docs/ARCHITECTURE.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/api", "frontend/src/lib/catalogs", "frontend/src/lib/wire.test.ts", "frontend/src/lib/wire.ts", "frontend/src/lib/words", "frontend/src/routes", "pyproject.toml", "scripts/wire_document.py", "src/board/web/calling.py", "src/board/web/pages.py", "src/board/web/words.py", "tests/e2e", "tests/host/test_app.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_sign_in_gate.py", "tests/support/calling.py", "tests/support/issuer_in_browser.py", "tests/support/people.py", "tests/support/sign_in.py", "uv.lock"]
+opened_commit = "c0341c30eeef593a5fce87656419d9620b5cd360"
+whole_reason = "The shell move, the new view and the wire field it draws are one change a reader sees at once; half of it leaves a page without a rail."
