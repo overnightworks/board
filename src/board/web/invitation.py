@@ -71,11 +71,11 @@ DECLINE_DECLARATION = ToolDeclaration(
 
 
 @dataclass(frozen=True)
-class _Decided[Answer]:
+class _Decided[Decision]:
     """What an act on the book left: the change it made and what it decided to answer."""
 
     change: Change
-    answer: Answer
+    answer: Decision
 
 
 def _accept_refused(refusal: AcceptInvitationRefusal) -> ToolOutcome:
