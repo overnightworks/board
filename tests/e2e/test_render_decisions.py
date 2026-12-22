@@ -272,6 +272,7 @@ def test_the_view_with_an_opened_row_passes_the_kits_render_pass(
     home: Page, language: Language, size: Size, items: Items
 ) -> None:
     home.set_viewport_size(size)
+    row_of(home, items.first).locator("summary").click()
     row_of(home, items.pictured).locator("summary").click()
     expect(row_of(home, items.pictured).locator("img")).to_have_count(3)
 
