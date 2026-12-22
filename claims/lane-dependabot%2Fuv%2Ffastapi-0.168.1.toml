@@ -1,7 +1,0 @@
-claim_id = "a66e3c4617d04fd5b552900bbc0e7a01"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "b860c21274eab6c14e07ceffa89246974b1d1c18"
-branch = "dependabot/uv/fastapi-0.168.1"
-scope = ["uv.lock"]
-opened_commit = "e6a056231e9af61b894b8ee2af9263d3cf67c7e3"
