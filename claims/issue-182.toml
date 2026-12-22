@@ -1,7 +1,0 @@
-claim_id = "61e34c3c17ae4e6c81e0f61d6138f130"
-agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
-role = "builder"
-base = "de8b6e4aa1bc6fce24814ef306f069563ce6d69e"
-branch = "claude/issue-182-the-app-proves-the-kit-s-languages-by-it"
-scope = ["frontend/src/lib/words.ts"]
-opened_commit = "327f3a7500fdc06416ffcdee3801d08f1775bd14"
