@@ -637,7 +637,7 @@ dev = [
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
     { name = "overnightworks-agents", extras = ["conformance", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.112.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.52.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.53.0" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-playwright", specifier = ">=0.10.0" },
@@ -650,8 +650,8 @@ dev = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.52.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.52.0#4ddddbfa470417e9ad55d90af75e2aa2e2448049" }
+version = "0.53.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.53.0#5929dda3cf8234d8ae3723cc505d198c9d47e7c9" }
 
 [package.optional-dependencies]
 catalogs = [
