@@ -4,6 +4,7 @@ server on loopback that answers the redirects the real issuer would send."""
 
 import json
 from dataclasses import dataclass, field
+from ipaddress import ip_network
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
+    from playwright.sync_api import Browser, BrowserContext, StorageState
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth.testing import FakeIssuer
@@ -59,6 +61,47 @@ class RunningBoard:
     issuer: FakeIssuer
     person: PersonAtTheIssuer
     session_cookie_name: str
+
+
+# Benchmarking addresses, which name no real client.
+_CLIENT_ADDRESSES = ip_network("198.18.0.0/15").hosts()
+
+
+def browser_context(browser: Browser, language: str, storage_state: StorageState | None = None) -> BrowserContext:
+    """A context in `language` that names a client address of its own to a board that trusts loopback as its front, so
+    what it draws on the sign-in budget leaves every other context's budget whole."""
+    # The issuer's pages answer over a certificate the test made.
+    return browser.new_context(
+        locale=language,
+        ignore_https_errors=True,
+        storage_state=storage_state,
+        extra_http_headers={"X-Forwarded-For": str(next(_CLIENT_ADDRESSES))},
+    )
+
+
+class SignedInSessions:
+    """The sessions of one served board: each person signs in once, and every context after that carries the session
+    cookie, so a module walks the sign-in once per person and not once per test."""
+
+    def __init__(self, browser: Browser, board: RunningBoard) -> None:
+        self._browser = browser
+        self._board = board
+        self._states: dict[str, StorageState] = {}
+
+    def context(self, subject: str, language: str) -> BrowserContext:
+        """A context in `language` signed in as `subject`; the session is shared, so a test that ends it uses a subject
+        of its own."""
+        if subject not in self._states:
+            self._states[subject] = self._sign_in(subject, language)
+        return browser_context(self._browser, language, self._states[subject])
+
+    def _sign_in(self, subject: str, language: str) -> StorageState:
+        self._board.person.start_over(subject)
+        with browser_context(self._browser, language) as context:
+            page = context.new_page()
+            page.goto(self._board.origin)
+            page.wait_for_url(f"{self._board.origin}/")
+            return context.storage_state()
 
 
 def issuer_pages(issuer: FakeIssuer, issuer_url: str, board_origin: str, person: PersonAtTheIssuer) -> Starlette:

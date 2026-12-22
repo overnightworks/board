@@ -1,8 +1,7 @@
 """The Decisions view in Chromium, in each language at each standard width: the cards that name the signed-in person as
 listener show as rows, a row opens in place to its problem and options and holds nothing to press, the page reads again
 when it becomes visible, and a read after the session ended goes to sign-in. The empty text is judged with the page's
-other words in `test_render_languages`. One sign-in per language serves the cards tests: Board spends a budget on each
-sign-in."""
+other words in `test_render_languages`. Each language's listener signs in once for the cards tests."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
@@ -23,10 +22,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from design.testing import Size
-    from playwright.sync_api import Browser, BrowserContext, Locator, Page
+    from playwright.sync_api import BrowserContext, Locator, Page
 
     from board.web.words import Language
-    from tests.support.issuer_in_browser import RunningBoard
+    from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.e2e
@@ -58,16 +57,6 @@ def asking_agent(board_database: ScratchDatabase, language: Language) -> str:
     return account
 
 
-def sign_in_as(browser: Browser, board: RunningBoard, language: Language, subject: str) -> BrowserContext:
-    board.person.start_over(subject)
-    context = browser.new_context(locale=language, ignore_https_errors=True)
-    page = context.new_page()
-    page.goto(board.origin)
-    expect(page.get_by_role("heading", level=1)).to_be_visible()
-    page.close()
-    return context
-
-
 @pytest.fixture(scope="module")
 def listener(language: Language) -> str:
     return f"subject-decisions-{language}"
@@ -75,8 +64,7 @@ def listener(language: Language) -> str:
 
 @pytest.fixture(scope="module")
 def signed_in_context(
-    browser: Browser,
-    board: RunningBoard,
+    sessions: SignedInSessions,
     board_database: ScratchDatabase,
     asking_agent: str,
     language: Language,
@@ -86,7 +74,7 @@ def signed_in_context(
     """The context of the listener, whom two kept cards name, signed in."""
     for item in (items.first, items.second):
         seed_card(board_database, asking_agent, item=item, listeners=[listener])
-    with sign_in_as(browser, board, language, listener) as context:
+    with sessions.context(listener, language) as context:
         yield context
 
 
@@ -172,10 +160,10 @@ def test_a_card_kept_while_the_page_was_hidden_shows_when_the_page_becomes_visib
 
 
 def test_a_page_that_reads_after_its_session_ended_goes_to_sign_in_with_the_page_as_its_return_address(
-    browser: Browser, board: RunningBoard, board_database: ScratchDatabase, language: Language
+    sessions: SignedInSessions, board: RunningBoard, board_database: ScratchDatabase, language: Language
 ) -> None:
     subject = f"subject-decisions-ended-{language}"
-    with sign_in_as(browser, board, language, subject) as context:
+    with sessions.context(subject, language) as context:
         page = context.new_page()
         page.goto(board.origin)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
