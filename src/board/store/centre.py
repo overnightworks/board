@@ -2,14 +2,15 @@
 owner and name and the people admitted to the stay, read for the window the MCP front serves and the control's rows,
 which accounts hold a live session, and each agent account's epoch with the invitation or ended call it holds. A seat
 and the admissions to its stay are written and removed only in the book's transaction, for an agent whose entry the
-same transaction locked, and read after that lock."""
+same transaction locked, and read after that lock. A person's erase reads which agents' rows name her and the days an
+agent's runner keeps what it remembers, with no lock."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
-from sqlalchemy import delete, func, select
+from agents.calling import NO_BOOK_ENTRY, BookEntry, CallOutcome, EndedCall, OpenInvitation
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors, live_session_clause
 
@@ -112,13 +113,34 @@ class PostgresCentreBook:
             .with_for_update()
         )
         held = {row.agent_account_id: _entry_of(row) for row in rows}
-        return {agent: held.get(agent, BookEntry(epoch=0)) for agent in agents}
+        return {agent: held.get(agent, NO_BOOK_ENTRY) for agent in agents}
 
     def entry_unlocked(self, agent: str) -> BookEntry:
         """The entry of the agent as the transaction reads it, with no insert and no lock; an agent without a row has
         the entry of epoch 0."""
         row = self._connection.execute(select(centre_book).where(centre_book.c.agent_account_id == agent)).one_or_none()
-        return BookEntry(epoch=0) if row is None else _entry_of(row)
+        return NO_BOOK_ENTRY if row is None else _entry_of(row)
+
+    def naming(self, person: str) -> Mapping[str, BookEntry]:
+        """The entry of each agent whose row names the person as the owner or the inviter of its invitation or as the
+        inviter of its ended call, as the transaction reads it, with no lock."""
+        rows = self._connection.execute(
+            select(centre_book).where(
+                or_(
+                    centre_book.c.invitation_owner_id == person,
+                    centre_book.c.invitation_inviter_id == person,
+                    centre_book.c.ended_inviter_id == person,
+                )
+            )
+        )
+        return {row.agent_account_id: _entry_of(row) for row in rows}
+
+    def keep_days_of(self, agents: Collection[str]) -> Mapping[str, int | None]:
+        """The days each seated agent's runner keeps what it remembers, as the transaction reads them, with no lock."""
+        rows = self._connection.execute(
+            select(centre_seats.c.account_id, centre_seats.c.keep_days).where(centre_seats.c.account_id.in_(agents))
+        )
+        return {row.account_id: row.keep_days for row in rows}
 
     def seats(self) -> Mapping[str, Seat]:
         """The stay of each account that holds a seat, as the transaction reads it, in one statement."""

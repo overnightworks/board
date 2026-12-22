@@ -11,13 +11,12 @@ from typing import TYPE_CHECKING
 import httpx2
 import pytest
 
-from board.config.settings import REALM_PREFIX, setting_name
 from board.web.decisions import CARDS_PATH
 from tests.support.calling import everyone_agrees, signed_in
 from tests.support.card import ASKED_BY, ASKED_ON, CARD_ITEM, CARD_REPOSITORY, ask_arguments, card
 from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import AGENT_SUBJECT, CONCERNED, LISTENER, card_asked, seat_the_agent
-from tests.support.people import PEOPLE_CLIENT_ID, bearer, people_token, person_path
+from tests.support.people import bearer, people_token, person_path
 from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN
 
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 SECOND = "second-person"
-PEOPLE_CLIENT_SETTING = setting_name("people_client_id", REALM_PREFIX)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -146,15 +144,10 @@ def test_the_cards_come_oldest_kept_first(
     serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
 
 
+@pytest.mark.usefixtures("people_client")
 def test_after_the_people_erase_of_the_listener_her_list_is_empty(
-    migrated_database: ScratchDatabase,
-    build_directory: Path,
-    issuer: FakeIssuer,
-    mcp_url: str,
-    monkeypatch: pytest.MonkeyPatch,
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
-    monkeypatch.setenv(PEOPLE_CLIENT_SETTING, PEOPLE_CLIENT_ID)
-
     def read(scene: Scene) -> None:
         scene.asked()
         assert scene.cards_of(LISTENER)

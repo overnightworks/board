@@ -121,9 +121,9 @@ def everyone_agrees(*people: str) -> AList:
     return {"sharing_list": lambda: a_list_of(*people)}
 
 
-def an_invitation_by(inviter: str, ends: datetime) -> OpenInvitation:
-    """The invitation `inviter` holds open until `ends`, for the agent's owner at the centre."""
-    return OpenInvitation(id=INVITATION_ID, expires_at=ends, owner=OWNER, bound_to=CENTRE.id, inviter=inviter)
+def an_invitation_by(inviter: str, ends: datetime, owner: str = OWNER) -> OpenInvitation:
+    """The invitation `inviter` holds open until `ends`, for the agent's `owner` at the centre."""
+    return OpenInvitation(id=INVITATION_ID, expires_at=ends, owner=owner, bound_to=CENTRE.id, inviter=inviter)
 
 
 def accept_arguments(

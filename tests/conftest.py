@@ -8,6 +8,7 @@ from agents.mcp_wire import MCP_ENDPOINT_PATH
 from board.host.main import main
 from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.page_build import write_page_build
+from tests.support.people import PEOPLE_CLIENT_ID, PEOPLE_CLIENT_SETTING
 from tests.support.scratch_database import ScratchDatabase, database_environment, scratch_database
 from tests.support.sign_in import PUBLIC_ORIGIN, fake_issuer, new_secret, serve_environment
 
@@ -41,6 +42,12 @@ def sign_in_settings(tmp_path: Path, client_secret: str, monkeypatch: pytest.Mon
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     return environment
+
+
+@pytest.fixture
+def people_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The people client the app's people routes admit, set in the environment `board serve` reads."""
+    monkeypatch.setenv(PEOPLE_CLIENT_SETTING, PEOPLE_CLIENT_ID)
 
 
 @pytest.fixture

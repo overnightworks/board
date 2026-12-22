@@ -99,7 +99,7 @@ def _outside_stores(
         database_answers=DatabaseReadiness(engine),
         keep_card=partial(keep_card, engine),
         cards_listed_to=partial(cards_listed_to, engine),
-        person_holdings=PostgresPersonHoldings(transactions),
+        person_holdings=partial(PostgresPersonHoldings, transactions),
         sweep_sessions=partial(delete_expired_sessions, engine),
         places=place_store,
         live_accounts=partial(accounts_with_a_live_session, engine),

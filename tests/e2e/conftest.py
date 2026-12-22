@@ -7,9 +7,17 @@ import pytest
 from playwright.sync_api import expect
 from webauth.config import installed_web_auth_config
 
+from board.config.settings import setting_name
 from board.host.main import main, server_config
 from board.web.words import LANGUAGES
-from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
+from tests.support.issuer_in_browser import (
+    PersonAtTheIssuer,
+    RunningBoard,
+    SignedInSessions,
+    browser_context,
+    issuer_pages,
+    serving_over_https,
+)
 from tests.support.loopback import (
     LOOPBACK_HOST,
     SERVER_START_DEADLINE_SECONDS,
@@ -102,7 +110,8 @@ def board_database(worker_id: str, tmp_path_factory: pytest.TempPathFactory) -> 
 def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningBoard]:
     """Board composed as `board serve` composes it, in this process on a free loopback port over a database that
     `board migrate` brought to head, its page built by `make frontend`, and a fake issuer in place of the realm whose
-    browser-facing pages run over https on a port of their own.
+    browser-facing pages run over https on a port of their own. It trusts loopback as its front, so each context names
+    its own client address and holds its own sign-in budget.
 
     The origin is `http://localhost:<port>`: Chromium treats it as secure, so the session cookie keeps its `Secure`
     attribute without a certificate.
@@ -123,6 +132,7 @@ def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFact
             environment = {
                 **board_database.environment,
                 **serve_environment(directory, client_secret, origin, issuer_url),
+                setting_name("trusted_proxies"): LOOPBACK_HOST,
             }
             thread = started_board(environment, listener, issuer)
             try:
@@ -136,7 +146,7 @@ def board(board_database: ScratchDatabase, tmp_path_factory: pytest.TempPathFact
 
 @pytest.fixture(scope="module", params=LANGUAGES)
 def language(request: pytest.FixtureRequest) -> Language:
-    """The language a module of signed-in tests runs in, one sign-in per language for the module."""
+    """The language a module of signed-in tests runs in; `sessions` signs a person in once, whatever the language."""
     return request.param
 
 
@@ -148,6 +158,19 @@ def home(signed_in_context: BrowserContext, board: RunningBoard) -> Iterator[Pag
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     yield page
     page.close()
+
+
+@pytest.fixture(scope="module")
+def sessions(browser: Browser, board: RunningBoard) -> SignedInSessions:
+    """The people the served board has signed in for this module, each once."""
+    return SignedInSessions(browser, board)
+
+
+@pytest.fixture
+def viewer_context(sessions: SignedInSessions, browser_language: str) -> Iterator[BrowserContext]:
+    """A context in the browser's language, signed in as a member who holds no card."""
+    with sessions.context("subject-viewer", browser_language) as context:
+        yield context
 
 
 @pytest.fixture
@@ -170,8 +193,7 @@ def browser_language() -> str:
 
 @pytest.fixture
 def context(browser: Browser, browser_language: str, person: PersonAtTheIssuer) -> Iterator[BrowserContext]:
-    # The issuer's pages answer over a certificate the test made.
-    with browser.new_context(locale=browser_language, ignore_https_errors=True) as context:
+    with browser_context(browser, browser_language) as context:
         yield context
 
 

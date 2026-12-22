@@ -11,7 +11,7 @@ decides over the seats that remain, and one closing step saves what changed and 
 an account's standing says, or of the people a seated agent's window lists, wakes the account's listen after the
 transaction that wrote it. The resource list, the window and the standing, which the MCP front serves, run the frame
 only when the check or the settle would change something. The window serves present: the people with a live session
-admitted to the stay and the seated agents."""
+admitted to the stay and the seated agents. A person's erase runs the same frame, in `web/centre_people.py`."""
 
 import logging
 import secrets
