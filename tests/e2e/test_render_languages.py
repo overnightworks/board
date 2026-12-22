@@ -43,6 +43,21 @@ def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
 
 
 @in_each_language
+def test_the_agents_view_renders_the_catalogs_words_in_the_browsers_language(
+    viewer_context: BrowserContext, board_address: str, browser_language: Language
+) -> None:
+    page = viewer_context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    page.goto(f"{board_address}/agents")
+
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "agents.title"))
+    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "agents.gap"))
+    assert errors == []
+
+
+@in_each_language
 @pytest.mark.parametrize(
     ("address", "heading_key"),
     [
@@ -88,10 +103,11 @@ each_standard_size = pytest.mark.parametrize(
 
 @in_each_language
 @each_standard_size
-def test_the_home_page_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
-    viewer_context: BrowserContext, board_address: str, size: Size, browser_language: Language
+@pytest.mark.parametrize("address", ["/", "/agents"])
+def test_a_signed_in_page_passes_the_kits_render_pass_in_each_language_at_each_standard_size(
+    viewer_context: BrowserContext, board_address: str, address: str, size: Size, browser_language: Language
 ) -> None:
-    assert_surface_render_pass(viewer_context, board_address, size, browser_language)
+    assert_surface_render_pass(viewer_context, f"{board_address}{address}", size, browser_language)
 
 
 @in_each_language

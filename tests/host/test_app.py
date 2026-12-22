@@ -39,6 +39,7 @@ LANGUAGE_CASES = [
 ]
 PAGE_ADDRESSES = [
     pytest.param("/", "shell", id="home"),
+    pytest.param("/agents", "shell", id="agents"),
     pytest.param("/login", "login", id="login"),
     pytest.param("/no-access", "no-access", id="no-access"),
 ]

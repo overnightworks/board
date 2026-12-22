@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 
 from board.web.account import ACCOUNT_PATH
 from board.web.words import text
+from tests.support.issuer_in_browser import become
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from design.testing import Size
     from playwright.sync_api import BrowserContext, Page, Route
 
-    from board.web.words import Language
+    from board.web.words import Key, Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
 
 pytestmark = pytest.mark.e2e
@@ -54,15 +55,27 @@ def test_the_column_has_the_width_the_page_leaves_it_and_the_page_does_not_scrol
         assert main["y"] >= rail["y"] + rail["height"]
 
 
-def test_the_views_navigation_holds_the_current_decisions_entry_and_the_account_stands_apart_at_the_foot(
-    home: Page, language: Language
+VIEWS = pytest.mark.parametrize(
+    ("address", "current", "other"),
+    [
+        pytest.param("/", "decisions.title", "agents.title", id="decisions"),
+        pytest.param("/agents", "agents.title", "decisions.title", id="agents"),
+    ],
+)
+
+
+@VIEWS
+def test_the_views_navigation_marks_the_shown_view_current_and_the_account_stands_apart_at_the_foot(
+    home: Page, board: RunningBoard, language: Language, address: str, current: Key, other: Key
 ) -> None:
+    home.set_viewport_size(DESKTOP)
+    home.goto(f"{board.origin}{address}")
     views = home.get_by_role("navigation", name=text(language, "nav.views"))
-    entry = views.get_by_role("link", name=text(language, "decisions.title"))
     account = home.get_by_role("button", name="anna")
 
-    home.set_viewport_size(DESKTOP)
-    expect(entry).to_have_attribute("aria-current", "page")
+    expect(views.get_by_role("link")).to_have_text([text(language, "agents.title"), text(language, "decisions.title")])
+    expect(views.get_by_role("link", name=text(language, current))).to_have_attribute("aria-current", "page")
+    expect(views.get_by_role("link", name=text(language, other))).not_to_have_attribute("aria-current", "page")
     rail, views_box, account_box = (box.bounding_box() for box in (home.get_by_role("complementary"), views, account))
     assert rail is not None
     assert views_box is not None
@@ -71,17 +84,60 @@ def test_the_views_navigation_holds_the_current_decisions_entry_and_the_account_
     assert account_box["y"] + account_box["height"] <= rail["y"] + rail["height"]
 
 
+def test_a_view_is_left_for_the_other_by_its_entry(home: Page, board: RunningBoard, language: Language) -> None:
+    views = home.get_by_role("navigation", name=text(language, "nav.views"))
+
+    views.get_by_role("link", name=text(language, "agents.title")).click()
+    expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "agents.title"))
+    assert home.url == f"{board.origin}/agents"
+
+    views.get_by_role("link", name=text(language, "decisions.title")).click()
+    expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+
+
+@VIEWS
+@pytest.mark.parametrize("status", [pytest.param(500, id="an-error"), pytest.param(409, id="a-refusal-to-try-again")])
+def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brings_the_view_back(
+    home: Page, board: RunningBoard, language: Language, address: str, current: Key, other: Key, status: int
+) -> None:
+    def fail(route: Route) -> None:
+        route.fulfill(status=status, json={"refusal": "try-again"})
+
+    home.goto(f"{board.origin}{address}")
+    gap = home.get_by_text(text(language, "agents.gap" if address == "/agents" else "decisions.gap"))
+    expect(gap).to_be_visible()
+    home.route("**/api/**", fail)
+
+    become(home, "visible")
+
+    expect(home.get_by_role("alert")).to_have_text(text(language, "error.read"))
+    expect(home.get_by_role("heading", level=1)).to_have_text(text(language, current))
+    expect(home.get_by_role("navigation", name=text(language, "nav.views"))).to_be_visible()
+    expect(home.get_by_role("button", name="anna")).to_be_visible()
+    expect(gap).to_have_count(0)
+
+    home.unroute("**/api/**")
+    become(home, "visible")
+
+    expect(gap).to_be_visible()
+    expect(home.get_by_role("alert")).to_have_count(0)
+
+
 def test_the_views_navigation_is_the_tab_bar_at_the_foot_of_a_phone_and_the_account_is_in_its_top_bar(
     home: Page, language: Language
 ) -> None:
     home.set_viewport_size(PHONE)
-    views = home.get_by_role("navigation", name=text(language, "nav.views")).bounding_box()
+    navigation = home.get_by_role("navigation", name=text(language, "nav.views"))
+    views = navigation.bounding_box()
+    widths = [entry.bounding_box() for entry in navigation.get_by_role("link").all()]
     account = home.get_by_role("button", name="anna").bounding_box()
     top_bar = home.get_by_role("complementary").bounding_box()
     assert views is not None
     assert account is not None
     assert top_bar is not None
     assert views["y"] + views["height"] == PHONE["height"]
+    first, second = (round(box["width"]) for box in widths if box is not None)
+    assert first == second
     assert account["y"] + account["height"] <= top_bar["y"] + top_bar["height"]
 
 

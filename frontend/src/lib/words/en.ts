@@ -6,6 +6,8 @@ export const words: Words = {
     "home.title": "ACO Centre",
     "brand.name": "HQ",
     "nav.views": "Views",
+    "agents.title": "Agents",
+    "agents.gap": "Board cannot call your agents yet.",
     "decisions.title": "Decisions",
     "decisions.gap": "Board does not learn your answers yet. Your agents still ask you in the board on your PC.",
     "decisions.none": "Board holds no card for you",
@@ -19,5 +21,5 @@ export const words: Words = {
     "decisions.sameAsToday": "Same as today",
     "decisions.today": "As it is today",
     "logout.button": "Log out",
-    "error.read": "Your decisions could not be loaded. Please reload the page.",
+    "error.read": "This could not be loaded. Please reload the page.",
 };

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
 BUILD_DIRECTORY = Path(__file__).parent / "build"
 HOME_PATH = "/"
+AGENTS_PATH = "/agents"
 SIGN_IN_ADDRESSES = SignInPageAddresses(signed_out="/login", no_access="/no-access")
 
 
@@ -31,12 +32,14 @@ def load_pages(build: Path) -> Pages:
 
 
 def serve_pages(app: FastAPI, pages: Pages) -> None:
-    """Adds the home page and the two sign-in pages, in the request's language, and the assets they load."""
+    """Adds the signed-in pages and the two sign-in pages, in the request's language, and the assets they load. Every
+    signed-in page is the one shell, whose page in the browser follows the address."""
 
-    def home(request: Request) -> Response:
+    def shell(request: Request) -> Response:
         return pages.shell.page(request)
 
-    app.add_api_route(HOME_PATH, home, methods=["GET"], include_in_schema=False)
+    for path in (HOME_PATH, AGENTS_PATH):
+        app.add_api_route(path, shell, methods=["GET"], include_in_schema=False)
     app.add_api_route(
         SIGN_IN_ADDRESSES.signed_out, pages.sign_in_pages.signed_out, methods=["GET"], include_in_schema=False
     )

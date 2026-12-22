@@ -15,6 +15,14 @@ msgctxt "nav.views"
 msgid "Ansichten"
 msgstr "Views"
 
+msgctxt "agents.title"
+msgid "Agenten"
+msgstr "Agents"
+
+msgctxt "agents.gap"
+msgid "Board kann deine Agenten noch nicht rufen."
+msgstr "Board cannot call your agents yet."
+
 msgctxt "decisions.title"
 msgid "Entscheidungen"
 msgstr "Decisions"
@@ -68,5 +76,5 @@ msgid "Abmelden"
 msgstr "Log out"
 
 msgctxt "error.read"
-msgid "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu."
-msgstr "Your decisions could not be loaded. Please reload the page."
+msgid "Das konnte nicht geladen werden. Bitte lade die Seite neu."
+msgstr "This could not be loaded. Please reload the page."

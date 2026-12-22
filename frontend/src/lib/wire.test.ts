@@ -1,7 +1,13 @@
 import { isHttpError } from "@sveltejs/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_PATH, AUTH_START_PATH, SIGN_IN_RETURN_QUERY } from "#lib/api/paths.ts";
-import { readAnswer } from "#lib/wire.ts";
+import {
+    ACCOUNT_PATH,
+    AUTH_START_PATH,
+    CENTRE_AGENT_CALL_PATH,
+    CENTRE_AGENTS_PATH,
+    SIGN_IN_RETURN_QUERY,
+} from "#lib/api/paths.ts";
+import { pressRefusable, readAnswer, readRefusable } from "#lib/wire.ts";
 
 const account = { username: "anna", role: "user" } as const;
 
@@ -24,6 +30,36 @@ describe("readAnswer", () => {
         } else {
             await expect(read).resolves.toEqual(outcome);
         }
+    });
+});
+
+describe("a route that may refuse", () => {
+    const control = { shown: true, full: false, rows: [] };
+    const refusal = { refusal: "try-again" };
+
+    it.each([
+        { name: "answers the body of an ok answer", status: 200, body: control },
+        { name: "answers the body of a refusal", status: 409, body: refusal },
+    ])("$name", async ({ status, body }) => {
+        const fetch = () => Promise.resolve(Response.json(body, { status }));
+
+        await expect(readRefusable(fetch, CENTRE_AGENTS_PATH)).resolves.toEqual({ status, body });
+    });
+
+    it("throws SvelteKit's error with the status of any other answer", async () => {
+        const fetch = () => Promise.resolve(new Response("gone wrong", { status: 500 }));
+
+        const refused: unknown = await readRefusable(fetch, CENTRE_AGENTS_PATH).catch((thrown: unknown) => thrown);
+
+        expect(isHttpError(refused) && refused.status).toBe(500);
+    });
+
+    it("presses what the key names with a POST", async () => {
+        const fetch = vi.fn(() => Promise.resolve(Response.json(control)));
+
+        await pressRefusable(fetch, CENTRE_AGENT_CALL_PATH, "a/key");
+
+        expect(fetch).toHaveBeenCalledWith("/api/centre/agents/a%2Fkey/call", { method: "POST" });
     });
 });
 

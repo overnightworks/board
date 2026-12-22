@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from playwright.sync_api import Browser, BrowserContext, StorageState
+    from playwright.sync_api import Browser, BrowserContext, Page, StorageState
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth.testing import FakeIssuer
@@ -42,10 +42,10 @@ class PersonAtTheIssuer:
     callback_queries: list[str] = field(default_factory=lambda: list[str]())
     end_session_forms: list[dict[str, str]] = field(default_factory=lambda: list[dict[str, str]]())
 
-    def start_over(self, subject: str) -> None:
-        """A new person for the next test, on the pages the server already runs."""
+    def start_over(self, subject: str, groups: tuple[str, ...] = (LOGIN_GROUP,)) -> None:
+        """A new person for the next test, a member of `groups`, on the pages the server already runs."""
         self.subject = subject
-        self.claims = member_claims(groups=(LOGIN_GROUP,))
+        self.claims = member_claims(groups=groups)
         self.refuses = False
         self.authorization_urls.clear()
         self.callback_queries.clear()
@@ -88,15 +88,15 @@ class SignedInSessions:
         self._board = board
         self._states: dict[str, StorageState] = {}
 
-    def context(self, subject: str, language: str) -> BrowserContext:
-        """A context in `language` signed in as `subject`; the session is shared, so a test that ends it uses a subject
-        of its own."""
+    def context(self, subject: str, language: str, groups: tuple[str, ...] = (LOGIN_GROUP,)) -> BrowserContext:
+        """A context in `language` signed in as `subject`, a member of `groups`; the session is shared, so a test that
+        ends it uses a subject of its own."""
         if subject not in self._states:
-            self._states[subject] = self._sign_in(subject, language)
+            self._states[subject] = self._sign_in(subject, language, groups)
         return browser_context(self._browser, language, self._states[subject])
 
-    def _sign_in(self, subject: str, language: str) -> StorageState:
-        self._board.person.start_over(subject)
+    def _sign_in(self, subject: str, language: str, groups: tuple[str, ...]) -> StorageState:
+        self._board.person.start_over(subject, groups)
         with browser_context(self._browser, language) as context:
             page = context.new_page()
             page.goto(self._board.origin)
@@ -140,3 +140,15 @@ def serving_over_https(app: Starlette, listener: socket.socket, directory: Path)
     chain_file = directory / "issuer-key-and-certificate.pem"
     trustme.CA().issue_cert("localhost").private_key_and_cert_chain_pem.write_to_path(chain_file)
     return serving(uvicorn.Config(app, log_config=None, ssl_certfile=str(chain_file)), listener)
+
+
+def become(page: Page, state: str) -> None:
+    """Tells the page its visibility changed, as the browser does when its tab is hidden or shown: Chromium's headless
+    pages are always visible, and its lifecycle state drives freezing, which fires no `visibilitychange`."""
+    page.evaluate(
+        """state => {
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""",
+        state,
+    )
