@@ -10,7 +10,7 @@ names a person, so no row of the book is written under a person's account."""
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
-from agents.calling import BookEntry
+from agents.calling import NO_BOOK_ENTRY, BookEntry
 from webauth.ports import (
     AccountKind,
     HeldExport,
@@ -39,9 +39,6 @@ SEAT_KIND = "seat"
 INVITATION_KIND = "invitation"
 STAY_KIND = "stay"
 CENTRE_ACCOUNTS_KIND = "centre_accounts"
-
-# A row that holds nothing is the same as no row: the book reads a missing row as this entry.
-NO_ENTRY = BookEntry(epoch=0)
 
 
 class PeopleBook(CentreBook, Protocol):
@@ -74,7 +71,7 @@ def centre_counts(subject: str, entries: Mapping[str, BookEntry], seats: Mapping
     """What the book and the seats hold about `subject`, over the `entries` of the agents whose rows may name her (her
     own among them when she is an agent) and every seat, which the dry run and the real run read alike. An agent's own
     entry counts as a `book_entry` only when it holds something, since an empty row equals no row."""
-    own = entries.get(subject, NO_ENTRY)
+    own = entries.get(subject, NO_BOOK_ENTRY)
     other_entries = [entry for agent, entry in entries.items() if agent != subject]
     invitations = sum(_invitation_naming(entry, subject) is not None for entry in other_entries) + (
         own.invitation is not None
@@ -84,7 +81,7 @@ def centre_counts(subject: str, entries: Mapping[str, BookEntry], seats: Mapping
         kinds=(
             KindCount(ADMISSION_KIND, sum(subject in seat.admitted for seat in seats.values())),
             KindCount(ENDED_CALL_KIND, sum(_call_told_to(entry, subject) is not None for entry in other_entries)),
-            KindCount(BOOK_ENTRY_KIND, int(own != NO_ENTRY)),
+            KindCount(BOOK_ENTRY_KIND, int(own != NO_BOOK_ENTRY)),
             KindCount(SEAT_KIND, int(subject in seats)),
         ),
         affects_others=tuple(
@@ -203,7 +200,7 @@ def _own_items(
     subject: str, entry: BookEntry, seats: Mapping[str, Seat], keep_days: Mapping[str, int | None]
 ) -> dict[str, _Item]:
     """An agent account's own entry, when it holds something, and its own seat."""
-    items = {"book_entry": _book_entry_item(entry)} if entry != NO_ENTRY else {}
+    items = {"book_entry": _book_entry_item(entry)} if entry != NO_BOOK_ENTRY else {}
     return items | ({"seat": _seat_item(subject, seats[subject], keep_days[subject])} if subject in seats else {})
 
 
