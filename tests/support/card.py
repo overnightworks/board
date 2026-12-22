@@ -1,6 +1,6 @@
 """The arguments of an ask the way an agent sends them to the centre: a card that aco's contract accepts."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from board.web.centre import CENTRE
 
@@ -61,3 +61,35 @@ def ask_arguments(**changes: JsonValue) -> JsonObject:
         "card": card(),
     }
     return {**arguments, **changes}
+
+
+PICTURE_TEXT = "Zeichnung-7f3a91"
+PICTURE_CAPTION = "So sieht der Sprung aus."
+
+
+def picture(label: str, *, namespaced: bool = True) -> str:
+    """An SVG of the size and shape aco's card contract accepts, whose one `<text>` is `label`. The contract takes
+    inline SVG, so a picture need not declare its namespace."""
+    namespace = ' xmlns="http://www.w3.org/2000/svg"' if namespaced else ""
+    return (
+        f'<svg{namespace} viewBox="0 0 120 60">'
+        '<rect width="120" height="60" fill="#fff"/>'
+        f'<text x="10" y="35" fill="#123">{label}</text></svg>'
+    )
+
+
+def pictured_card(option_count: int = 2) -> JsonObject:
+    """`card()` with `option_count` options, a Today picture and a picture for each option, each captioned."""
+    pictured = card()
+    options = cast("list[JsonObject]", pictured["options"])
+    last = options[-1]
+    options.extend({**last, "name": f"{last['name']} {index}"} for index in range(len(options), option_count))
+    for index, option in enumerate(options):
+        option.pop("same_as_today", None)
+        option["picture"] = picture(f"{PICTURE_TEXT}-{index}", namespaced=index == 0)
+        option["caption"] = f"{PICTURE_CAPTION} {index}"
+    return {
+        **pictured,
+        "picture": picture(f"{PICTURE_TEXT}-today"),
+        "caption": f"{PICTURE_CAPTION} heute",
+    }

@@ -22,6 +22,7 @@ from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
+    from agents.turn import JsonObject
     from httpx2 import Client, Response
     from psycopg.rows import TupleRow
     from webauth.testing import FakeIssuer
@@ -195,9 +196,10 @@ def seed_card(
     item: int,
     listeners: Sequence[str] = (),
     concerned: Sequence[str] = (),
+    kept: JsonObject | None = None,
 ) -> None:
-    """The card `card()` of the repository's item `item`, asked by the account `account_id`, naming `listeners` and
-    `concerned`; the item makes its key."""
+    """The card `kept` (by default `card()`) of the repository's item `item`, asked by the account `account_id`, naming
+    `listeners` and `concerned`; the item makes its key."""
     with database.connect() as connection:
         connection.execute(
             "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
@@ -208,7 +210,7 @@ def seed_card(
                 card_hash(item),
                 ASKED_BY,
                 ASKED_ON,
-                Jsonb(card()),
+                Jsonb(card() if kept is None else kept),
                 account_id,
                 list(listeners),
                 list(concerned),

@@ -2,6 +2,7 @@
     import { AiMark } from "overnightworks-design";
     import type { components } from "#lib/api/types.ts";
     import { OPTION_LETTERS } from "#lib/api/paths.ts";
+    import CardPictures from "#lib/CardPictures.svelte";
     import type { Words } from "#lib/words/de.ts";
 
     type Props = { asked: components["schemas"]["AskedCard"]; words: Words; language: string };
@@ -13,6 +14,14 @@
     const options = $derived(
         asked.card.options.map((option, index) => ({ option, letter: OPTION_LETTERS.charAt(index) })),
     );
+    const pictures = $derived([
+        { name: words["decisions.today"], picture: asked.card.picture, caption: asked.card.caption },
+        ...options.map(({ option, letter }) => ({
+            name: `${letter} · ${option.name}`,
+            picture: option.picture,
+            caption: option.caption,
+        })),
+    ]);
 </script>
 
 <details class="asked">
@@ -29,6 +38,7 @@
     </summary>
     <div class="detail">
         <p class="problem">{asked.card.problem}</p>
+        <CardPictures {pictures} />
         <ol class="options">
             {#each options as { option, letter }, index (index)}
                 <li class="option" class:recommended={letter === asked.card.recommended}>
