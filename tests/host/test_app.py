@@ -57,6 +57,17 @@ def test_a_page_speaks_the_browsers_language(
     assert response.headers["content-type"].startswith("text/html")
 
 
+def test_the_page_of_a_person_who_chose_dark_carries_no_theme(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
+    member = composed_app(build_directory, issuer).client()
+    sign_in(member, issuer, "anna-subject", {**member_claims(), "theme": "dark"})
+
+    response = member.get("/", headers={"Accept-Language": "en"})
+
+    assert response.text == page_of("shell", "en")
+
+
 def test_the_home_page_takes_no_query_parameters(client: TestClient) -> None:
     response = client.get("/?status_code=404")
 

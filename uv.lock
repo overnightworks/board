@@ -621,7 +621,7 @@ requires-dist = [
     { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.115.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.23.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.21.0" },
-    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
+    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.62.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
@@ -676,8 +676,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.60.0"
-source = { git = "https://github.com/overnightworks/webauth?tag=v0.60.0#8a20835945a6b18cf5e16e35b4a17b098c57cc95" }
+version = "0.62.0"
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.62.0#ee4b4915d0de4e59baa7cba84dd80a88737daae6" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
