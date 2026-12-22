@@ -1,8 +1,0 @@
-claim_id = "0a9338a03f0f411abc1aabfac8fa40e6"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "cec02904335161b94cab16247c2757b7f281c6fb"
-branch = "claude/issue-240-board-pins-webauth-v0-61-0-the-session-k"
-scope = ["docs/person-data.md", "pyproject.toml", "src/board/store/migrations/versions/0008_session_theme.py", "src/board/store/people.py", "src/board/web/centre_people.py", "src/board/web/pages.py", "tests/host", "tests/store", "tests/support", "uv.lock"]
-opened_commit = "1846b0d7014caecd4b51e6994728e0afc1016653"
-whole_reason = "The pin's new session column, the export's new field and the page shell's new argument break the type check and the store one by one, so they move with the pin."
