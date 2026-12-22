@@ -1,0 +1,8 @@
+claim_id = "f4d84a931c7d4474a273a49dd3ce21e5"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "512792228076ad679f95e8c921775e240aa27779"
+branch = "claude/issue-249-board-decides-per-owner-who-may-call-and"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "src/board/web/calling.py", "tests/host/test_app_calling_migrated_database.py", "tests/host/test_app_calling_owners_migrated_database.py", "tests/support/calling.py", "tests/web/test_calling.py", "uv.lock"]
+opened_commit = "9bb023d56659a3cc42e7b55c229e61f3213b1f80"
+whole_reason = "The pin changes the facts agents.calling takes, so the pin, the one module that builds them, its tests and the architecture line only work together."
