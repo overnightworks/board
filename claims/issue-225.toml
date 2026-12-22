@@ -1,7 +1,0 @@
-claim_id = "fc9d7699785c4ee49b8c28fdc7377637"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "aea9a00789c02f31816c922de73dac801e01eb6e"
-branch = "claude/issue-225-the-gate-covers-the-scripts-and-bars-the"
-scope = ["Makefile", "pyproject.toml", "sonar-project.properties"]
-opened_commit = "2d188772defe16a0ed0d719a6f47e1c31e6a5a01"
