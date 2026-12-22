@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, RootModel
 from webauth.dependencies import current_user
 from webauth.ports import AuthenticatedUser
 
+from board.web.api_prefix import API_PREFIX
 from board.web.ask import OPTION_LETTERS, card_schema
 from board.web.installed import installed_on_app
 
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
 __all__ = ["CARDS_PATH", "OPTION_LETTERS", "install_cards", "serve_cards"]
 
-CARDS_PATH = "/api/cards"
+CARDS_PATH = f"{API_PREFIX}cards"
 READERS_STATE = "card_readers"
 
 

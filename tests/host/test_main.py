@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from pydantic_settings import BaseSettings
 
-pytestmark = pytest.mark.usefixtures("logging_restored")
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored")]
 
 COMMANDS = [pytest.param("serve", id="serve"), pytest.param("migrate", id="migrate")]
 

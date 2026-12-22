@@ -43,9 +43,9 @@ build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "whe
 
 [tool.uv.sources]
 overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v11.2.0" }
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.112.0" }
-overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.52.0" }
-overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.22.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.115.0" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.53.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.23.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.21.0" }
 overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
 
@@ -140,7 +140,7 @@ addopts = [
     "--durations-min=1",
 ]
 markers = [
-    "integration: tests that need the Postgres of BOARD_TEST_POSTGRES_URL or the Redis of BOARD_TEST_REDIS_URL (scripts/test_stores.sh starts both)",
+    "integration: reaches an adapter the core-imports-no-adapter contract forbids; scripts/test_stores.sh starts the Postgres of BOARD_TEST_POSTGRES_URL and the Redis of BOARD_TEST_REDIS_URL that some of them need",
     "e2e: browser end-to-end tests",
 ]
 
@@ -213,6 +213,20 @@ source_modules = ["board"]
 forbidden_modules = ["redis"]
 # The one allowed import: the store builds the client agents' place store takes.
 ignore_imports = ["board.store.redis -> redis"]
+
+[[tool.importlinter.contracts]]
+id = "core-imports-no-adapter"
+name = "The core imports no adapter"
+type = "forbidden"
+# The core runs without a server, a session, a store, a socket or a program; quality's adapter-import and
+# integration-marker rules read this split by its id. A file reader is no adapter: its tests use a temporary
+# directory. agents and webauth are forbidden whole: the core is free of both libraries, and import-linter
+# refuses an external package's submodule.
+source_modules = ["board.config.secret_files", "board.web.api_prefix", "board.web.words"]
+forbidden_modules = [
+    "agents", "alembic", "fastapi", "httpx2", "mcp", "psycopg", "redis", "socket",
+    "sqlalchemy", "starlette", "subprocess", "uvicorn", "webauth", "webauth_testing",
+]
 
 [dependency-groups]
 dev = [

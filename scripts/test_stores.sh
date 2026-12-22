@@ -2,8 +2,8 @@
 # Run a command against a throwaway Postgres and Redis: scripts/test_stores.sh <command> [argument...]
 #
 # The command finds the servers in BOARD_TEST_POSTGRES_URL and BOARD_TEST_REDIS_URL. The containers, the generated
-# Postgres password included, are gone when the command ends, is stopped, or the caller dies. Keep the images equal to
-# the ones CI's services run.
+# Postgres password included, are gone when the command ends, is stopped, or the caller dies.
+# tests/test_store_images.py refuses images that differ from the ones CI runs.
 set -euo pipefail
 
 POSTGRES_IMAGE='postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395'
@@ -14,13 +14,13 @@ GRACE_SECONDS=30
 LOAD_WAIT_SECONDS=1800
 READY_WAIT_SECONDS=60
 
-if [ "$#" -eq 0 ]; then
+if [[ "$#" -eq 0 ]]; then
     echo "usage: $0 <command> [argument...]" >&2
     exit 2
 fi
 
 # Re-run this script under the cap, so that the trap below also runs when the cap or the caller's death ends it.
-if [ -z "${BOARD_TEST_STORES_CAPPED:-}" ]; then
+if [[ -z "${BOARD_TEST_STORES_CAPPED:-}" ]]; then
     BOARD_TEST_STORES_CAPPED=1 exec setpriv --pdeathsig TERM timeout -k "${GRACE_SECONDS}" "${CAP_SECONDS}" "$0" "$@"
 fi
 
@@ -28,7 +28,7 @@ wait_for_low_load() {
     local limit waited=0 load
     limit=$(awk -v cores="$(nproc)" 'BEGIN { print 1.5 * cores }')
     while load=$(cut -d' ' -f1 /proc/loadavg) && awk -v load="${load}" -v limit="${limit}" 'BEGIN { exit !(load > limit) }'; do
-        if [ "${waited}" -ge "${LOAD_WAIT_SECONDS}" ]; then
+        if [[ "${waited}" -ge "${LOAD_WAIT_SECONDS}" ]]; then
             echo "load ${load} stayed above ${limit}" >&2
             exit 1
         fi

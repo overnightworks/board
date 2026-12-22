@@ -46,8 +46,11 @@ from webauth.oidc_login import AccessTokenRefusal, AccessTokenRefusalReason
 from webauth.ports import AuthenticatedUser, StoreUnavailableError
 from webauth.postgres import SessionStoreError
 
+from board.web.api_prefix import API_PREFIX
 from board.web.centre import (
     CENTRE,
+    NO_PLACE_RIGHT,
+    SEAT_ALWAYS_FREE,
     TOLD_FOR,
     CentreActs,
     admission_of,
@@ -70,11 +73,9 @@ if TYPE_CHECKING:
 
     from board.web.centre import CentreBook, Change, Seat, Settled, Snapshot
 
-CENTRE_AGENTS_PATH = "/api/centre/agents"
+CENTRE_AGENTS_PATH = f"{API_PREFIX}centre/agents"
 CENTRE_AGENT_CALL_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/call"
 CENTRE_AGENT_SEND_AWAY_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/send-away"
-# The group whose members may call an agent to a place; the realm's group of that name, matched exactly.
-CALLING_GROUP = "/agent-adders"
 READERS_STATE = "calling_readers"
 
 logger = logging.getLogger(__name__)
@@ -172,13 +173,13 @@ def calling_readers(request: Request) -> CallingReaders:
 class _Reads:
     """What a press or a read gets before its transaction: the snapshot of the time, the live accounts and the list,
     each listening agent by its account's id with the owner and name its lease carries, the issuer of every principal,
-    the person asking and whether the issuer holds them in the calling group."""
+    the person asking and the groups the issuer holds them in now."""
 
     issuer: str
     snapshot: Snapshot
     members: Mapping[str, MemberFacts]
     viewer: Principal
-    viewer_is_member: bool
+    viewer_groups: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -191,7 +192,7 @@ class _Pressing:
     refusal: ControlRefusal | SeatRefusal | None
 
 
-async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool) -> _Reads:
+async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_groups: frozenset[str]) -> _Reads:
     centre = readers.centre
     snapshot = await centre.snapshot()
     members = await readers.member_facts(await readers.listeners())
@@ -200,43 +201,48 @@ async def _reads(readers: CallingReaders, viewer: Principal, *, viewer_is_member
         snapshot=snapshot,
         members={agent.sub: member for agent, member in members.items()},
         viewer=viewer,
-        viewer_is_member=viewer_is_member,
+        viewer_groups=viewer_groups,
     )
 
 
-def _call_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mapping[str, Seat]) -> CallFacts:
-    """What a call to `agent` is judged on: it listens when its standing says so, and its owner is the one its lease
-    carries, or its seat's when it sits and does not listen."""
+def _owner_of(reads: _Reads, agent: str, seats: Mapping[str, Seat]) -> str:
+    """The agent's owner: the one its lease carries while it listens, else the one its seat keeps."""
     member = reads.members.get(agent)
-    owner = seats[agent].owner if member is None else member.owner
+    return seats[agent].owner if member is None else member.owner
+
+
+def _call_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mapping[str, Seat]) -> CallFacts:
+    """What a call to `agent` is judged on: it listens when its standing says so, and its owner is `_owner_of`."""
+    owner = _owner_of(reads, agent, seats)
     snapshot = reads.snapshot
     return CallFacts(
         inviter=reads.viewer.sub,
         inviter_present=reads.viewer.sub in present,
-        inviter_is_member=reads.viewer_is_member,
-        agent_listens=member is not None,
+        inviter_groups=reads.viewer_groups,
+        agent_listens=agent in reads.members,
         agent_seated=agent in seats,
         owner=owner,
         owner_at=owner_at(owner, present),
         bound_to=CENTRE.id,
-        seat_free=True,
+        seat_free=SEAT_ALWAYS_FREE,
         present_admission=admission_of(snapshot.sharing_list, reads.issuer, present, snapshot.now),
     )
 
 
-def _seated_facts(reads: _Reads, present: frozenset[str], seat: Seat) -> SeatedFacts:
+def _seated_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mapping[str, Seat]) -> SeatedFacts:
     return SeatedFacts(
         viewer_present=reads.viewer.sub in present,
-        viewer_is_member=reads.viewer_is_member,
-        viewer_is_owner=seat.owner == reads.viewer.sub,
-        place_right=False,
+        viewer=reads.viewer.sub,
+        viewer_groups=reads.viewer_groups,
+        owner=_owner_of(reads, agent, seats),
+        place_right=NO_PLACE_RIGHT,
     )
 
 
 def _facts(reads: _Reads, present: frozenset[str], seats: Mapping[str, Seat]) -> Mapping[str, CallFacts | SeatedFacts]:
     """What a press is judged on for each listed agent: a seated one by its seat, a listening one by the call."""
     called = {agent: _call_facts(reads, present, agent, seats) for agent in reads.members if agent not in seats}
-    return called | {agent: _seated_facts(reads, present, seat) for agent, seat in seats.items()}
+    return called | {agent: _seated_facts(reads, present, agent, seats) for agent in seats}
 
 
 def _call(reads: _Reads, settled: Settled, target: str) -> tuple[Mapping[str, BookEntry], ControlRefusal | None]:
@@ -323,21 +329,21 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
         is not None
     ]
     view = control_view(
-        offers.values(),
+        [row.state for row in rows],
         viewer_present=reads.viewer.sub in present,
-        viewer_is_member=reads.viewer_is_member,
-        place_right=False,
-        seat_free=True,
+        viewer_groups=reads.viewer_groups,
+        place_right=NO_PLACE_RIGHT,
+        seat_free=SEAT_ALWAYS_FREE,
     )
     return CentreAgentsAnswer(shown=view.shown, full=view.full, rows=sorted(rows, key=lambda row: (row.name, row.key)))
 
 
 async def _answer(
-    readers: CallingReaders, viewer: Principal, *, viewer_is_member: bool, pressed: _Pressed | None
+    readers: CallingReaders, viewer: Principal, *, viewer_groups: frozenset[str], pressed: _Pressed | None
 ) -> CentreAgentsAnswer | ControlRefusal | SeatRefusal:
     """The control after settling the book, with the person's press on the agent whose row key it names when there is
     one; the reason the person or the press is refused instead of the control."""
-    reads = await _reads(readers, viewer, viewer_is_member=viewer_is_member)
+    reads = await _reads(readers, viewer, viewer_groups=viewer_groups)
     pressing = await readers.centre.on_the_book(lambda book: _act(book, reads, pressed, readers.row_key))
     await wake_changed(readers.centre.wake, readers.centre.issuer, pressing.change, reads.snapshot)
     return _control(readers, reads, pressing) if pressing.refusal is None else pressing.refusal
@@ -367,7 +373,7 @@ async def _answered(
         answer = await _answer(
             readers,
             Principal(iss=readers.centre.issuer, sub=user.id),
-            viewer_is_member=CALLING_GROUP in groups,
+            viewer_groups=groups,
             pressed=pressed,
         )
     except (PlaceStoreError, StoreUnavailableError, SessionStoreError) as failure:

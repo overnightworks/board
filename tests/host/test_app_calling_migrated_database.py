@@ -22,10 +22,10 @@ from agents.member import STANDING_URI, Invitation, RelayedCallRefusal, Standing
 from board.config.settings import read_database_settings
 from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
-from board.web.calling import CALLING_GROUP
 from board.web.centre import CENTRE, TOLD_FOR
 from tests.support.calling import (
     AGENT_NAME,
+    MEMBER_OF_THE_OWNERS_GROUP,
     OWNER,
     VIEWER,
     PublishRefusingPlaceStore,
@@ -33,6 +33,7 @@ from tests.support.calling import (
     WakeRecordingPlaceStore,
     a_list_of,
     an_invitation_by,
+    an_open_call,
     everyone_agrees,
     put_in_the_book,
     serve_the_centre,
@@ -55,7 +56,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 OTHER = "other-person"
-AN_HOUR = timedelta(hours=1)
 JUST_NOW = timedelta(seconds=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -133,7 +133,7 @@ def test_a_press_on_an_agent_that_another_person_invited_answers_agent_unavailab
     seed_account(migrated_database, OTHER, sessions=1)
 
     def press(centre: ServedCentre) -> None:
-        invitation = BookEntry(epoch=0, invitation=an_invitation_by(OTHER, datetime.now(UTC) + AN_HOUR))
+        invitation = an_open_call(epoch=0, inviter=OTHER)
         put_in_the_book(invitation)
 
         answer = centre.press()
@@ -154,8 +154,8 @@ def test_a_press_on_an_agent_that_another_person_invited_answers_agent_unavailab
     )
 
 
-def an_open_invitation(now: datetime) -> BookEntry:
-    return BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, now + AN_HOUR))
+def an_open_invitation(_now: datetime) -> BookEntry:
+    return an_open_call(epoch=0)
 
 
 def a_lapsed_invitation(now: datetime) -> BookEntry:
@@ -166,8 +166,8 @@ def a_call_that_ended(inviter: str, ago: timedelta) -> Callable[[datetime], Book
     return lambda now: BookEntry(epoch=0, ended_call=an_ended_call_of(inviter, CallOutcome.BUSY, now - ago))
 
 
-def an_invitation_of_another_person(now: datetime) -> BookEntry:
-    return BookEntry(epoch=0, invitation=an_invitation_by(OTHER, now + AN_HOUR))
+def an_invitation_of_another_person(_now: datetime) -> BookEntry:
+    return an_open_call(epoch=0, inviter=OTHER)
 
 
 def no_call(_now: datetime) -> BookEntry:
@@ -282,7 +282,7 @@ def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_th
     store = WakeRecordingPlaceStore()
 
     def read(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        put_in_the_book(an_open_call(epoch=0))
         the_owner_leaves(migrated_database)
 
         rows = centre.rows()
@@ -310,7 +310,7 @@ def test_the_agents_own_standing_read_settles_an_invitation_whose_owner_left_and
     store = WakeRecordingPlaceStore()
 
     def read(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        put_in_the_book(an_open_call(epoch=0))
         the_owner_leaves(migrated_database)
 
         standing = centre.standing()
@@ -417,12 +417,10 @@ def test_a_press_that_waited_on_the_lock_while_the_agent_was_seated_answers_agen
 
 
 @pytest.mark.parametrize(
-    ("groups", "owner", "rows_after"),
+    ("groups", "owner"),
     [
-        pytest.param(
-            (LOGIN_GROUP, CALLING_GROUP), OWNER, [(ControlRowState.AVAILABLE, AGENT_NAME, None)], id="by-a-member"
-        ),
-        pytest.param((LOGIN_GROUP,), VIEWER, [], id="by-the-owner-outside-the-calling-group"),
+        pytest.param(MEMBER_OF_THE_OWNERS_GROUP, OWNER, id="by-a-member-of-the-owners-group"),
+        pytest.param((LOGIN_GROUP,), VIEWER, id="by-the-owner-in-no-owners-group"),
     ],
 )
 def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_listen_once(
@@ -432,7 +430,6 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
     mcp_url: str,
     groups: tuple[str, ...],
     owner: str,
-    rows_after: list[tuple[str, str, str | None]],
 ) -> None:
     store = WakeRecordingPlaceStore()
 
@@ -446,7 +443,10 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         pulse = centre.listen.next_pulse()
 
         assert (seated_rows, window_before is not None) == ([(ControlRowState.HERE, AGENT_NAME, None)], True)
-        assert (answer.status_code, centre.rows()) == (HTTPStatus.OK, rows_after)
+        assert (answer.status_code, centre.rows()) == (
+            HTTPStatus.OK,
+            [(ControlRowState.AVAILABLE, AGENT_NAME, None)],
+        )
         assert (the_seats_hold(), the_book_holds()) == ({}, BookEntry(epoch=4))
         assert (list(centre.standing().standings), centre.window()) == ([], None)
         assert centre.ask() == RelayedCallRefusal.NOT_HELD
@@ -460,6 +460,7 @@ def test_a_send_away_removes_the_seat_raises_the_epoch_and_wakes_the_agents_list
         mcp_url,
         send_away,
         groups=groups,
+        owner=owner,
         place_store=the_place_store(store),
         **everyone_agrees(VIEWER, OWNER),
     )

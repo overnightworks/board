@@ -34,7 +34,7 @@ from tests.support.calling import (
     a_list_of,
     a_person_leaves,
     accept_arguments,
-    an_invitation_by,
+    an_open_call,
     decline_arguments,
     put_in_the_book,
     serve_the_centre,
@@ -316,8 +316,7 @@ def test_an_agents_read_whose_settle_and_end_of_stay_check_change_nothing_takes_
 def an_accept_by_the_agent(centre: ServedCentre) -> None:
     """The agent's accept of the viewer's call, which the book holds open for an hour."""
     epoch = the_book_holds().epoch
-    ends = datetime.now(UTC) + timedelta(hours=1)
-    put_in_the_book(BookEntry(epoch=epoch, invitation=an_invitation_by(VIEWER, ends)))
+    put_in_the_book(an_open_call(epoch=epoch))
 
     assert not centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=epoch)).is_error
 
@@ -488,8 +487,7 @@ def another_agents_accept_wakes_the_seated_agents_window(
 ) -> None:
     seed_account(database, ANOTHER_AGENT, kind=AccountKind.AGENT)
     seat_account(AGENT_SUBJECT, owner=OWNER, admitted=(VIEWER, OWNER))
-    ends = datetime.now(UTC) + timedelta(hours=1)
-    put_in_the_book(BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, ends)), ANOTHER_AGENT)
+    put_in_the_book(an_open_call(epoch=0), ANOTHER_AGENT)
 
     tool_called_by(
         centre.port,
@@ -563,8 +561,7 @@ def test_an_agents_standing_read_ends_its_invitation_whose_owner_a_seated_stay_d
     def run(centre: ServedCentre) -> None:
         seed_account(migrated_database, ANOTHER_AGENT, kind=AccountKind.AGENT)
         seat_account(AGENT_SUBJECT, owner=OWNER, admitted=(VIEWER,))
-        ends = datetime.now(UTC) + timedelta(hours=1)
-        put_in_the_book(BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, ends)), ANOTHER_AGENT)
+        put_in_the_book(an_open_call(epoch=0), ANOTHER_AGENT)
 
         held = standing_read_by(centre.port, mcp_url, another_agents_token(issuer, mcp_url)).standings
 

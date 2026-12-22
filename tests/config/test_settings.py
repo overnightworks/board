@@ -53,6 +53,8 @@ from tests.support.sign_in import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 README = Path(__file__).parents[2] / "README.md"
 URL = "postgresql://board@database.example:5432/board"
 TRUSTED_PROXIES_SETTING = setting_name("trusted_proxies")

@@ -4,12 +4,12 @@ them. Every replica sweeps; two sweeps at once delete the same rows, which is ha
 import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from contextlib import AbstractAsyncContextManager
+    from datetime import datetime
 
     from fastapi import FastAPI
 
@@ -21,10 +21,10 @@ type Sweep = Callable[[datetime], int]
 type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
 
-async def _sweep_forever(sweep: Sweep, interval_seconds: float) -> None:
+async def _sweep_forever(sweep: Sweep, now: Callable[[], datetime], interval_seconds: float) -> None:
     while True:
         try:
-            deleted = await asyncio.to_thread(sweep, datetime.now(UTC))
+            deleted = await asyncio.to_thread(sweep, now())
         except Exception:
             logger.exception("session.sweep_failed")
         else:
@@ -32,13 +32,13 @@ async def _sweep_forever(sweep: Sweep, interval_seconds: float) -> None:
         await asyncio.sleep(interval_seconds)
 
 
-def sweeping_while_serving(sweep: Sweep, interval_seconds: float) -> Lifespan:
-    """The app's lifespan that runs `sweep` at start and then every interval until the app stops. A sweep that fails
-    is logged and tried again at the next run."""
+def sweeping_while_serving(sweep: Sweep, now: Callable[[], datetime], interval_seconds: float) -> Lifespan:
+    """The app's lifespan that runs `sweep` with the time `now` reads at start and then every interval until the app
+    stops. A sweep that fails is logged and tried again at the next run."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        task = asyncio.create_task(_sweep_forever(sweep, interval_seconds))
+        task = asyncio.create_task(_sweep_forever(sweep, now, interval_seconds))
         try:
             yield
         finally:
