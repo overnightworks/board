@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     from webauth.config import SessionLifetime
     from webauth.testing import FakeIssuer
 
+    from board.store.centre import Seat
     from board.web.centre import CentreBook
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("sign_in_settings")]
@@ -228,11 +229,20 @@ def test_the_centre_lists_a_seated_agent_as_here_to_whoever_may_send_it_away(
     assert (body["shown"], body["full"]) == (shown, False)
 
 
-@pytest.mark.parametrize("path", [pytest.param(None, id="a-read"), *EACH_PRESS])
+@pytest.mark.parametrize(
+    ("path", "seat"),
+    [
+        pytest.param(None, None, id="a-read"),
+        pytest.param(CENTRE_AGENT_CALL_PATH, None, id="a-call"),
+        pytest.param(CENTRE_AGENT_SEND_AWAY_PATH, a_seat_of(), id="a-send-away"),
+    ],
+)
 def test_a_group_read_the_issuer_cannot_serve_answers_try_again(
-    build_directory: Path, issuer: FakeIssuer, mcp_url: str, path: str | None
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, path: str | None, seat: Seat | None
 ) -> None:
-    with centre_of(build_directory, issuer, mcp_url) as viewer:
+    # Each press would write to the book if the person's groups were read.
+    scene = Scene(seat=seat, sharing_list=EVERYONE_AGREES)
+    with centre_of(build_directory, issuer, mcp_url, scene) as viewer:
         issuer.token_endpoint_down = True
 
         answer = (
