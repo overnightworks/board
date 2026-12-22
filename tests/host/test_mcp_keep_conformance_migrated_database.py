@@ -8,11 +8,9 @@ that stay goes with the agent's erase."""
 import queue
 import threading
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, override
 
 import pytest
-from agents.calling import BookEntry
 from agents.conformance import Erased, KeepHost, KeepScenarios, ToolCall, open_portal_session
 from agents.turn import Principal
 from anyio.from_thread import start_blocking_portal
@@ -20,7 +18,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from board.web.centre import CENTRE
-from tests.support.calling import a_list_of, an_invitation_by, put_in_the_book
+from tests.support.calling import a_list_of, an_open_call, put_in_the_book
 from tests.support.card import ask_arguments
 from tests.support.mcp import AGENT_OWNER, AGENT_SUBJECT, resource_token
 from tests.support.people import erase, people_token, seed_account
@@ -41,7 +39,6 @@ if TYPE_CHECKING:
 
 OPENER = "opener-anna"
 BYSTANDER = "bystander-berta"
-AN_HOUR = timedelta(hours=1)
 WAKE_WITHIN_SECONDS = 10
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client")]
@@ -146,7 +143,7 @@ class BoardKeepHost(KeepHost):
             self._app, self._portal, self._url, self.agent_bearer, wake_within_seconds=WAKE_WITHIN_SECONDS
         ) as member:
             # The account of the agent exists from its admission, so the opener's invitation is put in its entry.
-            put_in_the_book(BookEntry(epoch=0, invitation=an_invitation_by(OPENER, datetime.now(UTC) + AN_HOUR)))
+            put_in_the_book(an_open_call(epoch=0, inviter=OPENER))
             member.accept(CENTRE)
         return CENTRE
 

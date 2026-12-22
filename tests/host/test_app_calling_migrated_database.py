@@ -33,6 +33,7 @@ from tests.support.calling import (
     WakeRecordingPlaceStore,
     a_list_of,
     an_invitation_by,
+    an_open_call,
     everyone_agrees,
     put_in_the_book,
     serve_the_centre,
@@ -55,7 +56,6 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 OTHER = "other-person"
-AN_HOUR = timedelta(hours=1)
 JUST_NOW = timedelta(seconds=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -133,7 +133,7 @@ def test_a_press_on_an_agent_that_another_person_invited_answers_agent_unavailab
     seed_account(migrated_database, OTHER, sessions=1)
 
     def press(centre: ServedCentre) -> None:
-        invitation = BookEntry(epoch=0, invitation=an_invitation_by(OTHER, datetime.now(UTC) + AN_HOUR))
+        invitation = an_open_call(epoch=0, inviter=OTHER)
         put_in_the_book(invitation)
 
         answer = centre.press()
@@ -154,8 +154,8 @@ def test_a_press_on_an_agent_that_another_person_invited_answers_agent_unavailab
     )
 
 
-def an_open_invitation(now: datetime) -> BookEntry:
-    return BookEntry(epoch=0, invitation=an_invitation_by(VIEWER, now + AN_HOUR))
+def an_open_invitation(_now: datetime) -> BookEntry:
+    return an_open_call(epoch=0)
 
 
 def a_lapsed_invitation(now: datetime) -> BookEntry:
@@ -166,8 +166,8 @@ def a_call_that_ended(inviter: str, ago: timedelta) -> Callable[[datetime], Book
     return lambda now: BookEntry(epoch=0, ended_call=an_ended_call_of(inviter, CallOutcome.BUSY, now - ago))
 
 
-def an_invitation_of_another_person(now: datetime) -> BookEntry:
-    return BookEntry(epoch=0, invitation=an_invitation_by(OTHER, now + AN_HOUR))
+def an_invitation_of_another_person(_now: datetime) -> BookEntry:
+    return an_open_call(epoch=0, inviter=OTHER)
 
 
 def no_call(_now: datetime) -> BookEntry:
@@ -282,7 +282,7 @@ def test_a_read_ends_an_invitation_whose_owner_left_with_owner_away_and_wakes_th
     store = WakeRecordingPlaceStore()
 
     def read(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        put_in_the_book(an_open_call(epoch=0))
         the_owner_leaves(migrated_database)
 
         rows = centre.rows()
@@ -310,7 +310,7 @@ def test_the_agents_own_standing_read_settles_an_invitation_whose_owner_left_and
     store = WakeRecordingPlaceStore()
 
     def read(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_invitation(datetime.now(UTC)))
+        put_in_the_book(an_open_call(epoch=0))
         the_owner_leaves(migrated_database)
 
         standing = centre.standing()

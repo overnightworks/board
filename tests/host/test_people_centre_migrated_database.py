@@ -6,7 +6,7 @@ the export lists the parts of the book that name the person."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
@@ -27,6 +27,7 @@ from tests.support.calling import (
     ServedCentre,
     WakeRecordingPlaceStore,
     an_invitation_by,
+    an_open_call,
     everyone_agrees,
     put_in_the_book,
     serve_the_centre,
@@ -59,7 +60,6 @@ if TYPE_CHECKING:
 
 ANOTHER_AGENT = "another-agent"
 EPOCH = 3
-A_HOUR = timedelta(hours=1)
 STAY = "stay-1"
 
 pytestmark = [
@@ -115,10 +115,6 @@ def served(
 
 def the_viewer_and_owner_agree() -> AList:
     return everyone_agrees(VIEWER, OWNER)
-
-
-def an_open_invitation_from_the_viewer() -> BookEntry:
-    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + A_HOUR))
 
 
 def a_call_told_to_the_viewer() -> BookEntry:
@@ -226,7 +222,7 @@ VIEWER_ERASED = partial(counted, VIEWER, sessions=1, accounts=1)
         pytest.param(
             OWNER,
             the_viewer_and_owner_agree(),
-            entered(an_open_invitation_from_the_viewer()),
+            entered(an_open_call(epoch=EPOCH)),
             partial(OWNER_ERASED, invitations=1),
             Parts([the_row(EPOCH, ended_inviter=VIEWER)], [], []),
             [AGENT_SUBJECT],
@@ -235,7 +231,7 @@ VIEWER_ERASED = partial(counted, VIEWER, sessions=1, accounts=1)
         pytest.param(
             VIEWER,
             the_viewer_and_owner_agree(),
-            entered(an_open_invitation_from_the_viewer()),
+            entered(an_open_call(epoch=EPOCH)),
             partial(VIEWER_ERASED, invitations=1),
             ONE_ROW_AT_THE_EPOCH,
             [AGENT_SUBJECT],
@@ -296,7 +292,7 @@ AGENT_ERASED = partial(counted, AGENT_SUBJECT, sessions=0, accounts=1)
             entered(BookEntry(epoch=1)), partial(AGENT_ERASED, book_entries=1), id="an-agent-sent-away-before"
         ),
         pytest.param(
-            entered(an_open_invitation_from_the_viewer()),
+            entered(an_open_call(epoch=EPOCH)),
             partial(AGENT_ERASED, book_entries=1, invitations=1),
             id="an-agent-holding-an-open-invitation",
         ),
@@ -422,7 +418,7 @@ def another_agent_seated(database: ScratchDatabase) -> None:
     [
         pytest.param(
             OWNER,
-            entered(an_open_invitation_from_the_viewer()),
+            entered(an_open_call(epoch=EPOCH)),
             accepted,
             partial(OWNER_ERASED, stays=1),
             [the_row(EPOCH + 1)],
