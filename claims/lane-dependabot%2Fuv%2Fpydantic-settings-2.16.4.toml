@@ -1,7 +1,0 @@
-claim_id = "96d7442b20b741059866a03364678cd2"
-agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
-role = "builder"
-base = "c2540c75b8a249c3e5f7d2e9645b97e1d1d7f3a9"
-branch = "dependabot/uv/pydantic-settings-2.16.4"
-scope = ["uv.lock"]
-opened_commit = "a2e18af95ba137279e23b3b7d15baf2946de6b05"
