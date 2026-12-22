@@ -619,7 +619,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?tag=v11.2.0" },
     { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.112.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.22.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.23.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.21.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
@@ -658,8 +658,8 @@ catalogs = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.22.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.22.0#b13ab82f197729e1f1dc74ef1d2215f0420f4cbb" }
+version = "1.23.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.23.0#9be360ba9e0074508f59e3f62e38fec39675f620" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
