@@ -1,6 +1,6 @@
 """The signed-in page's shell in Chromium, in each language: its column at each standard width, the views' navigation
-and the account's place, the account row's address, and the words of a read that failed. One sign-in per language
-serves the module: Board spends a budget on each sign-in."""
+and the account's place, the account row's address, and the words of a read that failed. One person signs in once, and
+both languages reuse that session."""
 
 from typing import TYPE_CHECKING
 
@@ -15,10 +15,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from design.testing import Size
-    from playwright.sync_api import Browser, BrowserContext, Page, Route
+    from playwright.sync_api import BrowserContext, Page, Route
 
     from board.web.words import Language
-    from tests.support.issuer_in_browser import RunningBoard
+    from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
 
 pytestmark = pytest.mark.e2e
 
@@ -26,13 +26,8 @@ PHONE, DESKTOP = STANDARD_SIZES
 
 
 @pytest.fixture(scope="module")
-def signed_in_context(browser: Browser, board: RunningBoard, language: Language) -> Iterator[BrowserContext]:
-    board.person.start_over("subject-signed-in-page")
-    with browser.new_context(locale=language, ignore_https_errors=True) as context:
-        page = context.new_page()
-        page.goto(board.origin)
-        expect(page.get_by_role("heading", level=1)).to_be_visible()
-        page.close()
+def signed_in_context(sessions: SignedInSessions, language: Language) -> Iterator[BrowserContext]:
+    with sessions.context("subject-signed-in-page", language) as context:
         yield context
 
 
