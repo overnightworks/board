@@ -108,7 +108,7 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
         on_the_book,
     )
     people = build_people(sign_in.realm, stores.person_holdings(PersonOnTheCentre(mcp.acts)))
-    sweep = sweeping_while_serving(stores.sweep_sessions, SESSION_SWEEP_INTERVAL_SECONDS)
+    sweep = sweeping_while_serving(stores.sweep_sessions, now, SESSION_SWEEP_INTERVAL_SECONDS)
     readers = _calling_readers(auth, mcp, stores)
     cards = CardReaders(listed_to=_asked_cards(stores.cards_listed_to))
     return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers, cards)
