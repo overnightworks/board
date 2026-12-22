@@ -1,0 +1,8 @@
+claim_id = "9f99da97aab5425fa565d37c2c9c26de"
+agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
+role = "builder"
+base = "8f5cd8c7beb78918e69be42291c4af24c4efcbb1"
+branch = "claude/issue-223-board-pins-quality-v0-37-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "AGENTS.md", "Makefile", "docs/ARCHITECTURE.md", "pyproject.toml", "src/board/config/boards.py", "src/board/config/boards.toml", "tests/config/test_boards.py", "uv.lock"]
+opened_commit = "e7fa23bd8f41d3e4b6715f0d80732d4f079cdb01"
+whole_reason = "One pin move: the release's new rows and the pin that brings them move together."
