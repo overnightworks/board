@@ -2,8 +2,8 @@
 # Run a command against a throwaway Postgres and Redis: scripts/test_stores.sh <command> [argument...]
 #
 # The command finds the servers in BOARD_TEST_POSTGRES_URL and BOARD_TEST_REDIS_URL. The containers, the generated
-# Postgres password included, are gone when the command ends, is stopped, or the caller dies. Keep the images equal to
-# the ones CI's services run.
+# Postgres password included, are gone when the command ends, is stopped, or the caller dies.
+# tests/test_store_images.py refuses images that differ from the ones CI runs.
 set -euo pipefail
 
 POSTGRES_IMAGE='postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395'
