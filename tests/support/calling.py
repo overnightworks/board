@@ -9,7 +9,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, TypedDict, override
 
 import httpx2
-from agents.calling import BookEntry, OpenInvitation
+from agents.calling import BookEntry, OpenInvitation, callers_group
 from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_server.place_store import ResourceChange
@@ -28,7 +28,6 @@ from board.config.settings import read_database_settings
 from board.store.centre import Seat, open_centre_book
 from board.store.postgres import database_engine
 from board.web.calling import (
-    CALLING_GROUP,
     CENTRE_AGENT_CALL_PATH,
     CENTRE_AGENT_SEND_AWAY_PATH,
     CENTRE_AGENTS_PATH,
@@ -75,6 +74,8 @@ SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
 
 
 INVITATION_ID = "standing-invitation"
+# The groups of a person who signs in to the app and may call the owner's agents without owning them.
+MEMBER_OF_THE_OWNERS_GROUP = (LOGIN_GROUP, callers_group(OWNER))
 
 
 class Agent(StrEnum):
@@ -148,11 +149,12 @@ def decline_arguments(*, invitation: str = INVITATION_ID, epoch: int, place: Pla
 
 @dataclass(frozen=True)
 class Scene:
-    """The viewer's groups, who is present, the agent's standing in the realm, the seat it holds and the sharing list;
-    each default is a call that lists the agent."""
+    """The viewer's groups, who is present, the agent's standing in the realm, the owner its token names, the seat it
+    holds and the sharing list; each default is a call that lists the agent."""
 
     present: tuple[str, ...] = (VIEWER, OWNER)
-    groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP)
+    groups: tuple[str, ...] = MEMBER_OF_THE_OWNERS_GROUP
+    owner: str = OWNER
     agent: Agent = Agent.LISTENS
     seat: Seat | None = None
     sharing_list: SharingList | None = field(default=None)
@@ -237,13 +239,17 @@ class ServedCentre:
         assert answer.status_code == HTTPStatus.OK
         return [(row["state"], row["name"], row.get("outcome")) for row in answer.json()["rows"]]
 
-    def press(self) -> Response:
-        key = row_key_of(self.app, AGENT_SUBJECT)
-        return self.viewer.post(CENTRE_AGENT_CALL_PATH.format(key=key), headers=SAME_ORIGIN)
+    def press(self, agent: str = AGENT_SUBJECT, client: httpx2.Client | None = None) -> Response:
+        """The call of `agent` by the person of `client`, by default the viewer."""
+        return self._post(CENTRE_AGENT_CALL_PATH, agent, client)
 
-    def send_away(self) -> Response:
-        key = row_key_of(self.app, AGENT_SUBJECT)
-        return self.viewer.post(CENTRE_AGENT_SEND_AWAY_PATH.format(key=key), headers=SAME_ORIGIN)
+    def send_away(self, agent: str = AGENT_SUBJECT, client: httpx2.Client | None = None) -> Response:
+        """The send-away of `agent` by the person of `client`, by default the viewer."""
+        return self._post(CENTRE_AGENT_SEND_AWAY_PATH, agent, client)
+
+    def _post(self, path: str, agent: str, client: httpx2.Client | None) -> Response:
+        key = row_key_of(self.app, agent)
+        return (client or self.viewer).post(path.format(key=key), headers=SAME_ORIGIN)
 
     def standing(self) -> MemberStanding:
         return standing_read_by(self.port, self.mcp_url, self.token)
@@ -265,7 +271,7 @@ class ServedCentre:
 
 @contextmanager
 def signed_in(
-    port: int, issuer: FakeIssuer, subject: str, groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP)
+    port: int, issuer: FakeIssuer, subject: str, groups: tuple[str, ...] = MEMBER_OF_THE_OWNERS_GROUP
 ) -> Generator[httpx2.Client]:
     """A client of the app served on `port` with `subject` signed in as a member of `groups`."""
     # The cookies are `Secure`, so the client talks to the public origin's https address.
@@ -281,16 +287,17 @@ def serve_the_centre(
     mcp_url: str,
     body: Callable[[ServedCentre], None],
     *,
-    groups: tuple[str, ...] = (LOGIN_GROUP, CALLING_GROUP),
+    groups: tuple[str, ...] = MEMBER_OF_THE_OWNERS_GROUP,
+    owner: str = OWNER,
     **outside: Any,
 ) -> None:
     """`board serve` over the migrated `database`, where the owner holds a live session and the viewer, a member of the
-    groups `groups`, signs in, while the agent listens on its standing; `body` runs with them. `outside` replaces what
-    `main` takes from outside the process."""
+    groups `groups`, signs in, while the agent listens on its standing with a token that names `owner`; `body` runs
+    with them. `outside` replaces what `main` takes from outside the process."""
     seed_account(database, OWNER, sessions=1)
 
     def run_the_app(app: FastAPI) -> None:
-        token = resource_token(issuer, mcp_url, AGENT_SUBJECT, {"agent_owner": OWNER, "agent_name": AGENT_NAME})
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT, {"agent_owner": owner, "agent_name": AGENT_NAME})
         with ExitStack() as stack:
             listener = stack.enter_context(bound_loopback_socket())
             stack.enter_context(serving_on_loopback(app, listener))
@@ -315,7 +322,7 @@ def the_seats_hold() -> Mapping[str, Seat]:
         return book.seats()
 
 
-def the_book_holds() -> BookEntry:
-    """The agent's row as the database holds it."""
+def the_book_holds(agent: str = AGENT_SUBJECT) -> BookEntry:
+    """The row of `agent` as the database holds it."""
     with database_engine(read_database_settings()) as engine, open_centre_book(engine) as book:
-        return book.entry_unlocked(AGENT_SUBJECT)
+        return book.entry_unlocked(agent)
