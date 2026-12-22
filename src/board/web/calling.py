@@ -29,6 +29,7 @@ from agents.calling import (
     InviteRefusal,
     OfferState,
     SeatedFacts,
+    calls_again,
     control_refusal,
     control_row,
     control_view,
@@ -91,12 +92,14 @@ class OpenAgentRow(BaseModel):
 
 
 class EndedAgentRow(BaseModel):
-    """An agent whose call the person made and that ended without a seat, with how it ended."""
+    """An agent whose call the person made and that ended without a seat, with how it ended and whether a press on its
+    row would call it again, which the shared control reads as `callsAgain`."""
 
     key: str
     name: str
     state: Literal[ControlRowState.ENDED]
     outcome: ControlOutcome
+    calls_again: bool = Field(serialization_alias="callsAgain")
 
 
 type AgentRow = Annotated[OpenAgentRow | EndedAgentRow, Field(discriminator="state")]
@@ -297,7 +300,7 @@ def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Cal
 def _row(key: str, name: str, each: Offer, told: ControlOutcome | None) -> AgentRow | None:
     state = control_row(each, told)
     if state is ControlRowState.ENDED and told is not None:
-        return EndedAgentRow(key=key, name=name, state=state, outcome=told)
+        return EndedAgentRow(key=key, name=name, state=state, outcome=told, calls_again=calls_again(each))
     if state is ControlRowState.AVAILABLE or state is ControlRowState.INVITING or state is ControlRowState.HERE:
         return OpenAgentRow(key=key, name=name, state=state)
     return None

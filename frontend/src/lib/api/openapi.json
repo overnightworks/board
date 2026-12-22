@@ -295,8 +295,12 @@
         "type": "string"
       },
       "EndedAgentRow": {
-        "description": "An agent whose call the person made and that ended without a seat, with how it ended.",
+        "description": "An agent whose call the person made and that ended without a seat, with how it ended and whether a press on its\nrow would call it again, which the shared control reads as `callsAgain`.",
         "properties": {
+          "callsAgain": {
+            "title": "Callsagain",
+            "type": "boolean"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -318,7 +322,8 @@
           "key",
           "name",
           "state",
-          "outcome"
+          "outcome",
+          "callsAgain"
         ],
         "title": "EndedAgentRow",
         "type": "object"
