@@ -2,17 +2,26 @@
 realm that holds the people token. The caller is an admin's access token on a machine path of the bearer gate; Board
 supplies the holdings and the client to webauth's `install`, and writes no route, body or token check of its own."""
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
+from anyio import from_thread
 from webauth.middleware import MachinePaths
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.policies import AuthorizedParties, PathRules
 
+from board.store.people import CentreHoldings
+from board.web.centre import wake_changed
+from board.web.centre_people import centre_census, centre_export, take_off_the_book
+
 if TYPE_CHECKING:
-    from webauth.ports import PersonHoldings
+    from webauth.ports import AccountKind, HeldExport, PersonCounts, PersonHoldings
 
     from board.config.settings import RealmSettings
+    from board.store.centre import PostgresCentreBook
+    from board.store.people import TakeOff
+    from board.web.centre import CentreActs, Change
 
 PEOPLE_PATH_RULES = PathRules(prefixes=(PEOPLE_PATH_PREFIX,))
 
@@ -28,6 +37,54 @@ class PeopleMount:
     def machine_paths(self) -> MachinePaths:
         """The paths the bearer gate takes the people client's token on."""
         return MachinePaths(PEOPLE_PATH_RULES, AuthorizedParties(frozenset({self.client_id})))
+
+
+class PersonOnTheCentre(CentreHoldings):
+    """What the centre holds about a person, decided by the web layer's acts. The export and the dry run read on the
+    transaction the store hands in, with no call to the event loop. An erasure reads the snapshot of the centre once,
+    before the store's transaction takes any lock, runs the act of the erase on that transaction and wakes what it
+    changed after the commit, on the app's event loop, which the erasing thread reaches from its worker."""
+
+    def __init__(self, acts: CentreActs) -> None:
+        self._acts = acts
+
+    @override
+    def export(self, book: PostgresCentreBook, subject: str) -> HeldExport:
+        return centre_export(book, subject)
+
+    @override
+    def census(self, book: PostgresCentreBook, subject: str) -> PersonCounts:
+        return centre_census(book, subject)
+
+    @override
+    def erasing(self, subject: str) -> AbstractContextManager[TakeOff]:
+        return _Erasing(self._acts, subject)
+
+
+class _Erasing(AbstractContextManager["TakeOff"]):
+    """One erasure's step and its wake: the snapshot is read at the start and what the step changed wakes on a block
+    that ends without a failure, so a failed erasure wakes nothing."""
+
+    def __init__(self, acts: CentreActs, subject: str) -> None:
+        self._acts = acts
+        self._subject = subject
+        self._snapshot = from_thread.run(acts.snapshot)
+        self._changes: list[Change] = []
+
+    @override
+    def __enter__(self) -> TakeOff:
+        return self._take_off
+
+    @override
+    def __exit__(self, exc_type: type[BaseException] | None, *_: object) -> None:
+        if exc_type is None:
+            for change in self._changes:
+                from_thread.run(wake_changed, self._acts.wake, self._acts.issuer, change, self._snapshot)
+
+    def _take_off(self, book: PostgresCentreBook, kind: AccountKind) -> PersonCounts:
+        counts, change = take_off_the_book(book, self._subject, kind, self._snapshot, self._acts.issuer)
+        self._changes.append(change)
+        return counts
 
 
 def build_people(realm: RealmSettings, holdings: PersonHoldings) -> PeopleMount | None:

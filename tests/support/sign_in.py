@@ -359,7 +359,7 @@ def composed_app(
         database_answers=database_answers,
         keep_card=keeps_no_card,
         cards_listed_to=lists_no_card,
-        person_holdings=HoldsNobody(),
+        person_holdings=lambda _centre: HoldsNobody(),
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
         live_accounts=live_accounts,
