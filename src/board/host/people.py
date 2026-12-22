@@ -16,8 +16,6 @@ from board.web.centre import wake_changed
 from board.web.centre_people import centre_census, centre_export, take_off_the_book
 
 if TYPE_CHECKING:
-    from types import TracebackType
-
     from webauth.ports import AccountKind, HeldExport, PersonCounts, PersonHoldings
 
     from board.config.settings import RealmSettings
@@ -78,9 +76,7 @@ class _Erasing(AbstractContextManager["TakeOff"]):
         return self._take_off
 
     @override
-    def __exit__(
-        self, exc_type: type[BaseException] | None, exc_value: BaseException | None, traceback: TracebackType | None
-    ) -> None:
+    def __exit__(self, exc_type: type[BaseException] | None, *_: object) -> None:
         if exc_type is None:
             for change in self._changes:
                 from_thread.run(wake_changed, self._acts.wake, self._acts.issuer, change, self._snapshot)
