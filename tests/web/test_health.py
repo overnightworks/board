@@ -10,6 +10,8 @@ from tests.support.readiness import the_database_answers, the_database_does_not_
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+pytestmark = pytest.mark.integration
+
 
 def health_client(database_answers: Callable[[], Awaitable[bool]]) -> TestClient:
     app = FastAPI()

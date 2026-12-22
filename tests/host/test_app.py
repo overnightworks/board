@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from webauth.testing import FakeIssuer
 
+pytestmark = pytest.mark.integration
+
 
 PROBES_WAIT_SECONDS = 10
 

@@ -56,7 +56,7 @@ if TYPE_CHECKING:
 
     from board.web.centre import CentreBook
 
-pytestmark = pytest.mark.usefixtures("sign_in_settings")
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("sign_in_settings")]
 
 EPOCH = 2
 PERSON = "person-subject"

@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     import httpx2
     from webauth.testing import FakeIssuer
 
+pytestmark = pytest.mark.integration
+
 MEBIBYTE = 1024 * 1024
 
 

@@ -1,15 +1,14 @@
 """Board's audit sink, which needs no database."""
 
 import logging
-from typing import TYPE_CHECKING
 
+import pytest
 from webauth.ports import AccountEvent, AccountEventKind
 
 from board.store.accounts import LoggingAuditSink
 from tests.support.people import PERSON
 
-if TYPE_CHECKING:
-    import pytest
+pytestmark = pytest.mark.integration
 
 
 def test_an_account_event_is_logged_by_its_kind_and_subject(caplog: pytest.LogCaptureFixture) -> None:
