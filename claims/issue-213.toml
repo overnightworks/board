@@ -1,0 +1,7 @@
+claim_id = "81883dc5a97f47ceabd749944ed03f27"
+agent = "Claude 9c9f4e7d-ae3d-472f-9fd1-eb0137435169"
+role = "builder"
+base = "30b2fd9757947493034c7885d0e37c888a358a47"
+branch = "claude/issue-213-the-cards-test-takes-the-shared-people-c"
+scope = ["tests/host/test_app_cards_migrated_database.py"]
+opened_commit = "12534364262f3e3fa9ca098f202cbd78faa0bf0f"
