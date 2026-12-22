@@ -7,6 +7,7 @@ The check reads columns, constraints and unique indexes. It does not see:
 - a delete blocked less directly: `SET NULL` onto a NOT NULL column, or a new table that cascades from an old one and is
   itself held by a restricting key;
 - row-level security, triggers, functions, views, enum types;
+- a new column typed with a NOT NULL domain, which the catalog marks neither NOT NULL nor defaulted;
 - rewritten data and new meanings of values, including one the older code cannot read;
 - whether the floor's value is right.
 
@@ -282,4 +283,6 @@ def test_the_walk_reports_each_revision_that_breaks_the_floor_rule(
 
 
 def test_boards_own_migrations_pass_the_walk(empty_database: ScratchDatabase) -> None:
-    assert walk(alembic_config()) == []
+    problems = walk(alembic_config())
+
+    assert not problems, "\n".join(problems)
