@@ -20,7 +20,8 @@ if TYPE_CHECKING:
 # NOT NULL is read from `pg_attribute`: only Postgres 18 lists it among the constraints.
 COLUMNS: Final = text("""
     SELECT c.relname AS table_name, a.attname AS column_name,
-           format_type(a.atttypid, a.atttypmod) || a.attgenerated::text AS type_name,
+           format_type(a.atttypid, a.atttypmod) || a.attgenerated::text
+               || CASE a.attidentity WHEN 'a' THEN ' always identity' ELSE '' END AS type_name,
            coalesce(pg_get_expr(d.adbin, d.adrelid), nullif(a.attidentity::text, '')) AS server_default,
            a.attnotnull AS required
     FROM pg_attribute a
