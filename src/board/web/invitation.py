@@ -123,7 +123,8 @@ def _accept_act(
         book.seat(agent, generation=new_token(), owner=held.owner, name=held.name, keep_days=accepted.keep_days)
         book.admit(agent, locked.present)
         change = close(book, locked, {agent: decided.entry})
-        return _Decided(change, standing_of(change.after[agent], seated=True, now=snapshot.now))
+        # The act seated the agent, so it holds a standing.
+        return _Decided(change, cast("Standing", standing_of(change.after[agent], seated=True, now=snapshot.now)))
     ended = {} if decided.ended is None else {agent: decided.ended.entry}
     return _Decided(close(book, locked, ended), decided.refusal)
 

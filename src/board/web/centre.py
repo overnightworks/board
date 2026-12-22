@@ -18,7 +18,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Literal, Protocol, overload, override
+from typing import TYPE_CHECKING, Protocol, override
 
 from agents.calling import OwnerAt, after_send_away, expired, forget_told, owner_left, standing
 from agents.mcp_server import Caller, PlaceStoreError
@@ -204,14 +204,6 @@ def settled(entry: BookEntry, present: Collection[str], now: datetime) -> BookEn
     if ended is None and entry.invitation is not None and owner_at(entry.invitation.owner, present) is OwnerAt.ABSENT:
         ended = owner_left(entry, now=now)
     return forget_told(entry if ended is None else ended.entry, now=now, told_for=TOLD_FOR)
-
-
-@overload
-def standing_of(entry: BookEntry, *, seated: Literal[True], now: datetime) -> Standing: ...
-
-
-@overload
-def standing_of(entry: BookEntry, *, seated: bool, now: datetime) -> Standing | None: ...
 
 
 def standing_of(entry: BookEntry, *, seated: bool, now: datetime) -> Standing | None:
