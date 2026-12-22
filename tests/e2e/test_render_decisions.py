@@ -53,12 +53,13 @@ class Items:
     late: int
     pictured: int
     plain: int
+    full: int
 
 
 @pytest.fixture(scope="module")
 def items(language: Language) -> Items:
     first = 10 * (LANGUAGES.index(language) + 1)
-    return Items(first, first + 1, first + 2, first + 3, first + 4)
+    return Items(first, first + 1, first + 2, first + 3, first + 4, first + 5)
 
 
 @pytest.fixture(scope="module")
@@ -98,6 +99,7 @@ def signed_in_context(
     for item in (items.first, items.second, items.plain):
         seed_card(board_database, asking_agent, item=item, listeners=[listener])
     seed_card(board_database, asking_agent, item=items.pictured, listeners=[listener], kept=pictured_card())
+    seed_card(board_database, asking_agent, item=items.full, listeners=[listener], kept=pictured_card(option_count=4))
     with sign_in_as(browser, board, language, listener) as context:
         yield context
 
@@ -225,6 +227,19 @@ def test_the_pictures_stand_in_one_row_between_the_problem_and_the_options_each_
     assert all(box["x"] + box["width"] <= size["width"] for box in boxes)
     if size == DESKTOP:
         assert len({box["y"] for box in boxes}) == 1
+
+
+def test_the_most_pictures_a_card_can_carry_stand_in_one_row_on_the_desktop(home: Page, items: Items) -> None:
+    home.set_viewport_size(DESKTOP)
+    row = row_of(home, items.full)
+
+    row.locator("summary").click()
+
+    figures = row.locator("figure")
+    expect(figures).to_have_count(5)
+    boxes = [box for figure in figures.all() if (box := figure.bounding_box())]
+    assert len({box["y"] for box in boxes}) == 1
+    assert max(box["x"] + box["width"] for box in boxes) <= DESKTOP["width"]
 
 
 def test_a_pictures_text_never_enters_the_page(home: Page, items: Items) -> None:

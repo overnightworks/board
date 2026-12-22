@@ -78,10 +78,12 @@ def picture(label: str, *, namespaced: bool = True) -> str:
     )
 
 
-def pictured_card() -> JsonObject:
-    """`card()` with a Today picture and a picture for each option, each captioned."""
+def pictured_card(option_count: int = 2) -> JsonObject:
+    """`card()` with `option_count` options, a Today picture and a picture for each option, each captioned."""
     pictured = card()
     options = cast("list[JsonObject]", pictured["options"])
+    last = options[-1]
+    options.extend({**last, "name": f"{last['name']} {index}"} for index in range(len(options), option_count))
     for index, option in enumerate(options):
         option["picture"] = picture(f"{PICTURE_TEXT}-{index}", namespaced=index == 0)
         option["caption"] = f"{PICTURE_CAPTION} {index}"

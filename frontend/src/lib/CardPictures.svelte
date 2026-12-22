@@ -40,7 +40,8 @@
 <style>
     .pictures {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 240px));
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 240px);
         align-items: start;
         gap: 14px;
         margin: 16px 0 4px;
@@ -65,9 +66,16 @@
         color: var(--text-muted);
         font-size: 13px;
         line-height: 19px;
+        overflow-wrap: anywhere;
     }
     .name {
         font-size: 12.5px;
         font-weight: 600;
+    }
+    @media (max-width: 640px) {
+        .pictures {
+            grid-auto-flow: row;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 240px));
+        }
     }
 </style>
