@@ -1,7 +1,0 @@
-claim_id = "6b5c0c97b3634a4383c4ff0a11269a8f"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "66a45d5fb0d56549a29ca647740dbc762b9bb2f6"
-branch = "dependabot/uv/fleet-6a7737b401"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "affad748276af9ed2a4eaf10a826340ca9fd45ff"
