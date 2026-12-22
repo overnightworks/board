@@ -206,7 +206,7 @@ def test_each_picture_shows_its_own_drawing_with_its_own_caption(home: Page, ite
 
 
 @SIZES
-def test_the_pictures_stand_in_one_row_between_the_problem_and_the_options_each_naming_its_option(
+def test_named_pictures_stand_between_problem_and_options_in_one_row_on_desktop_and_one_per_line_on_a_phone(
     home: Page, language: Language, size: Size, items: Items
 ) -> None:
     home.set_viewport_size(size)
