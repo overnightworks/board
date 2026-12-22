@@ -10,10 +10,6 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
 
-# Every route of the schema answers under it, and every answer of it is private and fresh.
-API_PREFIX = "/api/"
-
-
 def serve_api(app: FastAPI) -> None:
     """Installs every route in the OpenAPI document; the composed app and the wire generator both call it."""
     serve_account(app)

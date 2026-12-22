@@ -3,11 +3,9 @@ answer that finds no invitation to judge, or that agents refuses before it ends 
 nothing, and a book that fails during an answer ends it as the front's tool error."""
 
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from agents.calling import BookEntry
 from agents.member import (
     ACCEPT_INVITATION_TOOL,
     DECLINE_INVITATION_TOOL,
@@ -27,7 +25,7 @@ from tests.support.calling import (
     LeaseFactsLosingPlaceStore,
     a_list_of,
     accept_arguments,
-    an_invitation_by,
+    an_open_call,
     decline_arguments,
 )
 from tests.support.loopback import bound_loopback_socket, serving_on_loopback
@@ -65,10 +63,6 @@ PERSON = "person-subject"
 OTHER_PLACE = PlaceRef(kind=CENTRE.kind, id="elsewhere")
 A_PERSONS_TOKEN = {"sub": PERSON, "azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP, MCP_GROUP]}
 EVERYONE_AGREES = a_list_of(VIEWER, OWNER)
-
-
-def a_standing_invitation() -> BookEntry:
-    return BookEntry(epoch=EPOCH, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + timedelta(hours=1)))
 
 
 def an_accept(place: PlaceRef = CENTRE) -> JsonObject:
@@ -139,7 +133,7 @@ def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
     ("book", "sharing_list", "place", "as_a_person", "place_store", "refusal"),
     [
         pytest.param(
-            InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}),
+            InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}),
             None,
             CENTRE,
             False,
@@ -157,7 +151,7 @@ def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
             id="no-invitation-is-stale",
         ),
         pytest.param(
-            InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}),
+            InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}),
             EVERYONE_AGREES,
             OTHER_PLACE,
             False,
@@ -166,7 +160,7 @@ def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
             id="another-place-is-stale",
         ),
         pytest.param(
-            InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}),
+            InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}),
             EVERYONE_AGREES,
             CENTRE,
             True,
@@ -175,7 +169,7 @@ def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
             id="a-persons-token-is-stale",
         ),
         pytest.param(
-            InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}),
+            InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}),
             EVERYONE_AGREES,
             CENTRE,
             False,
@@ -214,7 +208,7 @@ def test_an_accept_that_changes_nothing_answers_its_refusal_and_writes_nothing(
 def test_an_accept_the_rules_take_seats_the_agent_and_admits_the_people_present_to_its_stay(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
-    book = InMemoryBook({AGENT_SUBJECT: a_standing_invitation()})
+    book = InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)})
     with served_centre(build_directory, issuer, mcp_url, opening(book)) as call:
         outcome = call(ACCEPT_INVITATION_TOOL, an_accept())
 
@@ -226,8 +220,8 @@ def test_an_accept_the_rules_take_seats_the_agent_and_admits_the_people_present_
     ("book", "place", "as_a_person"),
     [
         pytest.param(InMemoryBook(), CENTRE, False, id="no-invitation"),
-        pytest.param(InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}), OTHER_PLACE, False, id="another-place"),
-        pytest.param(InMemoryBook({AGENT_SUBJECT: a_standing_invitation()}), CENTRE, True, id="a-persons-token"),
+        pytest.param(InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}), OTHER_PLACE, False, id="another-place"),
+        pytest.param(InMemoryBook({AGENT_SUBJECT: an_open_call(epoch=EPOCH)}), CENTRE, True, id="a-persons-token"),
     ],
 )
 def test_a_decline_that_finds_no_invitation_is_refused_stale_and_writes_nothing(

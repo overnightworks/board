@@ -51,6 +51,9 @@ CENTRE = PlaceRef(kind="centre", id="centre")
 TOLD_FOR = timedelta(seconds=60)
 # The bytes of randomness behind an invitation's id and a stay's generation.
 TOKEN_BYTES = 16
+# The centre seats every agent that is let in, as it has no limit of its own, and gives nobody a right of place.
+SEAT_ALWAYS_FREE = True
+NO_PLACE_RIGHT = False
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +201,7 @@ def settled(entry: BookEntry, present: Collection[str], now: datetime) -> BookEn
     """The entry as it stands at `now`: an invitation that lapsed ends with no answer at its end, an open one whose
     owner holds no live session ends with owner away, and a call kept for `TOLD_FOR` is forgotten."""
     ended = expired(entry, now=now)
-    if ended is None and entry.invitation is not None and entry.invitation.owner not in present:
+    if ended is None and entry.invitation is not None and owner_at(entry.invitation.owner, present) is OwnerAt.ABSENT:
         ended = owner_left(entry, now=now)
     return forget_told(entry if ended is None else ended.entry, now=now, told_for=TOLD_FOR)
 

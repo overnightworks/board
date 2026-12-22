@@ -40,7 +40,7 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     SESSION_SECRET_FILE_SETTING,
 )
-from board.web.api import API_PREFIX
+from board.web.api_prefix import API_PREFIX
 from board.web.health import HEALTH_PATHS
 from board.web.languages import APP_LANGUAGES, request_language
 from board.web.pages import SIGN_IN_ADDRESSES

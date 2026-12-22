@@ -8,12 +8,13 @@ from webauth.admission import AppRole
 from webauth.dependencies import current_user
 from webauth.ports import AuthenticatedUser
 
+from board.web.api_prefix import API_PREFIX
 from board.web.installed import installed_on_app
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-ACCOUNT_PATH = "/api/account"
+ACCOUNT_PATH = f"{API_PREFIX}account"
 ACCOUNT_CONSOLE_STATE = "account_console_url"
 
 

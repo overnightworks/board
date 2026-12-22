@@ -22,19 +22,20 @@ from agents.member import (
     DeclineInvitationRefusal,
     DeclineInvitationRefused,
     Standing,
-    StandingState,
     member_arguments,
 )
 from agents.tools import ToolDeclaration, ToolEffect, ToolOutcome, tool_parameters
 
 from board.web.centre import (
     CENTRE,
+    SEAT_ALWAYS_FREE,
     Change,
     admission_of,
     close,
     new_token,
     owner_at,
     settle_locked,
+    standing_of,
     wake_changed,
 )
 
@@ -42,7 +43,8 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from agents.mcp_server import MemberLeases
-    from agents.turn import JsonObject, Principal
+    from agents.member import MemberFacts
+    from agents.turn import JsonObject
 
     from board.web.centre import CentreActs, CentreBook, Snapshot
 
@@ -69,26 +71,11 @@ DECLINE_DECLARATION = ToolDeclaration(
 
 
 @dataclass(frozen=True)
-class _Lease:
-    """The lease an agent holds, with the owner and name it carries."""
-
-    owner: str
-    name: str
-
-
-@dataclass(frozen=True)
-class _Decided[Why]:
-    """What an act on the book left: the change it made and the refusal it decided, none for an answer it took."""
+class _Decided[Decision]:
+    """What an act on the book left: the change it made and what it decided to answer."""
 
     change: Change
-    refusal: Why | None
-
-
-async def _lease_of(leases: MemberLeases, principal: Principal) -> _Lease | None:
-    facts = (await leases.facts([principal])).get(principal)
-    if facts is None:
-        return None
-    return _Lease(owner=facts.owner, name=facts.name)
+    answer: Decision
 
 
 def _accept_refused(refusal: AcceptInvitationRefusal) -> ToolOutcome:
@@ -117,33 +104,34 @@ def _accept_act(
     book: CentreBook,
     agent: str,
     accepted: AcceptInvitationArguments,
-    lease: _Lease | None,
+    lease: MemberFacts | None,
     snapshot: Snapshot,
     issuer: str,
-) -> _Decided[AcceptInvitationRefusal]:
+) -> _Decided[Standing | AcceptInvitationRefusal]:
     locked = settle_locked(book, [agent], snapshot, issuer)
     facts = AcceptFacts(
         lease_owner=None if lease is None else lease.owner,
         owner_at=OwnerAt.ABSENT if lease is None else owner_at(lease.owner, locked.present),
         agent_seated=agent in locked.seats,
-        # The centre seats every agent that is let in: it has no limit of its own.
-        seat_free=True,
+        seat_free=SEAT_ALWAYS_FREE,
         present_admission=admission_of(snapshot.sharing_list, issuer, locked.present, snapshot.now),
     )
     decided = check_accept(locked.after[agent], accepted, facts, now=snapshot.now)
     if isinstance(decided, Accepted):
         # An accept stands only on the lease that carries the invitation's owner.
-        held = cast("_Lease", lease)
+        held = cast("MemberFacts", lease)
         book.seat(agent, generation=new_token(), owner=held.owner, name=held.name, keep_days=accepted.keep_days)
         book.admit(agent, locked.present)
-        return _Decided(close(book, locked, {agent: decided.entry}), None)
+        change = close(book, locked, {agent: decided.entry})
+        # The act seated the agent, so it holds a standing.
+        return _Decided(change, cast("Standing", standing_of(change.after[agent], seated=True, now=snapshot.now)))
     ended = {} if decided.ended is None else {agent: decided.ended.entry}
     return _Decided(close(book, locked, ended), decided.refusal)
 
 
 def _decline_act(
     book: CentreBook, agent: str, declined: DeclineInvitationArguments, snapshot: Snapshot, issuer: str
-) -> _Decided[DeclineInvitationRefusal]:
+) -> _Decided[DeclineInvitationRefusal | None]:
     locked = settle_locked(book, [agent], snapshot, issuer)
     decided = check_decline(locked.after[agent], declined, now=snapshot.now)
     if isinstance(decided, DeclineInvitationRefusal):
@@ -161,7 +149,7 @@ def accept_invitation_tool(acts: CentreActs, leases: MemberLeases) -> PersonTool
         if not request.caller.agent_account or accepted.place != CENTRE:
             return _accept_refused(_stale_accept(accepted, acts.now()))
         principal = request.caller.principal
-        lease = await _lease_of(leases, principal)
+        lease = (await leases.facts([principal])).get(principal)
         snapshot = await acts.snapshot()
         decided = await acts.on_the_book(
             partial(
@@ -174,9 +162,9 @@ def accept_invitation_tool(acts: CentreActs, leases: MemberLeases) -> PersonTool
             )
         )
         await wake_changed(acts.wake, acts.issuer, decided.change, snapshot)
-        if decided.refusal is not None:
-            return _accept_refused(decided.refusal)
-        return ToolOutcome(Standing(place=CENTRE, state=StandingState.ACTIVE).model_dump_json(), is_error=False)
+        if isinstance(decided.answer, AcceptInvitationRefusal):
+            return _accept_refused(decided.answer)
+        return ToolOutcome(decided.answer.model_dump_json(), is_error=False)
 
     return PersonTool(ACCEPT_DECLARATION, accept)
 
@@ -200,8 +188,8 @@ def decline_invitation_tool(acts: CentreActs) -> PersonTool:
             )
         )
         await wake_changed(acts.wake, acts.issuer, decided.change, snapshot)
-        if decided.refusal is not None:
-            return _decline_refused(decided.refusal)
+        if decided.answer is not None:
+            return _decline_refused(decided.answer)
         return ToolOutcome(declined.place.model_dump_json(), is_error=False)
 
     return PersonTool(DECLINE_DECLARATION, decline)

@@ -3,7 +3,6 @@ agent in one transaction with the book entry and wakes its listen, an accept age
 or changes nothing, and a decline ends the call busy."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -32,7 +31,7 @@ from tests.support.calling import (
     WakeRecordingPlaceStore,
     a_list_of,
     accept_arguments,
-    an_invitation_by,
+    an_open_call,
     decline_arguments,
     everyone_agrees,
     put_in_the_book,
@@ -53,16 +52,10 @@ if TYPE_CHECKING:
     from tests.support.scratch_database import ScratchDatabase
 
 EPOCH = 2
-AN_HOUR = timedelta(hours=1)
 SEATS = "SELECT account_id, owner_account_id, name, keep_days FROM centre_seats"
 ADMISSIONS = "SELECT agent_account_id, person_account_id FROM centre_admissions ORDER BY person_account_id"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
-
-
-def an_open_call(epoch: int = EPOCH) -> BookEntry:
-    """The book of an agent the viewer called, whose invitation runs for another hour."""
-    return BookEntry(epoch=epoch, invitation=an_invitation_by(VIEWER, datetime.now(UTC) + AN_HOUR))
 
 
 def seats_written(database: ScratchDatabase) -> list[tuple[str, str, str, int | None]]:
@@ -83,7 +76,7 @@ def test_a_standing_accept_seats_the_agent_with_its_owner_name_and_keep_days_in_
     store = WakeRecordingPlaceStore()
 
     def accept(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_call())
+        put_in_the_book(an_open_call(epoch=EPOCH))
 
         answer = centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH, keep_days=keep_days))
         pulse = centre.listen.next_pulse()
@@ -136,7 +129,7 @@ def test_an_accept_from_before_the_send_away_is_stale_and_leaves_no_seat_and_the
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
     def accept_after_the_send_away(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_call())
+        put_in_the_book(an_open_call(epoch=EPOCH))
         centre.answer(ACCEPT_INVITATION_TOOL, accept_arguments(epoch=EPOCH))
         assert centre.send_away().status_code == HTTPStatus.OK
         put_in_the_book(an_open_call(epoch=the_book_holds().epoch))
@@ -235,7 +228,7 @@ def test_an_accept_check_accept_refuses_answers_its_code_and_ends_the_call_as_it
     store = WakeRecordingPlaceStore()
 
     def accept(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_call())
+        put_in_the_book(an_open_call(epoch=EPOCH))
         before = the_book_holds()
         if case.owner_leaves:
             the_owner_leaves(migrated_database)
@@ -268,7 +261,7 @@ def test_a_decline_ends_the_call_busy_wakes_the_agents_listen_and_the_inviters_r
     store = WakeRecordingPlaceStore()
 
     def decline(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_call())
+        put_in_the_book(an_open_call(epoch=EPOCH))
 
         answer = centre.answer(DECLINE_INVITATION_TOOL, decline_arguments(epoch=EPOCH))
         pulse = centre.listen.next_pulse()
@@ -312,7 +305,7 @@ def test_a_decline_of_another_invitation_is_refused_stale_and_changes_nothing(
     store = WakeRecordingPlaceStore()
 
     def decline(centre: ServedCentre) -> None:
-        put_in_the_book(an_open_call())
+        put_in_the_book(an_open_call(epoch=EPOCH))
         before = the_book_holds()
 
         answer = centre.answer(DECLINE_INVITATION_TOOL, arguments)
