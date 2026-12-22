@@ -7,7 +7,8 @@ sign-in."""
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 
 import pytest
 from design.testing import STANDARD_SIZES, assert_render_pass
@@ -197,7 +198,8 @@ def test_each_picture_shows_its_own_drawing_with_its_own_caption(home: Page, ite
     expect(figures).to_have_count(len(captions))
     for index, (label, caption) in enumerate(zip(("today", "0", "1"), captions, strict=True)):
         figure = figures.nth(index)
-        assert f"{PICTURE_TEXT}-{label}" in unquote(str(figure.locator("img").get_attribute("src")))
+        with urlopen(str(figure.locator("img").get_attribute("src"))) as drawing:
+            assert f"{PICTURE_TEXT}-{label}" in drawing.read().decode()
         expect(figure.get_by_text(caption, exact=True)).to_be_visible()
 
 
