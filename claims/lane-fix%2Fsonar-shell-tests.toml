@@ -1,0 +1,7 @@
+claim_id = "f0426a9a82c64633a28501e3f89af463"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "a42468d8582a65bf7ce52a749bc376e16ddd7fe6"
+branch = "fix/sonar-shell-tests"
+scope = ["scripts/test_stores.sh"]
+opened_commit = "cff78236d3944209eca4ef9ada51834d7f56b95b"
