@@ -1,0 +1,8 @@
+claim_id = "135f294f75a944f991e80a72988dd1c1"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "5e2b1674880b87e3ac135707b4106a088e2e8e44"
+branch = "claude/issue-242-the-session-sweep-reads-the-app-s-clock"
+scope = ["scripts/test_stores.sh", "src/board/host/app.py", "src/board/host/session_sweep.py", "tests/host/test_session_sweep.py", "tests/test_store_images.py"]
+opened_commit = "20b502db71a79e0683ae776336a687b13947b559"
+whole_reason = "Two repairs of a few lines each from the same audits; a lane for each would cost more than the change."
