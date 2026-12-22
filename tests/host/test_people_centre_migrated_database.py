@@ -356,6 +356,34 @@ def test_an_erasure_that_ends_a_stay_wakes_the_changed_standings_and_every_other
     served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
 
 
+def test_an_erasure_the_database_cuts_off_after_the_book_step_leaves_everything_and_wakes_nothing(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def erased(erasing: Erasing) -> None:
+        seated_for_the_owner(migrated_database)
+        another_agent_seated(migrated_database)
+        seed_card(migrated_database, OWNER, item=1)
+        before = held(migrated_database)
+
+        with ThreadPoolExecutor(max_workers=1) as pool, migrated_database.connect() as holder, holder.transaction():
+            holder.execute("SELECT item FROM cards FOR UPDATE")
+            answer = pool.submit(erase, erasing.people, OWNER, erasing.token, dry_run=False)
+            wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            migrated_database.rows(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            )
+
+        assert answer.result(WAIT_SECONDS).status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        after = held(migrated_database)
+        # webauth ends the person's sessions ahead of the erasure, so only they are gone.
+        assert (after[0], after[2:]) == (before[0], before[2:])
+        assert erasing.store.standings_woken() == []
+        assert erasing.store.windows_woken() == []
+
+    served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
+
+
 def erased_while_another_transaction_holds_the_agent(
     erasing: Erasing, subject: str, holder_acts: Callable[[PostgresCentreBook], None]
 ) -> tuple[int, dict[str, object]]:
