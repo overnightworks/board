@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NoReturn, override
 
-from agents.calling import BookEntry
+from agents.calling import NO_BOOK_ENTRY, BookEntry
 from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from fastapi.testclient import TestClient
@@ -230,7 +230,7 @@ class InMemoryBook:
         return {agent: self.entry_unlocked(agent) for agent in agents}
 
     def entry_unlocked(self, agent: str) -> BookEntry:
-        return self._entries.get(agent, BookEntry(epoch=0))
+        return self._entries.get(agent, NO_BOOK_ENTRY)
 
     def seats(self) -> Mapping[str, Seat]:
         return dict(self._seats)

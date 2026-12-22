@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agents.calling import BookEntry, CallOutcome, EndedCall, OpenInvitation
+from agents.calling import NO_BOOK_ENTRY, BookEntry, CallOutcome, EndedCall, OpenInvitation
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors, live_session_clause
@@ -113,13 +113,13 @@ class PostgresCentreBook:
             .with_for_update()
         )
         held = {row.agent_account_id: _entry_of(row) for row in rows}
-        return {agent: held.get(agent, BookEntry(epoch=0)) for agent in agents}
+        return {agent: held.get(agent, NO_BOOK_ENTRY) for agent in agents}
 
     def entry_unlocked(self, agent: str) -> BookEntry:
         """The entry of the agent as the transaction reads it, with no insert and no lock; an agent without a row has
         the entry of epoch 0."""
         row = self._connection.execute(select(centre_book).where(centre_book.c.agent_account_id == agent)).one_or_none()
-        return BookEntry(epoch=0) if row is None else _entry_of(row)
+        return NO_BOOK_ENTRY if row is None else _entry_of(row)
 
     def naming(self, person: str) -> Mapping[str, BookEntry]:
         """The entry of each agent whose row names the person as the owner or the inviter of its invitation or as the
