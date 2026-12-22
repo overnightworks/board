@@ -86,6 +86,7 @@ select = [
     "RET",    # flake8-return
     "SLF",    # flake8-self
     "PT",     # flake8-pytest-style
+    "TID251", # flake8-tidy-imports: banned-api
 ]
 # quality owns S and T20 and vulture owns V; their noqa lines would read as unused here
 external = ["S", "T20", "V"]
@@ -94,7 +95,14 @@ external = ["S", "T20", "V"]
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get"]
 
+# import-linter refuses an external submodule in a contract, so ruff holds this boundary
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"agents.mcp_server.redis_place_store".msg = "Only src/board/store/redis.py imports it: use that module's redis_place_store."
+
 [tool.ruff.lint.per-file-ignores]
+"src/board/store/redis.py" = [
+    "TID251", # the one module that builds agents' Redis place store
+]
 "src/board/web/words.py" = [
     "E501", # design-catalogs lays the generated module out itself
 ]
@@ -142,7 +150,7 @@ markers = [
 # The measured set has one owner, here: `coverage run -m pytest` takes its
 # sources from this key, so every measured run measures the same files. Plain
 # pytest measures nothing and judges no floor.
-source = ["src"]
+source = ["src", "scripts"]
 branch = true
 # The unit and end-to-end runs happen on different runners; relative paths
 # let their data combine.
