@@ -46,8 +46,11 @@ from webauth.oidc_login import AccessTokenRefusal, AccessTokenRefusalReason
 from webauth.ports import AuthenticatedUser, StoreUnavailableError
 from webauth.postgres import SessionStoreError
 
+from board.web.api_prefix import API_PREFIX
 from board.web.centre import (
     CENTRE,
+    NO_PLACE_RIGHT,
+    SEAT_ALWAYS_FREE,
     TOLD_FOR,
     CentreActs,
     admission_of,
@@ -70,7 +73,7 @@ if TYPE_CHECKING:
 
     from board.web.centre import CentreBook, Change, Seat, Settled, Snapshot
 
-CENTRE_AGENTS_PATH = "/api/centre/agents"
+CENTRE_AGENTS_PATH = f"{API_PREFIX}centre/agents"
 CENTRE_AGENT_CALL_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/call"
 CENTRE_AGENT_SEND_AWAY_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/send-away"
 # The group whose members may call an agent to a place; the realm's group of that name, matched exactly.
@@ -219,7 +222,7 @@ def _call_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mappi
         owner=owner,
         owner_at=owner_at(owner, present),
         bound_to=CENTRE.id,
-        seat_free=True,
+        seat_free=SEAT_ALWAYS_FREE,
         present_admission=admission_of(snapshot.sharing_list, reads.issuer, present, snapshot.now),
     )
 
@@ -229,7 +232,7 @@ def _seated_facts(reads: _Reads, present: frozenset[str], seat: Seat) -> SeatedF
         viewer_present=reads.viewer.sub in present,
         viewer_is_member=reads.viewer_is_member,
         viewer_is_owner=seat.owner == reads.viewer.sub,
-        place_right=False,
+        place_right=NO_PLACE_RIGHT,
     )
 
 
@@ -326,8 +329,8 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
         offers.values(),
         viewer_present=reads.viewer.sub in present,
         viewer_is_member=reads.viewer_is_member,
-        place_right=False,
-        seat_free=True,
+        place_right=NO_PLACE_RIGHT,
+        seat_free=SEAT_ALWAYS_FREE,
     )
     return CentreAgentsAnswer(shown=view.shown, full=view.full, rows=sorted(rows, key=lambda row: (row.name, row.key)))
 

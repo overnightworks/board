@@ -9,7 +9,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, TypedDict, override
 
 import httpx2
-from agents.calling import OpenInvitation
+from agents.calling import BookEntry, OpenInvitation
 from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.memory_place_store import InMemoryPlaceStore
 from agents.mcp_server.place_store import ResourceChange
@@ -56,7 +56,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Mapping
     from pathlib import Path
 
-    from agents.calling import BookEntry
     from agents.mcp_client.results import Relayed
     from agents.mcp_server.place_store import PlaceSignal
     from agents.member import MemberFacts, MemberStanding, PlaceRef, PlaceWindow, RelayedCallRefusal
@@ -124,6 +123,11 @@ def everyone_agrees(*people: str) -> AList:
 def an_invitation_by(inviter: str, ends: datetime, owner: str = OWNER) -> OpenInvitation:
     """The invitation `inviter` holds open until `ends`, for the agent's `owner` at the centre."""
     return OpenInvitation(id=INVITATION_ID, expires_at=ends, owner=owner, bound_to=CENTRE.id, inviter=inviter)
+
+
+def an_open_call(*, epoch: int, inviter: str = VIEWER) -> BookEntry:
+    """The book of an agent `inviter` called, at `epoch`, whose invitation runs for another hour."""
+    return BookEntry(epoch=epoch, invitation=an_invitation_by(inviter, datetime.now(UTC) + timedelta(hours=1)))
 
 
 def accept_arguments(
