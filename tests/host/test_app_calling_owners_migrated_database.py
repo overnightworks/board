@@ -13,6 +13,7 @@ from agents.member import STANDING_URI
 from board.web.calling import CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH, CENTRE_AGENTS_PATH, Press
 from tests.support.calling import (
     AGENT_NAME,
+    MEMBER_OF_THE_OWNERS_GROUP,
     OWNER,
     SAME_ORIGIN,
     VIEWER,
@@ -49,8 +50,7 @@ SECOND_AGENT_NAME = "Dvorak"
 OWNED_BY = {AGENT_SUBJECT: (OWNER, AGENT_NAME), SECOND_AGENT: (SECOND_OWNER, SECOND_AGENT_NAME)}
 
 NO_GROUP = (LOGIN_GROUP,)
-OWNERS_GROUP = (LOGIN_GROUP, callers_group(OWNER))
-BOTH_OWNERS_GROUPS = (*OWNERS_GROUP, callers_group(SECOND_OWNER))
+BOTH_OWNERS_GROUPS = (*MEMBER_OF_THE_OWNERS_GROUP, callers_group(SECOND_OWNER))
 THE_PARENT_GROUP = (LOGIN_GROUP, callers_group(OWNER).rpartition("/")[0])
 A_SUBGROUP = (LOGIN_GROUP, f"{callers_group(OWNER)}/sub")
 
@@ -114,11 +114,13 @@ ONLY_THE_SECOND = (SECOND_AGENT_NAME,)
             id="an-owner-in-no-group-may-not-call-another-owners-agent",
         ),
         pytest.param(
-            Attempt(VIEWER, OWNERS_GROUP, Press.CALL, SECOND_AGENT, allowed=False, lists=ONLY_THE_FIRST),
+            Attempt(VIEWER, MEMBER_OF_THE_OWNERS_GROUP, Press.CALL, SECOND_AGENT, allowed=False, lists=ONLY_THE_FIRST),
             id="a-member-of-an-owners-group-may-not-call-another-owners-agent",
         ),
         pytest.param(
-            Attempt(VIEWER, OWNERS_GROUP, Press.SEND_AWAY, SECOND_AGENT, allowed=False, lists=ONLY_THE_FIRST),
+            Attempt(
+                VIEWER, MEMBER_OF_THE_OWNERS_GROUP, Press.SEND_AWAY, SECOND_AGENT, allowed=False, lists=ONLY_THE_FIRST
+            ),
             id="a-member-of-an-owners-group-may-not-send-another-owners-agent-away",
         ),
         pytest.param(
@@ -136,7 +138,7 @@ ONLY_THE_SECOND = (SECOND_AGENT_NAME,)
         pytest.param(
             Attempt(
                 VIEWER,
-                OWNERS_GROUP,
+                MEMBER_OF_THE_OWNERS_GROUP,
                 Press.CALL,
                 AGENT_SUBJECT,
                 allowed=False,
@@ -148,7 +150,7 @@ ONLY_THE_SECOND = (SECOND_AGENT_NAME,)
         pytest.param(
             Attempt(
                 VIEWER,
-                OWNERS_GROUP,
+                MEMBER_OF_THE_OWNERS_GROUP,
                 Press.SEND_AWAY,
                 AGENT_SUBJECT,
                 allowed=False,
@@ -165,7 +167,7 @@ ONLY_THE_SECOND = (SECOND_AGENT_NAME,)
                 AGENT_SUBJECT,
                 allowed=True,
                 shown=False,
-                groups_at_the_press=OWNERS_GROUP,
+                groups_at_the_press=MEMBER_OF_THE_OWNERS_GROUP,
             ),
             id="a-person-added-after-the-read-calls",
         ),
@@ -177,7 +179,7 @@ ONLY_THE_SECOND = (SECOND_AGENT_NAME,)
                 AGENT_SUBJECT,
                 allowed=True,
                 shown=False,
-                groups_at_the_press=OWNERS_GROUP,
+                groups_at_the_press=MEMBER_OF_THE_OWNERS_GROUP,
             ),
             id="a-person-added-after-the-read-sends-away",
         ),

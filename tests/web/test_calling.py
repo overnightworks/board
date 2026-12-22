@@ -131,6 +131,13 @@ def press(viewer: TestClient, key: str, path: str = CENTRE_AGENT_CALL_PATH) -> R
     return viewer.post(path.format(key=key), headers=SAME_ORIGIN)
 
 
+def read_or_press(viewer: TestClient, path: str | None) -> Response:
+    """The viewer's read of the control when `path` is None, else her press of `path` on the agent's row."""
+    if path is None:
+        return viewer.get(CENTRE_AGENTS_PATH)
+    return press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), path)
+
+
 EACH_PRESS = [
     pytest.param(CENTRE_AGENT_CALL_PATH, id="a-call"),
     pytest.param(CENTRE_AGENT_SEND_AWAY_PATH, id="a-send-away"),
@@ -245,11 +252,7 @@ def test_a_group_read_the_issuer_cannot_serve_answers_try_again(
     with centre_of(build_directory, issuer, mcp_url, scene) as viewer:
         issuer.token_endpoint_down = True
 
-        answer = (
-            viewer.get(CENTRE_AGENTS_PATH)
-            if path is None
-            else press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), path)
-        )
+        answer = read_or_press(viewer, path)
 
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.TRY_AGAIN})
 
@@ -331,11 +334,7 @@ def test_a_store_that_fails_answers_try_again(
         live_accounts=live_accounts,
         open_centre_book=open_centre_book,
     ) as viewer:
-        answer = (
-            viewer.get(CENTRE_AGENTS_PATH)
-            if path is None
-            else press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), path)
-        )
+        answer = read_or_press(viewer, path)
 
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": ControlRefusal.TRY_AGAIN})
 
@@ -391,11 +390,7 @@ def test_a_person_not_admitted_while_an_agent_sits_is_refused_by_every_centre_ro
     with centre_of(
         build_directory, issuer, mcp_url, Scene(sharing_list=a_list_of(OWNER)), open_centre_book=opening(book)
     ) as viewer:
-        answer = (
-            viewer.get(CENTRE_AGENTS_PATH)
-            if path is None
-            else press(viewer, row_key_of(viewer.app, AGENT_SUBJECT), path)
-        )
+        answer = read_or_press(viewer, path)
 
     assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": "not-known-yes"})
     assert (book.seats(), book.saved) == ({AGENT_SUBJECT: seat}, [])
