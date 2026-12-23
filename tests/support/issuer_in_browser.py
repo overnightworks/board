@@ -87,14 +87,15 @@ class SignedInSessions:
     def __init__(self, browser: Browser, board: RunningBoard) -> None:
         self._browser = browser
         self._board = board
-        self._states: dict[str, StorageState] = {}
+        self._states: dict[tuple[str, tuple[str, ...]], StorageState] = {}
 
     def context(self, subject: str, language: str, groups: tuple[str, ...] = (LOGIN_GROUP,)) -> BrowserContext:
         """A context in `language` signed in as `subject`, a member of `groups`; the session is shared, so a test that
         ends it uses a subject of its own."""
-        if subject not in self._states:
-            self._states[subject] = self._sign_in(subject, language, groups)
-        return browser_context(self._browser, language, self._states[subject])
+        person = (subject, groups)
+        if person not in self._states:
+            self._states[person] = self._sign_in(subject, language, groups)
+        return browser_context(self._browser, language, self._states[person])
 
     def _sign_in(self, subject: str, language: str, groups: tuple[str, ...]) -> StorageState:
         self._board.person.start_over(subject, groups)

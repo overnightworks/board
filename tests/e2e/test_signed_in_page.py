@@ -120,7 +120,7 @@ def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brin
     expect(home.get_by_role("alert")).to_have_count(0)
 
 
-def test_the_views_navigation_is_the_tab_bar_at_the_foot_of_a_phone_and_the_account_is_in_its_top_bar(
+def test_on_a_phone_the_two_views_share_the_tab_bar_at_the_foot_equally_and_the_account_is_in_the_top_bar(
     home: Page, language: Language
 ) -> None:
     home.set_viewport_size(PHONE)

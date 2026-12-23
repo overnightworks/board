@@ -7,6 +7,7 @@
     import type { LayoutProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
     import { LOGOUT_PATH } from "#lib/api/paths.ts";
+    import { VIEW_TITLES, type View } from "./views.ts";
     import { VIEW_DEPENDENCY } from "#lib/wire.ts";
 
     const { data, children }: LayoutProps & { children: Snippet } = $props();
@@ -34,7 +35,7 @@
         if (document.visibilityState === "visible") void invalidate(VIEW_DEPENDENCY);
     }
 
-    function current(view: "/(signed-in)" | "/(signed-in)/agents"): "page" | undefined {
+    function current(view: View): "page" | undefined {
         return page.url.pathname === resolve(view) ? "page" : undefined;
     }
 
@@ -68,14 +69,14 @@
                 <rect x="15" y="16" width="6" height="5" rx="1.3" />
                 <path d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2" />
             </svg>
-            <span>{data.words["agents.title"]}</span>
+            <span>{data.words[VIEW_TITLES["/(signed-in)/agents"]]}</span>
         </a>
         <a class="view" href={resolve("/(signed-in)")} aria-current={current("/(signed-in)")}>
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
                 <path class="note" d="M3.5 2.5h13a1 1 0 0 1 1 1V12l-5.5 5.5H3.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
                 <path class="mark" d="M7.8 7.2a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.5M10 13.2v.1" />
             </svg>
-            <span>{data.words["decisions.title"]}</span>
+            <span>{data.words[VIEW_TITLES["/(signed-in)"]]}</span>
         </a>
     </nav>
     <div class="account">

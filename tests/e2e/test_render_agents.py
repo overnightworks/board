@@ -219,7 +219,9 @@ def test_a_refused_tap_shows_the_reason_and_reads_again(
         expect(centre.call_button(page)).to_have_count(rows)
 
 
-def test_a_tap_that_gets_no_answer_asks_to_try_again_and_reads_again(centre: Centre) -> None:
+def test_a_tap_without_an_answer_asks_to_try_again_reads_again_and_the_next_visible_read_forgets_it(
+    centre: Centre,
+) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         page.route("**/call", answering(500))
@@ -277,7 +279,10 @@ def test_a_call_the_owner_left_shows_its_outcome_and_then_no_row(centre: Centre)
 
 @pytest.mark.parametrize(
     "member",
-    [pytest.param(True, id="a-member-of-a-callers-group-reads-the-empty-sentence"), pytest.param(False, id="nobody")],
+    [
+        pytest.param(True, id="a-member-of-a-callers-group-reads-the-empty-sentence"),
+        pytest.param(False, id="a-person-outside-the-callers-group-reads-no-empty-sentence"),
+    ],
 )
 def test_without_a_listening_agent_only_who_may_call_sees_the_control(centre: Centre, member: bool) -> None:
     groups = None if member else (LOGIN_GROUP,)
