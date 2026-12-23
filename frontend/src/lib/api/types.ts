@@ -50,9 +50,9 @@ export interface paths {
         };
         /**
          * Centre Agents
-         * @description The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the
-         *     issuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or
-         *     that ended, answers 401.
+         * @description The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to
+         *     its stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409
+         *     try-again; a session the issuer no longer refreshes, or that ended, answers 401.
          */
         get: operations["centre_agents_api_centre_agents_get"];
         put?: never;

@@ -20,8 +20,7 @@
         applyThemeChoice(themeChoice);
         // Every view's code loads while the session stands: the sign-in gate refuses it once the session ended. Called
         // here, since SvelteKit ignores a preload attribute in a browser that saves data.
-        void preloadCode("/(signed-in)/agents");
-        void preloadCode("/(signed-in)");
+        for (const view of Object.keys(VIEW_TITLES) as View[]) void preloadCode(view);
     });
 
     function chooseTheme(choice: ThemeChoice): void {

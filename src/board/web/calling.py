@@ -430,9 +430,9 @@ async def centre_agents(
     user: Annotated[AuthenticatedUser, Depends(current_user)],
     readers: Annotated[CallingReaders, Depends(calling_readers)],
 ) -> CentreAgentsAnswer | JSONResponse:
-    """The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the
-    issuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or
-    that ended, answers 401."""
+    """The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to
+    its stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409
+    try-again; a session the issuer no longer refreshes, or that ended, answers 401."""
     return await _answered(request, user, readers, pressed=None)
 
 
