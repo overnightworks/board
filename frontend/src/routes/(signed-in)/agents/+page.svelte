@@ -6,6 +6,7 @@
     import { CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH } from "#lib/api/paths.ts";
     import ViewHead from "#lib/ViewHead.svelte";
     import { isSeatRefusal, pressRefusable, VIEW_DEPENDENCY } from "#lib/wire.ts";
+    import { VIEW_TITLES } from "../views.ts";
 
     const { data }: PageProps = $props();
 
@@ -43,7 +44,7 @@
     <a href={data.account.account_console_url} rel="external">{text}</a>
 {/snippet}
 
-<ViewHead title={data.words["agents.title"]} gap={data.words["agents.gap"]} />
+<ViewHead title={data.words[VIEW_TITLES["/(signed-in)/agents"]]} gap={data.words["agents.gap"]} />
 {#if "refusal" in control}
     <p class="seat"><Marked parts={data.kitWords["seatRefusal.notKnownYes"]} marked={{ switch: accountLink }} /></p>
 {:else if control.shown || refusal}
