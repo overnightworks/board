@@ -8,6 +8,7 @@ export const words: Words = {
     "nav.views": "Views",
     "agents.title": "Agents",
     "agents.gap": "Board cannot call your agents yet.",
+    "agents.seated": "Here now",
     "decisions.title": "Decisions",
     "decisions.gap": "Board does not learn your answers yet. Your agents still ask you in the board on your PC.",
     "decisions.none": "Board holds no card for you",
