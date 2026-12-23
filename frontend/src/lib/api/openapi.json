@@ -232,7 +232,7 @@
         "type": "object"
       },
       "CentreAgentsAnswer": {
-        "description": "What the control shows: whether it shows at all, whether the centre is full, and its rows.",
+        "description": "What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits.",
         "properties": {
           "full": {
             "title": "Full",
@@ -245,6 +245,13 @@
             "title": "Rows",
             "type": "array"
           },
+          "seated": {
+            "items": {
+              "$ref": "#/components/schemas/SeatedAgent"
+            },
+            "title": "Seated",
+            "type": "array"
+          },
           "shown": {
             "title": "Shown",
             "type": "boolean"
@@ -253,7 +260,8 @@
         "required": [
           "shown",
           "full",
-          "rows"
+          "rows",
+          "seated"
         ],
         "title": "CentreAgentsAnswer",
         "type": "object"
@@ -388,6 +396,37 @@
           "refusal"
         ],
         "title": "SeatRefusalAnswer",
+        "type": "object"
+      },
+      "SeatedAgent": {
+        "description": "An agent that sits at the centre, as everyone admitted to its stay sees it: the opaque key of its row, its name\nand how many days its runner keeps what it remembers, or none when the runner named no period.",
+        "properties": {
+          "keep_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Days"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "keep_days"
+        ],
+        "title": "SeatedAgent",
         "type": "object"
       },
       "ValidationError": {

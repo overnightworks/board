@@ -83,9 +83,15 @@ class Agent(StrEnum):
     HOLDS_A_LEASE_ONLY = "was admitted but listens to nothing"
 
 
-def a_seat_of(owner: str = OWNER, name: str = AGENT_NAME, admitted: Collection[str] = (VIEWER, OWNER)) -> Seat:
-    """The seat the agent holds for `owner` under `name`, with the `admitted` people admitted to its stay."""
-    return Seat(generation="a-stay", owner=owner, name=name, admitted=frozenset(admitted))
+def a_seat_of(
+    owner: str = OWNER,
+    name: str = AGENT_NAME,
+    admitted: Collection[str] = (VIEWER, OWNER),
+    keep_days: int | None = None,
+) -> Seat:
+    """The seat the agent holds for `owner` under `name`, whose runner keeps what it remembers for `keep_days` days,
+    with the `admitted` people admitted to its stay."""
+    return Seat(generation="a-stay", owner=owner, name=name, keep_days=keep_days, admitted=frozenset(admitted))
 
 
 def a_list_of(*yes: str, issuer: str = ISSUER_URL) -> SharingList:

@@ -1,7 +1,8 @@
 """The centre's calling control: which agents a signed-in person may call to the centre now or send away from it, and
 the call and the send-away themselves. Agents decides each agent's row and each press from facts this module reads
 (`agents.calling`); the answer is the control's `shown`, `full` and rows, and a refused press answers the control's
-reason.
+reason. Beside the rows the answer lists every agent that sits, with the days its runner keeps what it remembers, for
+whoever is admitted to the stay.
 
 A person's rows depend on facts that change under them: their group membership, which is read fresh from the issuer at
 each call (one refresh grant of their session), who is present, where an agent's owner is, which agents listen on their
@@ -105,12 +106,22 @@ class EndedAgentRow(BaseModel):
 type AgentRow = Annotated[OpenAgentRow | EndedAgentRow, Field(discriminator="state")]
 
 
+class SeatedAgent(BaseModel):
+    """An agent that sits at the centre, as everyone admitted to its stay sees it: the opaque key of its row, its name
+    and how many days its runner keeps what it remembers, or none when the runner named no period."""
+
+    key: str
+    name: str
+    keep_days: int | None
+
+
 class CentreAgentsAnswer(BaseModel):
-    """What the control shows: whether it shows at all, whether the centre is full, and its rows."""
+    """What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits."""
 
     shown: bool
     full: bool
     rows: list[AgentRow]
+    seated: list[SeatedAgent]
 
 
 class CentreRefusalAnswer(BaseModel):
@@ -242,9 +253,16 @@ def _seated_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Map
     )
 
 
-def _facts(reads: _Reads, present: frozenset[str], seats: Mapping[str, Seat]) -> Mapping[str, CallFacts | SeatedFacts]:
-    """What a press is judged on for each listed agent: a seated one by its seat, a listening one by the call."""
-    called = {agent: _call_facts(reads, present, agent, seats) for agent in reads.members if agent not in seats}
+def _facts(
+    reads: _Reads, present: frozenset[str], seats: Mapping[str, Seat], locked: Collection[str]
+) -> Mapping[str, CallFacts | SeatedFacts]:
+    """What a press is judged on for each listed agent: a seated one by its seat, a listening one by the call when it
+    is among the `locked` agents, which an agent without an account is not."""
+    called = {
+        agent: _call_facts(reads, present, agent, seats)
+        for agent in reads.members
+        if agent in locked and agent not in seats
+    }
     return called | {agent: _seated_facts(reads, present, agent, seats) for agent in seats}
 
 
@@ -287,7 +305,7 @@ def _act(book: CentreBook, reads: _Reads, pressed: _Pressed | None, row_key: Cal
         refusal = SeatRefusal.NOT_KNOWN_YES
     elif pressed is not None:
         target = _agent_of(pressed.key, locked.before, row_key)
-        facts = _facts(reads, locked.present, locked.seats)
+        facts = _facts(reads, locked.present, locked.seats, locked.after)
         if target is None or target not in facts:
             refusal = ControlRefusal.AGENT_UNAVAILABLE
         elif pressed.kind is Press.CALL:
@@ -306,8 +324,13 @@ def _row(key: str, name: str, each: Offer, told: ControlOutcome | None) -> Agent
     return None
 
 
+def _in_name_order(listed: OpenAgentRow | EndedAgentRow | SeatedAgent) -> tuple[str, str]:
+    return listed.name, listed.key
+
+
 def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> CentreAgentsAnswer:
-    """The control for the person as the act left the book: a row for each listening agent and each seated agent."""
+    """The control for the person as the act left the book, a row for each listening agent and each seated agent, and
+    who sits."""
     change = pressing.change
     present = pressing.present
     now = reads.snapshot.now
@@ -316,7 +339,8 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
         agent: seat.name for agent, seat in seats.items()
     }
     offers = {
-        agent: offer(change.after.get(agent), facts, now=now) for agent, facts in _facts(reads, present, seats).items()
+        agent: offer(change.after.get(agent), facts, now=now)
+        for agent, facts in _facts(reads, present, seats, change.after).items()
     }
     rows = [
         row
@@ -338,7 +362,16 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
         place_right=NO_PLACE_RIGHT,
         seat_free=SEAT_ALWAYS_FREE,
     )
-    return CentreAgentsAnswer(shown=view.shown, full=view.full, rows=sorted(rows, key=lambda row: (row.name, row.key)))
+    seated = [
+        SeatedAgent(key=readers.row_key(agent), name=seat.name, keep_days=seat.keep_days)
+        for agent, seat in seats.items()
+    ]
+    return CentreAgentsAnswer(
+        shown=view.shown,
+        full=view.full,
+        rows=sorted(rows, key=_in_name_order),
+        seated=sorted(seated, key=_in_name_order),
+    )
 
 
 async def _answer(

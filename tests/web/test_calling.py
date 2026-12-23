@@ -193,6 +193,28 @@ def test_the_centre_lists_an_agent_by_what_holds_now(
 
 
 @pytest.mark.parametrize(
+    ("groups", "owner", "keep_days"),
+    [
+        pytest.param((LOGIN_GROUP,), OWNER, 30, id="to-a-person-without-a-right-over-the-agent"),
+        pytest.param(MEMBER_OF_THE_OWNERS_GROUP, OWNER, 30, id="to-a-member-of-the-owners-group"),
+        pytest.param((LOGIN_GROUP,), VIEWER, 30, id="to-the-owner-in-no-owners-group"),
+        pytest.param(MEMBER_OF_THE_OWNERS_GROUP, OWNER, None, id="without-a-keep-period"),
+    ],
+)
+def test_the_centre_answers_who_sits_with_the_keep_period_and_without_the_owner(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, groups: tuple[str, ...], owner: str, keep_days: int | None
+) -> None:
+    seat = a_seat_of(owner=owner, keep_days=keep_days)
+    scene = Scene(groups=groups, owner=owner, seat=seat, sharing_list=EVERYONE_AGREES)
+    with centre_of(build_directory, issuer, mcp_url, scene) as viewer:
+        answer = viewer.get(CENTRE_AGENTS_PATH)
+        key = row_key_of(viewer.app, AGENT_SUBJECT)
+
+    assert answer.status_code == HTTPStatus.OK
+    assert answer.json()["seated"] == [{"key": key, "name": AGENT_NAME, "keep_days": keep_days}]
+
+
+@pytest.mark.parametrize(
     ("scene", "rows", "shown"),
     [
         pytest.param(
@@ -385,7 +407,7 @@ def test_a_press_the_control_refuses_answers_its_reason_and_writes_nothing(
 def test_a_person_not_admitted_while_an_agent_sits_is_refused_by_every_centre_route_with_not_known_yes(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str, path: str | None
 ) -> None:
-    seat = a_seat_of(admitted=(OWNER,))
+    seat = a_seat_of(admitted=(OWNER,), keep_days=30)
     book = InMemoryBook(entries={AGENT_SUBJECT: BookEntry(epoch=4)}, seats={AGENT_SUBJECT: seat})
     with centre_of(
         build_directory, issuer, mcp_url, Scene(sharing_list=a_list_of(OWNER)), open_centre_book=opening(book)

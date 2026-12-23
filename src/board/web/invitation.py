@@ -116,7 +116,7 @@ def _accept_act(
         seat_free=SEAT_ALWAYS_FREE,
         present_admission=admission_of(snapshot.sharing_list, issuer, locked.present, snapshot.now),
     )
-    decided = check_accept(locked.after[agent], accepted, facts, now=snapshot.now)
+    decided = check_accept(locked.after.get(agent), accepted, facts, now=snapshot.now)
     if isinstance(decided, Accepted):
         # An accept stands only on the lease that carries the invitation's owner.
         held = cast("MemberFacts", lease)
@@ -133,7 +133,7 @@ def _decline_act(
     book: CentreBook, agent: str, declined: DeclineInvitationArguments, snapshot: Snapshot, issuer: str
 ) -> _Decided[DeclineInvitationRefusal | None]:
     locked = settle_locked(book, [agent], snapshot, issuer)
-    decided = check_decline(locked.after[agent], declined, now=snapshot.now)
+    decided = check_decline(locked.after.get(agent), declined, now=snapshot.now)
     if isinstance(decided, DeclineInvitationRefusal):
         return _Decided(close(book, locked, {}), decided)
     return _Decided(close(book, locked, {agent: decided.entry}), None)

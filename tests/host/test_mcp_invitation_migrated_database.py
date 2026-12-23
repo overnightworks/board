@@ -2,6 +2,7 @@
 agent in one transaction with the book entry and wakes its listen, an accept agents refuses ends the call as agents says
 or changes nothing, and a decline ends the call busy."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -41,6 +42,8 @@ from tests.support.calling import (
     the_place_store,
 )
 from tests.support.mcp import AGENT_SUBJECT
+from tests.support.people import held
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -323,5 +326,55 @@ def test_a_decline_of_another_invitation_is_refused_stale_and_changes_nothing(
         mcp_url,
         decline,
         place_store=the_place_store(store),
+        **everyone_agrees(VIEWER, OWNER),
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "refused"),
+    [
+        pytest.param(
+            ACCEPT_INVITATION_TOOL,
+            accept_arguments(epoch=EPOCH),
+            AcceptInvitationRefused(refused=AcceptInvitationRefusal.STALE_INVITATION),
+            id="an-accept",
+        ),
+        pytest.param(
+            DECLINE_INVITATION_TOOL,
+            decline_arguments(epoch=EPOCH),
+            DeclineInvitationRefused(refused=DeclineInvitationRefusal.STALE_INVITATION),
+            id="a-decline",
+        ),
+    ],
+)
+def test_an_answer_that_waits_while_the_agents_account_is_deleted_is_refused_stale_and_leaves_nothing(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    tool: str,
+    arguments: JsonObject,
+    refused: AcceptInvitationRefused | DeclineInvitationRefused,
+) -> None:
+    def answer_while_the_account_goes(centre: ServedCentre) -> None:
+        put_in_the_book(an_open_call(epoch=EPOCH))
+
+        with ThreadPoolExecutor(max_workers=1) as agent, migrated_database.connect() as eraser, eraser.transaction():
+            eraser.execute("SELECT epoch FROM centre_book WHERE agent_account_id = %s FOR UPDATE", [AGENT_SUBJECT])
+            answer = agent.submit(centre.answer, tool, arguments)
+            wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            eraser.execute("DELETE FROM accounts WHERE id = %s", [AGENT_SUBJECT])
+
+        assert answer.result(WAIT_SECONDS) == ToolOutcome(refused.model_dump_json(), is_error=True)
+        accounts, _sessions, _cards, book, seats, admissions = held(migrated_database)
+        assert AGENT_SUBJECT not in [account_id for account_id, *_ in accounts]
+        assert (book, seats, admissions) == ([], [], [])
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        answer_while_the_account_goes,
         **everyone_agrees(VIEWER, OWNER),
     )
