@@ -102,7 +102,8 @@ def _as_board_errors() -> Generator[None]:
         if answered is not None and answered["HTTPStatusCode"] >= 500:
             raise StoreUnavailableError(_UNAVAILABLE) from None
         raise ObjectStoreError(_FAILED) from None
-    except BotoCoreError, ResponseParserError:
+    # botocore lets a size that is no number out as a `ValueError` and a redirect loop as a `RecursionError`.
+    except BotoCoreError, ResponseParserError, ValueError, RecursionError:
         raise ObjectStoreError(_FAILED) from None
 
 

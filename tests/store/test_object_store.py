@@ -277,6 +277,8 @@ def client_error(status: int) -> ClientError:
         pytest.param(client_error(403), ObjectStoreError, id="a-refused-key"),
         pytest.param(NoCredentialsError(), ObjectStoreError, id="no-credentials"),
         pytest.param(ResponseParserError(ENDPOINT_OF_A_FAILURE), ObjectStoreError, id="an-answer-that-is-no-s3"),
+        pytest.param(ValueError(ENDPOINT_OF_A_FAILURE), ObjectStoreError, id="a-size-that-is-no-number"),
+        pytest.param(RecursionError(ENDPOINT_OF_A_FAILURE), ObjectStoreError, id="a-redirect-loop"),
     ],
 )
 def test_a_failure_of_boto3_becomes_boards_error_with_a_fixed_text_and_no_cause(
