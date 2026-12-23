@@ -7,7 +7,7 @@ import {
     CENTRE_AGENTS_PATH,
     SIGN_IN_RETURN_QUERY,
 } from "#lib/api/paths.ts";
-import { pressRefusable, readAnswer, readRefusable } from "#lib/wire.ts";
+import { isSeatRefusal, pressRefusable, readAnswer, readRefusable } from "#lib/wire.ts";
 
 const account = { username: "anna", role: "user" } as const;
 
@@ -60,6 +60,16 @@ describe("a route that may refuse", () => {
         await pressRefusable(fetch, CENTRE_AGENT_CALL_PATH, "a/key");
 
         expect(fetch).toHaveBeenCalledWith("/api/centre/agents/a%2Fkey/call", { method: "POST" });
+    });
+});
+
+describe("a refusal", () => {
+    it.each([
+        { name: "of the person takes the control's place", refusal: "not-known-yes", ofTheSeat: true },
+        { name: "with a control reason stays with the control", refusal: "try-again", ofTheSeat: false },
+        { name: "that never came takes no place", refusal: undefined, ofTheSeat: false },
+    ])("$name", ({ refusal, ofTheSeat }) => {
+        expect(isSeatRefusal(refusal)).toBe(ofTheSeat);
     });
 });
 
