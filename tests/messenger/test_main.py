@@ -147,6 +147,14 @@ def test_a_token_that_names_no_owner_ends_it_before_any_call_to_board(
         surroundings.board.accept()
 
 
+def test_a_defect_leaves_it_as_a_crash_and_not_as_a_one_line_ending(surroundings: Surroundings) -> None:
+    async def wait(_seconds: float) -> None:
+        raise RuntimeError("a defect")
+
+    with pytest.raises(RuntimeError, match="a defect"):
+        main(wait=wait)
+
+
 def test_the_secret_file_is_read_at_each_mint_and_a_token_is_minted_anew_only_once_it_is_due(
     surroundings: Surroundings,
 ) -> None:
