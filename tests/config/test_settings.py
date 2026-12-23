@@ -19,6 +19,7 @@ from board.config.settings import (
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_SCOPE_SETTING,
+    MESSENGER_PREFIX,
     OIDC_CLIENT_SECRET_FILE_SETTING,
     OIDC_ISSUER_SETTING,
     PUBLIC_ORIGIN_SETTING,
@@ -29,6 +30,7 @@ from board.config.settings import (
     BucketSettings,
     DatabaseSettings,
     ListenSettings,
+    MessengerSettings,
     RealmSettings,
     RedisSettings,
     RedisUrlRule,
@@ -436,6 +438,7 @@ def every_setting() -> set[str]:
         ),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
         *(setting_name(field, AWS_PREFIX) for field in AwsSettings.model_fields),
+        *(setting_name(field, MESSENGER_PREFIX) for field in MessengerSettings.model_fields),
     }
 
 
