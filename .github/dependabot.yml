@@ -52,9 +52,8 @@ updates:
         patterns:
           - "@sveltejs/kit"
           - "@sveltejs/adapter-static"
-    # why: svelte-check and typescript-eslint do not yet admit TypeScript 7 in
-    # their peer ranges, so a major bump cannot be installed. This ignore goes
-    # when both admit it.
+    # why: typescript-eslint does not yet admit TypeScript 7 in its peer range,
+    # so a major bump cannot be installed. This ignore goes when it does.
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]

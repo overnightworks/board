@@ -43,8 +43,8 @@ no-binary-package = [
 build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "wheel==0.48.0"]
 
 [tool.uv.sources]
-overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v12.0.0" }
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.116.0" }
+overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v11.2.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.117.0" }
 overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.1" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
