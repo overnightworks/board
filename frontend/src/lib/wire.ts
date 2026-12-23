@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import type { paths } from "#lib/api/types.ts";
+import type { components, paths } from "#lib/api/types.ts";
 import { AUTH_START_PATH, SIGN_IN_RETURN_QUERY } from "#lib/api/paths.ts";
 
 // The answer a path's GET route declares, as the server's OpenAPI document writes it.
@@ -8,6 +8,13 @@ export type Answer<Path extends keyof paths> = paths[Path] extends {
 }
     ? Body
     : never;
+
+type SeatRefusal = components["schemas"]["SeatRefusal"];
+
+// The refusal of the person, which takes the control's place; every other refusal is a reason of the control.
+export function isSeatRefusal(refusal: string | undefined): refusal is SeatRefusal {
+    return refusal === ("not-known-yes" satisfies SeatRefusal);
+}
 
 // The id a view's load depends on, so that the view alone is read again.
 export const VIEW_DEPENDENCY = "board:view";

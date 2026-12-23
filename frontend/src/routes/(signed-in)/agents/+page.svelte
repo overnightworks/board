@@ -4,7 +4,7 @@
     import type { PageProps } from "./$types";
     import { CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH } from "#lib/api/paths.ts";
     import ViewHead from "#lib/ViewHead.svelte";
-    import { pressRefusable, VIEW_DEPENDENCY } from "#lib/wire.ts";
+    import { isSeatRefusal, pressRefusable, VIEW_DEPENDENCY } from "#lib/wire.ts";
 
     const { data }: PageProps = $props();
 
@@ -17,7 +17,7 @@
         const pressed = await pressRefusable(fetch, path, key).catch(() => undefined);
         if (pressed?.status === 200) {
             control = pressed.body;
-        } else if (pressed?.body.refusal === "not-known-yes") {
+        } else if (isSeatRefusal(pressed?.body.refusal)) {
             control = { refusal: pressed.body.refusal };
         } else {
             // A press that got no answer did not work either.
