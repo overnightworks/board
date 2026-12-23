@@ -20,11 +20,12 @@ from tests.support.sign_in import LOGIN_GROUP, member_claims
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from contextlib import AbstractContextManager
     from pathlib import Path
 
     from playwright.sync_api import Browser, BrowserContext, Page, StorageState
+    from playwright.sync_api import Route as BrowserRoute
     from starlette.requests import Request
     from starlette.responses import Response
     from webauth.testing import FakeIssuer
@@ -152,3 +153,12 @@ def become(page: Page, state: str) -> None:
         }""",
         state,
     )
+
+
+def answering(status: int, refusal: str | None = None) -> Callable[[BrowserRoute], None]:
+    """The handler of a routed request that answers `status` in the server's place, with `refusal` as the reason."""
+
+    def fulfill(route: BrowserRoute) -> None:
+        route.fulfill(status=status, json=None if refusal is None else {"refusal": refusal})
+
+    return fulfill

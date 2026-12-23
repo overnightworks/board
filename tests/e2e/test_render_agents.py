@@ -21,7 +21,7 @@ from board.web.calling import CENTRE_AGENTS_PATH
 from board.web.centre import CENTRE
 from board.web.words import SOURCE_LANGUAGE, WORDS, text
 from tests.support.calling import AGENT_NAME, a_list_of, accept_arguments, decline_arguments
-from tests.support.issuer_in_browser import become
+from tests.support.issuer_in_browser import answering, become
 from tests.support.mcp import listening_on, resource_token, standing_read_by, tool_called_by
 from tests.support.people import seed_account
 from tests.support.scratch_database import scratch_database
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from agents.sharing import SharingList
     from design.testing import Size
     from design.words import Key
-    from playwright.sync_api import Locator, Page, Request, Route
+    from playwright.sync_api import Locator, Page, Request
 
     from board.web.words import Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
@@ -218,12 +218,9 @@ def test_a_refused_tap_shows_the_reason_and_reads_again(
 
 
 def test_a_tap_that_gets_no_answer_asks_to_try_again_and_reads_again(centre: Centre) -> None:
-    def fail(route: Route) -> None:
-        route.fulfill(status=500)
-
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
-        page.route("**/call", fail)
+        page.route("**/call", answering(500))
 
         with page.expect_response(lambda answer: answer.url.endswith(CENTRE_AGENTS_PATH)):
             centre.call_button(page).click()
@@ -313,12 +310,9 @@ def test_a_person_not_known_yes_opens_the_view_on_the_kits_sentence_with_the_lin
 def test_a_tap_refused_for_a_person_not_known_yes_puts_the_kits_sentence_in_place_of_the_control(
     centre: Centre,
 ) -> None:
-    def refuse(route: Route) -> None:
-        route.fulfill(status=409, json={"refusal": "not-known-yes"})
-
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
-        page.route("**/call", refuse)
+        page.route("**/call", answering(409, "not-known-yes"))
 
         centre.call_button(page).click()
 

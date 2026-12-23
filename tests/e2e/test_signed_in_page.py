@@ -10,13 +10,13 @@ from playwright.sync_api import expect
 
 from board.web.account import ACCOUNT_PATH
 from board.web.words import text
-from tests.support.issuer_in_browser import become
+from tests.support.issuer_in_browser import answering, become
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from design.testing import Size
-    from playwright.sync_api import BrowserContext, Page, Route
+    from playwright.sync_api import BrowserContext, Page
 
     from board.web.words import Key, Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
@@ -100,13 +100,10 @@ def test_a_view_is_left_for_the_other_by_its_entry(home: Page, board: RunningBoa
 def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brings_the_view_back(
     home: Page, board: RunningBoard, language: Language, address: str, current: Key, other: Key, status: int
 ) -> None:
-    def fail(route: Route) -> None:
-        route.fulfill(status=status, json={"refusal": "try-again"})
-
     home.goto(f"{board.origin}{address}")
     gap = home.get_by_text(text(language, "agents.gap" if address == "/agents" else "decisions.gap"))
     expect(gap).to_be_visible()
-    home.route("**/api/**", fail)
+    home.route("**/api/**", answering(status, "try-again"))
 
     become(home, "visible")
 
@@ -148,10 +145,7 @@ def test_the_account_row_opens_the_realms_account_console(home: Page, board: Run
 
 
 def test_a_failed_read_of_the_account_shows_the_catalogs_words(home: Page, language: Language) -> None:
-    def fail(route: Route) -> None:
-        route.fulfill(status=500)
-
-    home.route(f"**{ACCOUNT_PATH}", fail)
+    home.route(f"**{ACCOUNT_PATH}", answering(500))
     home.reload()
 
     expect(home.get_by_role("alert")).to_have_text(text(language, "error.read"))
