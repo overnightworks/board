@@ -40,7 +40,7 @@ AWS_PREFIX = "AWS_"
 # The rule boto3 holds a bucket's name to, when a call names it.
 _BUCKET_NAME = r"^[A-Za-z0-9._-]{1,255}$"
 # The rule boto3 holds a region to: one host label that is not all digits.
-_REGION = re.compile(r"(?![0-9]+$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
+_REGION = re.compile(r"(?!\d+$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)", re.ASCII)
 
 
 def setting_name(field: str, prefix: str = ENVIRONMENT_PREFIX) -> str:
