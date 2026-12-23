@@ -88,15 +88,21 @@ def sharing(monkeypatch: pytest.MonkeyPatch) -> Generator[PeopleSharing]:
 
 
 class ReadingOften:
-    """Production's source over a reader that fetches every `PAUSE` and reads the time `ahead` of the app's clock. The
-    test reads what it answers here, which judges nothing."""
+    """Production's source over a reader that fetches every `PAUSE` and reads the time `ahead` of the app's clock, a
+    clock that raises once `clock_broken`. The test reads what it answers here, which judges nothing."""
 
     def __init__(self) -> None:
         self.ahead = timedelta(0)
+        self.clock_broken = False
         self._source: CentreSharingList | None = None
 
     def __call__(self, source: SharingSource, issuer: str, now: Callable[[], datetime]) -> CentreSharingList:
-        reader = SharingReader(source, issuer=issuer, every=PAUSE, clock=lambda: now() + self.ahead)
+        def clock() -> datetime:
+            if self.clock_broken:
+                raise RuntimeError("the reader's clock is broken")
+            return now() + self.ahead
+
+        reader = SharingReader(source, issuer=issuer, every=PAUSE, clock=clock)
         self._source = ServedSharingList(reader)
         return self._source
 
@@ -141,6 +147,10 @@ class Board:
     port: int
     issuer: FakeIssuer
     mcp_url: str
+
+    def probed(self, path: str) -> int:
+        """The status a probe of the platform reads at `path`."""
+        return httpx2.get(f"http://127.0.0.1:{self.port}{path}").status_code
 
     def token(self) -> str:
         """The seated agent's token."""
@@ -239,8 +249,8 @@ def test_before_the_first_list_no_stay_is_judged_and_mcp_reads_and_calls_are_ref
         assert discover_status(board.port, board.token()) == HTTPStatus.SERVICE_UNAVAILABLE
         assert listen_status(board.port, board.token(), STANDING_URI) == HTTPStatus.SERVICE_UNAVAILABLE
         assert lease_of(store, AGENT_SUBJECT) is None
-        assert httpx2.get(f"http://127.0.0.1:{board.port}{HEALTH_PATH}").status_code == HTTPStatus.OK
-        assert httpx2.get(f"http://127.0.0.1:{board.port}{LIVE_PATH}").status_code == HTTPStatus.OK
+        assert board.probed(HEALTH_PATH) == HTTPStatus.OK
+        assert board.probed(LIVE_PATH) == HTTPStatus.OK
         assert list(the_seats_hold()) == [AGENT_SUBJECT]
         assert (the_book_holds(), the_book_holds(ANOTHER_AGENT)) == (BookEntry(epoch=EPOCH), invited)
         assert store.published == []
@@ -253,6 +263,24 @@ def test_before_the_first_list_no_stay_is_judged_and_mcp_reads_and_calls_are_ref
         list_source=served_sharing_list,
         place_store=the_place_store(store),
     )
+
+
+@pytest.mark.usefixtures("migrated_database")
+def test_a_list_reader_that_stopped_fails_the_live_path_and_leaves_the_health_path(
+    build_directory: Path, issuer: FakeIssuer, mcp_url: str, sharing: PeopleSharing
+) -> None:
+    often = ReadingOften()
+    sharing.serve(VIEWER, OWNER)
+
+    def run(board: Board) -> None:
+        assert board.probed(LIVE_PATH) == HTTPStatus.OK
+
+        often.clock_broken = True
+
+        wait_for(lambda: board.probed(LIVE_PATH) == HTTPStatus.SERVICE_UNAVAILABLE)
+        assert board.probed(HEALTH_PATH) == HTTPStatus.OK
+
+    served(build_directory, issuer, mcp_url, run, list_source=often)
 
 
 @dataclass(frozen=True)

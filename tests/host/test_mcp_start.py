@@ -1,6 +1,6 @@
 """The start composes `/mcp` from the realm's names, over https or http on loopback, or refuses the one that webauth
 refuses; it follows the place store from the start and refuses a start the store refuses, and the liveness path answers
-503 once the front, the lease service or the list reader is dead."""
+503 once the front or the lease service is dead."""
 
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -109,42 +109,20 @@ def the_lease_service_has_stopped(_client: TestClient, _store: InMemoryPlaceStor
     """The store's service of lapses ends as soon as the app starts it."""
 
 
-def the_list_reader_has_stopped(_client: TestClient, _store: InMemoryPlaceStore) -> None:
-    """The source of the sharing list is dead from the start."""
-
-
 @pytest.mark.parametrize(
-    ("store", "sharing_list", "stopped"),
+    ("store", "stopped"),
     [
-        pytest.param(
-            InMemoryPlaceStore(),
-            HandedInList(no_list),
-            the_subscription_fails_for_good,
-            id="the-subscription-failed-for-good",
-        ),
-        pytest.param(
-            StoppingLeaseStore(),
-            HandedInList(no_list),
-            the_lease_service_has_stopped,
-            id="the-lease-lapse-service-stopped",
-        ),
-        pytest.param(
-            InMemoryPlaceStore(),
-            HandedInList(no_list, dead=True),
-            the_list_reader_has_stopped,
-            id="the-sharing-list-reader-stopped",
-        ),
+        pytest.param(InMemoryPlaceStore(), the_subscription_fails_for_good, id="the-subscription-failed-for-good"),
+        pytest.param(StoppingLeaseStore(), the_lease_service_has_stopped, id="the-lease-lapse-service-stopped"),
     ],
 )
-def test_the_live_path_answers_503_once_the_front_a_lapse_service_or_the_list_reader_is_dead_and_the_health_path_stays(
+def test_the_live_path_answers_503_once_the_front_or_the_lease_service_is_dead_and_the_health_path_stays(
     build_directory: Path,
     issuer: FakeIssuer,
     store: InMemoryPlaceStore,
-    sharing_list: HandedInList,
     stopped: Callable[[TestClient, InMemoryPlaceStore], None],
 ) -> None:
-    app = composed_app(build_directory, issuer, place_store=store, sharing_list=sharing_list).app
-    with TestClient(app) as client:
+    with TestClient(composed_app(build_directory, issuer, place_store=store).app) as client:
         stopped(client, store)
         wait_for(lambda: client.get(LIVE_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE)
 

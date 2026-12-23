@@ -186,10 +186,13 @@ def no_list() -> None:
 @dataclass(frozen=True)
 class HandedInList:
     """The source of the sharing list a test holds, in place of the one that fetches it: `current` answers the list at
-    each act, and `dead` says that nothing is fetched any more."""
+    each act. It fetches nothing, so it is never dead."""
 
     current: Callable[[], ListNow]
-    dead: bool = False
+
+    @property
+    def dead(self) -> bool:
+        return False
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None]:
@@ -405,13 +408,11 @@ def composed_app(
     place_store: AgentPlaceStore | None = None,
     *,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
-    sharing_list: Callable[[], ListNow] | HandedInList = no_list,
+    sharing_list: Callable[[], ListNow] = no_list,
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
 ) -> SignedOutApp:
     """The app over single-process stores, in which `live_accounts` answers who holds a live session, `sharing_list`
-    answers the list, or is its source, and `open_centre_book` opens the book of calls and seats, which by default holds
-    none."""
-    handed_in = sharing_list if isinstance(sharing_list, HandedInList) else HandedInList(sharing_list)
+    answers the list and `open_centre_book` opens the book of calls and seats, which by default holds none."""
     stores = AppStores(
         require_schema=lambda: None,
         web_auth=single_process_stores(),
@@ -422,7 +423,7 @@ def composed_app(
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
         live_accounts=live_accounts,
-        sharing_list=lambda _now: handed_in,
+        sharing_list=lambda _now: HandedInList(sharing_list),
         open_centre_book=open_centre_book,
     )
     return SignedOutApp(create_app(sign_in_configuration(issuer), build_directory, stores))
