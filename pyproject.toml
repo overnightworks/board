@@ -23,6 +23,7 @@ dependencies = [
 
 [project.scripts]
 board = "board.host.main:main"
+board-messenger = "board.messenger.main:main"
 
 [build-system]
 requires = ["hatchling==1.33.0"]
