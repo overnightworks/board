@@ -193,9 +193,18 @@ type = "layers"
 containers = ["board"]
 # The host composes the app and starts the server; the web adapter serves the page
 # and the store keeps the Postgres and the Redis, and neither knows the other or anything above it.
-# The settings and the secret files are the floor both read. Nothing below the host imports it.
+# The messenger is a program of its own beside the host. The settings and the secret files are the floor all of
+# them read. Nothing below the host imports it.
 exhaustive = true
-layers = ["host", "web | store", "config"]
+layers = ["host | messenger", "web | store", "config"]
+
+# The layers alone would let the messenger import both.
+[[tool.importlinter.contracts]]
+id = "messenger-beside-the-server"
+name = "The messenger imports no part of the server"
+type = "forbidden"
+source_modules = ["board.messenger"]
+forbidden_modules = ["board.web", "board.store"]
 
 [[tool.importlinter.contracts]]
 id = "aco-through-ask"
