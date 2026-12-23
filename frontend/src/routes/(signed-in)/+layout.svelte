@@ -1,14 +1,16 @@
 <script lang="ts">
     import { AccountMenu, type ThemeChoice } from "overnightworks-design";
-    import { onMount } from "svelte";
-    import { refreshAll } from "$app/navigation";
+    import { onMount, type Snippet } from "svelte";
+    import { invalidate } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import type { PageProps } from "./$types";
+    import { page } from "$app/state";
+    import type { LayoutProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
     import { LOGOUT_PATH } from "#lib/api/paths.ts";
-    import AskedCard from "#lib/AskedCard.svelte";
+    import { VIEW_TITLES, type View } from "./views.ts";
+    import { VIEW_DEPENDENCY } from "#lib/wire.ts";
 
-    const { data }: PageProps = $props();
+    const { data, children }: LayoutProps & { children: Snippet } = $props();
 
     let menuOpen = $state(false);
     let themeChoice: ThemeChoice = $state("follow-system");
@@ -27,9 +29,14 @@
         if (event.key === "Escape") menuOpen = false;
     }
 
-    // The cards are read when the page opens and again whenever it becomes visible: no poll, no stream.
+    // A view is read when it opens and again whenever the page becomes visible: no poll, no stream. Only the view's
+    // read runs again, so an outage leaves the account read, and with it the rail, as it was.
     function readAgainWhenVisible(): void {
-        if (document.visibilityState === "visible") void refreshAll();
+        if (document.visibilityState === "visible") void invalidate(VIEW_DEPENDENCY);
+    }
+
+    function current(view: View): "page" | undefined {
+        return page.url.pathname === resolve(view) ? "page" : undefined;
     }
 
     function closeOnOutsideClick(event: MouseEvent): void {
@@ -54,13 +61,23 @@
         </svg>
         <b class="wordmark">{data.words["brand.name"]}</b>
     </div>
-    <nav class="views" aria-label={data.words["nav.views"]}>
-        <a class="view" href={resolve("/")} aria-current="page">
+    <!-- Every view's code loads while the session stands: the sign-in gate refuses it once the session ended. -->
+    <nav class="views" aria-label={data.words["nav.views"]} data-sveltekit-preload-code="eager">
+        <a class="view" href={resolve("/(signed-in)/agents")} aria-current={current("/(signed-in)/agents")}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="tree">
+                <rect x="9" y="3" width="6" height="5" rx="1.3" />
+                <rect x="3" y="16" width="6" height="5" rx="1.3" />
+                <rect x="15" y="16" width="6" height="5" rx="1.3" />
+                <path d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>{data.words[VIEW_TITLES["/(signed-in)/agents"]]}</span>
+        </a>
+        <a class="view" href={resolve("/(signed-in)")} aria-current={current("/(signed-in)")}>
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
                 <path class="note" d="M3.5 2.5h13a1 1 0 0 1 1 1V12l-5.5 5.5H3.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
                 <path class="mark" d="M7.8 7.2a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.5M10 13.2v.1" />
             </svg>
-            <span>{data.words["decisions.title"]}</span>
+            <span>{data.words[VIEW_TITLES["/(signed-in)"]]}</span>
         </a>
     </nav>
     <div class="account">
@@ -92,17 +109,7 @@
 </aside>
 
 <main>
-    <h1>{data.words["decisions.title"]}</h1>
-    <p class="gap">{data.words["decisions.gap"]}</p>
-    {#if data.cards.length > 0}
-        <div class="cards">
-            {#each data.cards as asked (`${asked.repository}#${String(asked.item)}#${asked.card_hash}`)}
-                <AskedCard {asked} words={data.words} language={data.language} />
-            {/each}
-        </div>
-    {:else}
-        <p class="none">{data.words["decisions.none"]}</p>
-    {/if}
+    {@render children()}
 </main>
 
 <style>
@@ -171,6 +178,13 @@
         background: var(--card-bg);
         color: var(--text);
     }
+    .tree {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
     .note {
         fill: currentColor;
     }
@@ -235,15 +249,6 @@
         margin-left: 248px;
         padding: 0 24px;
     }
-    .gap {
-        max-width: 72ch;
-        margin: 0 0 16px;
-        color: var(--text-muted);
-        font-size: 13.5px;
-    }
-    .none {
-        margin: 24px 0;
-    }
     @media (max-width: 820px) {
         .rail {
             position: static;
@@ -269,6 +274,7 @@
             background: var(--bg);
         }
         .view {
+            position: relative;
             flex: 1;
             flex-direction: column;
             justify-content: center;
@@ -282,6 +288,16 @@
         .view[aria-current="page"] {
             border: 0;
             background: none;
+        }
+        /* The current tab is marked by a line too, not by its colour alone. */
+        .view[aria-current="page"]::before {
+            content: "";
+            position: absolute;
+            top: -1px;
+            right: 28%;
+            left: 28%;
+            height: 2px;
+            background: var(--text);
         }
         .account {
             max-width: 100%;

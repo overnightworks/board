@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from board.host.sign_in import SIGN_IN_PATHS
 from board.web.account import ACCOUNT_PATH
 from board.web.api import serve_api
+from board.web.calling import CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH, CENTRE_AGENTS_PATH
 from board.web.decisions import CARDS_PATH, OPTION_LETTERS
 
 API_DIRECTORY = Path(__file__).parents[1] / "frontend" / "src" / "lib" / "api"
@@ -33,6 +34,9 @@ def paths_module() -> str:
             ("LOGOUT_PATH", SIGN_IN_PATHS.logout_path),
             ("ACCOUNT_PATH", ACCOUNT_PATH),
             ("CARDS_PATH", CARDS_PATH),
+            ("CENTRE_AGENTS_PATH", CENTRE_AGENTS_PATH),
+            ("CENTRE_AGENT_CALL_PATH", CENTRE_AGENT_CALL_PATH),
+            ("CENTRE_AGENT_SEND_AWAY_PATH", CENTRE_AGENT_SEND_AWAY_PATH),
             ("OPTION_LETTERS", OPTION_LETTERS),
             ("SIGN_IN_RETURN_QUERY", SIGN_IN_PATHS.login_redirect.redirect_query_param),
         )

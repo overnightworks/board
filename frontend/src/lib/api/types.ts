@@ -226,9 +226,12 @@ export interface components {
         ControlRefusal: "not-allowed" | "owner-absent" | "place-full" | "agent-unavailable" | "not-everyone-agreed" | "try-again";
         /**
          * EndedAgentRow
-         * @description An agent whose call the person made and that ended without a seat, with how it ended.
+         * @description An agent whose call the person made and that ended without a seat, with how it ended and whether a press on its
+         *     row would call it again, which the shared control reads as `callsAgain`.
          */
         EndedAgentRow: {
+            /** Callsagain */
+            callsAgain: boolean;
             /** Key */
             key: string;
             /** Name */

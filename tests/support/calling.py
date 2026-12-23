@@ -88,10 +88,10 @@ def a_seat_of(owner: str = OWNER, name: str = AGENT_NAME, admitted: Collection[s
     return Seat(generation="a-stay", owner=owner, name=name, admitted=frozenset(admitted))
 
 
-def a_list_of(*yes: str) -> SharingList:
+def a_list_of(*yes: str, issuer: str = ISSUER_URL) -> SharingList:
     return SharingList(
         version=1,
-        issuer=ISSUER_URL,
+        issuer=issuer,
         valid_until=datetime.now(UTC) + timedelta(days=1),
         agents=frozenset(yes),
         public=frozenset(),
