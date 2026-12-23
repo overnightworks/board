@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { navigating } from "$app/state";
 import type { components, paths } from "#lib/api/types.ts";
 import { AUTH_START_PATH, SIGN_IN_RETURN_QUERY } from "#lib/api/paths.ts";
 
@@ -66,7 +67,9 @@ async function refusableOf<Read>(answer: Response): Promise<Read> {
 }
 
 function leaveForSignIn(): Promise<never> {
-    const returnTo = `${location.pathname}${location.search}`;
+    // While a view's load runs, the address bar still names the page being left.
+    const { pathname, search } = navigating.to?.url ?? location;
+    const returnTo = `${pathname}${search}`;
     location.assign(`${AUTH_START_PATH}?${SIGN_IN_RETURN_QUERY}=${encodeURIComponent(returnTo)}`);
     return new Promise<never>(() => undefined);
 }

@@ -61,7 +61,8 @@
         </svg>
         <b class="wordmark">{data.words["brand.name"]}</b>
     </div>
-    <nav class="views" aria-label={data.words["nav.views"]}>
+    <!-- Every view's code loads while the session stands: the sign-in gate refuses it once the session ended. -->
+    <nav class="views" aria-label={data.words["nav.views"]} data-sveltekit-preload-code="eager">
         <a class="view" href={resolve("/(signed-in)/agents")} aria-current={current("/(signed-in)/agents")}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="tree">
                 <rect x="9" y="3" width="6" height="5" rx="1.3" />

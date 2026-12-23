@@ -11,7 +11,11 @@ import { isSeatRefusal, pressRefusable, readAnswer, readRefusable } from "#lib/w
 
 const account = { username: "anna", role: "user" } as const;
 
+const navigating = vi.hoisted(() => ({ to: null as { url: URL } | null }));
+vi.mock("$app/state", () => ({ navigating }));
+
 afterEach(() => {
+    navigating.to = null;
     vi.unstubAllGlobals();
 });
 
@@ -74,9 +78,17 @@ describe("a refusal", () => {
 });
 
 describe("readAnswer without a session", () => {
-    it("leaves the page for sign-in with the address to return to and never settles", async () => {
+    it.each([
+        { name: "returns to the page shown", target: null, returnTo: "%2Fcards%3Fview%3Dold" },
+        {
+            name: "returns to the page being navigated to",
+            target: "https://board.test/agents?view=new",
+            returnTo: "%2Fagents%3Fview%3Dnew",
+        },
+    ])("leaves the page for sign-in, $name, and never settles", async ({ target, returnTo }) => {
         const assign = vi.fn();
         vi.stubGlobal("location", { pathname: "/cards", search: "?view=old", assign });
+        navigating.to = target === null ? null : { url: new URL(target) };
         const fetch = () => Promise.resolve(Response.json(account, { status: 401 }));
 
         const read = readAnswer(fetch, ACCOUNT_PATH);
@@ -86,6 +98,6 @@ describe("readAnswer without a session", () => {
         ]);
 
         expect(settled).toBe("pending");
-        expect(assign).toHaveBeenCalledWith(`${AUTH_START_PATH}?${SIGN_IN_RETURN_QUERY}=%2Fcards%3Fview%3Dold`);
+        expect(assign).toHaveBeenCalledWith(`${AUTH_START_PATH}?${SIGN_IN_RETURN_QUERY}=${returnTo}`);
     });
 });

@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 
 from board.web.account import ACCOUNT_PATH
 from board.web.words import text
+from tests.support.calling import a_person_leaves
 from tests.support.issuer_in_browser import answering, become
 
 if TYPE_CHECKING:
@@ -19,7 +20,8 @@ if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, Page
 
     from board.web.words import Key, Language
-    from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
+    from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, SignedInSessions
+    from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = pytest.mark.e2e
 
@@ -93,6 +95,37 @@ def test_a_view_is_left_for_the_other_by_its_entry(home: Page, board: RunningBoa
 
     views.get_by_role("link", name=text(language, "decisions.title")).click()
     expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+
+
+@pytest.mark.parametrize(
+    ("address", "entry", "target"),
+    [
+        pytest.param("/", "agents.title", "/agents", id="to-agents"),
+        pytest.param("/agents", "decisions.title", "/", id="to-decisions"),
+    ],
+)
+def test_a_switch_of_view_after_the_session_ended_goes_to_sign_in_and_back_to_the_view_asked_for(
+    context: BrowserContext,
+    board: RunningBoard,
+    board_database: ScratchDatabase,
+    person: PersonAtTheIssuer,
+    address: str,
+    entry: Key,
+    target: str,
+) -> None:
+    page = context.new_page()
+    page.goto(f"{board.origin}{address}")
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    signed_in = len(person.authorization_urls)
+    a_person_leaves(board_database, person.subject)
+
+    page.get_by_role("link", name=text("en", entry)).click()
+
+    expect(page.get_by_role("heading", level=1)).to_have_text(text("en", entry))
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert page.url == f"{board.origin}{target}"
+    assert len(person.authorization_urls) == signed_in + 1
 
 
 @VIEWS
