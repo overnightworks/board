@@ -1,3 +1,4 @@
+from operator import methodcaller
 from typing import TYPE_CHECKING
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from board.config.secret_files import StartRefusedError, read_secret_file
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 SETTING = "BOARD_EXAMPLE_FILE"
@@ -26,20 +28,20 @@ def test_the_file_holds_the_secret(tmp_path: Path, content: bytes, secret: str) 
 
 
 @pytest.mark.parametrize(
-    ("content", "reason"),
+    ("arrange", "reason"),
     [
-        pytest.param(None, "cannot be read", id="missing"),
-        pytest.param(b"\xff\xfe", "cannot be read", id="not-text"),
-        pytest.param(b"", "an empty file", id="empty"),
-        pytest.param(b"\n", "an empty file", id="only-a-newline"),
+        pytest.param(methodcaller("unlink", missing_ok=True), "cannot be read", id="missing"),
+        pytest.param(methodcaller("mkdir"), "cannot be read", id="a-directory"),
+        pytest.param(methodcaller("write_bytes", b"\xff\xfe"), "cannot be read", id="not-text"),
+        pytest.param(methodcaller("write_bytes", b""), "an empty file", id="empty"),
+        pytest.param(methodcaller("write_bytes", b"\n"), "an empty file", id="only-a-newline"),
     ],
 )
 def test_a_file_that_cannot_give_a_secret_refuses_the_start_naming_the_setting(
-    tmp_path: Path, content: bytes | None, reason: str
+    tmp_path: Path, arrange: Callable[[Path], object], reason: str
 ) -> None:
     file = tmp_path / "secret"
-    if content is not None:
-        file.write_bytes(content)
+    arrange(file)
 
     with pytest.raises(StartRefusedError) as refusal:
         read_secret_file(file, SETTING)
