@@ -29,7 +29,7 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
 | `BOARD_REDIS_URL` | The Redis that holds the front's listens and its wake channel, as `redis://<host>:<port>/<database>` or `rediss://`; the host is required, the port and the database number are optional, and it carries no user, no password, no query and no fragment. `board serve` refuses a start where the Redis does not confirm the front's subscription. |
 | `BOARD_S3_BUCKET` | The bucket that keeps people's files, addressed by path. A bucket that is down stops no start and does not change `/health`; only the people routes notice it. |
-| `AWS_ENDPOINT_URL_S3` | The S3 endpoint, as `http://<host>:<port>` or over `https`, with no path. |
+| `AWS_ENDPOINT_URL_S3` | The S3 endpoint, as `http://<host>:<port>` or over `https`, with no path and no IPv6 zone. |
 | `AWS_DEFAULT_REGION` | The endpoint's region. |
 | `AWS_SHARED_CREDENTIALS_FILE` | The absolute path of the file that holds the bucket's key as its `[default]` entry. boto3 reads this and the two `AWS_*` names above itself. |
 | `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |

@@ -143,6 +143,9 @@ def _require_dialable_origin(origin: str) -> str:
         raise ValueError("must carry no user and no empty port")
     # Reading the port validates it.
     _ = parsed.port
+    # Python reads any IPv6 zone and boto3 only some.
+    if "%" in parsed.netloc:
+        raise ValueError("must carry no IPv6 zone")
     _require_ip_address_or_host_name(parsed.hostname or "")
     return origin
 
