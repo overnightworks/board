@@ -1,8 +1,9 @@
 """Board's tables as one `MetaData`: the accounts, the centre's seats, the people admitted to each seat's stay, the
-centre's book of calls, the cards asked at the centre, the release floor and webauth's session table. The migrations
+centre's book of calls, the cards asked at the centre, the files kept of an account, the release floor and webauth's
+session table. The migrations
 write the same tables out literally; the drift test in `tests/store` compares their tables, columns, keys and key
 options, which leaves a check constraint to the tests that break it, and a webauth release that changes its table fails
-there. The accounts, seats, admissions, book, cards and release floor tables are Board's own."""
+there. The accounts, seats, admissions, book, cards, attachments and release floor tables are Board's own."""
 
 from sqlalchemy import (
     BigInteger,
@@ -114,6 +115,21 @@ cards = Table(
     # The ids of the people the turn's words reached and of every other person the request drew on.
     Column("listeners", ARRAY(Text), nullable=False),
     Column("concerned", ARRAY(Text), nullable=False),
+)
+
+# One row per file of an account whose bytes the bucket keeps under `<account id>/<digest>`; the row goes with its
+# account.
+attachments = Table(
+    "attachments",
+    metadata,
+    Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
+    # The SHA-256 of the file's bytes in hex.
+    Column("digest", Text, primary_key=True),
+    Column("media_type", Text, nullable=False),
+    Column("bytes", BigInteger, nullable=False),
+    Column("uploaded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("digest ~ '^[0-9a-f]{64}$'", name="attachments_digest_is_a_sha256"),
+    CheckConstraint("bytes > 0", name="attachments_bytes_is_positive"),
 )
 
 # One row, which only a migration writes, in the transaction that changes the schema: the revision an image must have

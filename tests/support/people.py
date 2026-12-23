@@ -184,6 +184,23 @@ def a_person_past_the_end_of_the_session(database: ScratchDatabase, subject: str
     )
 
 
+def seed_attachment(
+    database: ScratchDatabase,
+    account_id: str,
+    digest: str,
+    *,
+    size: int = 1,
+    uploaded_at: datetime | None = None,
+) -> None:
+    """The row of the file `digest` of the account `account_id`, a WebM video of `size` bytes."""
+    with database.connect() as connection:
+        connection.execute(
+            "INSERT INTO attachments (account_id, digest, media_type, bytes, uploaded_at)"
+            " VALUES (%s, %s, 'video/webm', %s, %s)",
+            [account_id, digest, size, uploaded_at or datetime.now(UTC)],
+        )
+
+
 def card_hash(item: int) -> str:
     """The hash `seed_card` writes for the item `item`."""
     return f"sha256:{item}"
