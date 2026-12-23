@@ -6,6 +6,7 @@ license = "MIT"
 requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.16",
+    "boto3>=1.45",
     "fastapi>=0.123.7",
     "overnightworks-aco",
     "overnightworks-agents[mcp-server,redis]",
@@ -45,7 +46,7 @@ build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "whe
 overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v11.2.0" }
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.115.0" }
 overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.0" }
-overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.23.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.21.0" }
 overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.62.0" }
 
@@ -140,7 +141,7 @@ addopts = [
     "--durations-min=1",
 ]
 markers = [
-    "integration: reaches an adapter the core-imports-no-adapter contract forbids; scripts/test_stores.sh starts the Postgres of BOARD_TEST_POSTGRES_URL and the Redis of BOARD_TEST_REDIS_URL that some of them need",
+    "integration: reaches an adapter the core-imports-no-adapter contract forbids; scripts/test_stores.sh starts the Postgres of BOARD_TEST_POSTGRES_URL, the Redis of BOARD_TEST_REDIS_URL and the Garage of BOARD_TEST_S3_BUCKET that some of them need",
     "e2e: browser end-to-end tests",
 ]
 
@@ -215,6 +216,14 @@ forbidden_modules = ["redis"]
 ignore_imports = ["board.store.redis -> redis"]
 
 [[tool.importlinter.contracts]]
+id = "s3-in-its-store"
+name = "Only the object store imports boto3 and botocore"
+type = "forbidden"
+source_modules = ["board"]
+forbidden_modules = ["boto3", "botocore"]
+ignore_imports = ["board.store.object_store -> boto3", "board.store.object_store -> botocore"]
+
+[[tool.importlinter.contracts]]
 id = "core-imports-no-adapter"
 name = "The core imports no adapter"
 type = "forbidden"
@@ -224,7 +233,7 @@ type = "forbidden"
 # refuses an external package's submodule.
 source_modules = ["board.config.secret_files", "board.web.api_prefix", "board.web.words"]
 forbidden_modules = [
-    "agents", "alembic", "fastapi", "httpx2", "mcp", "psycopg", "redis", "socket",
+    "agents", "alembic", "boto3", "botocore", "fastapi", "httpx2", "mcp", "psycopg", "redis", "socket",
     "sqlalchemy", "starlette", "subprocess", "uvicorn", "webauth", "webauth_testing",
 ]
 
@@ -242,4 +251,5 @@ dev = [
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.0",
     "trustme>=1.2.1",
+    "types-boto3-lite[s3]>=1.44.23",
 ]
