@@ -68,8 +68,10 @@
         <ul>
             {#each seated as agent (agent.key)}
                 <li>
-                    <AiMark />
-                    <span class="name">{agent.name}</span>
+                    <span class="who">
+                        <AiMark />
+                        <span class="name">{agent.name}</span>
+                    </span>
                     {#if agent.keep_days !== null}
                         <span class="keeps">{data.kitWords["aiMark.keeps"](agent.keep_days)}</span>
                     {/if}
@@ -113,6 +115,12 @@
         gap: 2px 10px;
         padding: 6px 0;
         font-size: 14px;
+    }
+    .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
     }
     .name {
         min-width: 0;
