@@ -35,6 +35,10 @@ _REDIS_DATABASE_PATH = re.compile(r"(/\d+)?", re.ASCII)
 _RULE_ERROR_TYPE = "setting_rule"
 # The platform hands every app of the realm its names under these keys.
 REALM_PREFIX = "REALM_"
+# boto3 reads its own settings under these names.
+AWS_PREFIX = "AWS_"
+# The rule boto3 holds a region to: one host label that is not all digits.
+_REGION = re.compile(r"(?![0-9]+$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
 
 
 def setting_name(field: str, prefix: str = ENVIRONMENT_PREFIX) -> str:
@@ -130,6 +134,23 @@ def _require_origin_without_path(origin: str) -> str:
     return origin
 
 
+def _require_dialable_origin(origin: str) -> str:
+    """An origin boto3 can build a client for: it refuses another host or port with an error that quotes the address."""
+    parsed = urlsplit(origin)
+    if "@" in parsed.netloc or parsed.netloc.endswith(":"):
+        raise ValueError("must carry no user and no empty port")
+    # Reading the port validates it.
+    _ = parsed.port
+    _require_ip_address_or_host_name(parsed.hostname or "")
+    return origin
+
+
+def _require_region(region: str) -> str:
+    if not _REGION.fullmatch(region):
+        raise ValueError("must be a region name")
+    return region
+
+
 def _group_path(value: object) -> object:
     return GroupPath(value) if isinstance(value, str) else value
 
@@ -143,6 +164,8 @@ PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_wi
 CredentiallessRedisUrl = Annotated[str, AfterValidator(_require_redis_url_without_credentials)]
 Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
+S3Endpoint = Annotated[Origin, AfterValidator(_require_dialable_origin)]
+Region = Annotated[str, AfterValidator(_require_region)]
 # NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
 ProxyNetworks = Annotated[TrustedProxies, NoDecode, BeforeValidator(_trusted_proxies)]
@@ -210,6 +233,25 @@ class RealmSettings(BaseSettings):
     people_client_id: str | None = Field(default=None, min_length=1)
 
 
+class BucketSettings(BaseSettings):
+    """The bucket `board serve` keeps people's files in; an empty value is missing."""
+
+    model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
+
+    s3_bucket: str
+
+
+class AwsSettings(BaseSettings):
+    """How boto3 reaches the bucket. boto3 reads these names itself; Board checks them because without the endpoint it
+    would reach AWS. An empty value is missing."""
+
+    model_config = SettingsConfigDict(env_prefix=AWS_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
+
+    endpoint_url_s3: S3Endpoint = Field(repr=False)
+    default_region: Region
+    shared_credentials_file: AbsolutePath = Field(repr=False)
+
+
 def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
     """The environment variable of a field of `settings_class`."""
     return setting_name(field, str(settings_class.model_config.get("env_prefix", "")))
@@ -228,6 +270,10 @@ LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
 ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
 MCP_SCOPE_SETTING = _setting_of(RealmSettings, "mcp_scope")
 MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
+BUCKET_SETTING = _setting_of(BucketSettings, "s3_bucket")
+ENDPOINT_SETTING = _setting_of(AwsSettings, "endpoint_url_s3")
+REGION_SETTING = _setting_of(AwsSettings, "default_region")
+CREDENTIALS_FILE_SETTING = _setting_of(AwsSettings, "shared_credentials_file")
 
 
 def _refusal_line(settings_class: type[BaseSettings], problem: ErrorDetails) -> str:
@@ -268,6 +314,22 @@ def read_redis_settings() -> RedisSettings:
     return _read(RedisSettings)
 
 
+def read_bucket_settings() -> BucketSettings:
+    return _read(BucketSettings)
+
+
+def read_aws_settings() -> AwsSettings:
+    return _read(AwsSettings)
+
+
+@dataclass(frozen=True)
+class ObjectStoreSettings:
+    """The bucket and how boto3 reaches it."""
+
+    bucket: BucketSettings
+    aws: AwsSettings
+
+
 @dataclass(frozen=True)
 class ServeSettings:
     """What `board serve` reads beyond the database and the listen host."""
@@ -275,6 +337,7 @@ class ServeSettings:
     sign_in: SignInSettings
     realm: RealmSettings
     redis: RedisSettings
+    object_store: ObjectStoreSettings
 
 
 def _attempt[Settings](read: Callable[[], Settings], refusals: list[str]) -> Settings | None:
@@ -292,6 +355,8 @@ def read_serve_settings() -> ServeSettings:
     sign_in = _attempt(read_sign_in_settings, refusals)
     realm = _attempt(read_realm_settings, refusals)
     redis = _attempt(read_redis_settings, refusals)
-    if sign_in is None or realm is None or redis is None:
+    bucket = _attempt(read_bucket_settings, refusals)
+    aws = _attempt(read_aws_settings, refusals)
+    if sign_in is None or realm is None or redis is None or bucket is None or aws is None:
         raise StartRefusedError("\n".join(refusals))
-    return ServeSettings(sign_in, realm, redis)
+    return ServeSettings(sign_in, realm, redis, ObjectStoreSettings(bucket, aws))

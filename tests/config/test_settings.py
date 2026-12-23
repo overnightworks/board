@@ -9,10 +9,14 @@ from webauth.proxies import TrustedProxies
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
+    AWS_PREFIX,
+    BUCKET_SETTING,
     CLIENT_ID_SETTING,
+    CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     DEFAULT_LISTEN_HOST,
+    ENDPOINT_SETTING,
     HOST_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
@@ -22,13 +26,18 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
     REDIS_URL_SETTING,
+    REGION_SETTING,
     SESSION_SECRET_FILE_SETTING,
+    AwsSettings,
+    BucketSettings,
     DatabaseSettings,
     ListenSettings,
     RealmSettings,
     RedisSettings,
     RedisUrlRule,
     SignInSettings,
+    read_aws_settings,
+    read_bucket_settings,
     read_database_settings,
     read_listen_settings,
     read_realm_settings,
@@ -260,14 +269,74 @@ def test_a_malformed_realm_name_refuses_the_start_naming_it(
     assert str(refusal.value) == f"{setting} is malformed"
 
 
+BUCKET_SETTINGS = [
+    pytest.param(read_bucket_settings, BUCKET_SETTING, id=BUCKET_SETTING),
+    *(
+        pytest.param(read_aws_settings, name, id=name)
+        for name in (ENDPOINT_SETTING, REGION_SETTING, CREDENTIALS_FILE_SETTING)
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("read", "setting"),
+    [pytest.param(read_realm_settings, CLIENT_ID_SETTING, id=CLIENT_ID_SETTING), *BUCKET_SETTINGS],
+)
 @pytest.mark.usefixtures("sign_in_settings")
-def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(CLIENT_ID_SETTING, "")
+def test_an_empty_setting_counts_as_missing(
+    monkeypatch: pytest.MonkeyPatch, read: Callable[[], object], setting: str
+) -> None:
+    monkeypatch.setenv(setting, "")
 
     with pytest.raises(StartRefusedError) as refusal:
-        read_realm_settings()
+        read()
 
-    assert str(refusal.value) == f"{CLIENT_ID_SETTING} is missing"
+    assert str(refusal.value) == f"{setting} is missing"
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        pytest.param("http://127.0.0.1:3900", id="an-address-and-a-port"),
+        pytest.param("http://[::1]:3900", id="an-ipv6-address"),
+        pytest.param("https://garage.objectstore.svc", id="a-name-without-a-port"),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_an_endpoint_that_is_an_origin_is_taken(monkeypatch: pytest.MonkeyPatch, endpoint: str) -> None:
+    monkeypatch.setenv(ENDPOINT_SETTING, endpoint)
+
+    assert read_aws_settings().endpoint_url_s3 == endpoint
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}/", id="an-endpoint-with-a-trailing-slash"),
+        pytest.param(ENDPOINT_SETTING, f"s3://{SENTINEL}", id="an-endpoint-of-another-scheme"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL} x", id="an-endpoint-whose-host-holds-a-space"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}_x:3900", id="an-endpoint-whose-host-is-no-name"),
+        pytest.param(ENDPOINT_SETTING, "http://:3900", id="an-endpoint-without-a-host"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}@objects:3900", id="an-endpoint-with-a-user"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:port", id="an-endpoint-with-a-port-that-is-no-number"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:99999", id="an-endpoint-with-a-port-out-of-range"),
+        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:", id="an-endpoint-with-an-empty-port"),
+        pytest.param(REGION_SETTING, f"{SENTINEL} x", id="a-region-with-a-space"),
+        pytest.param(REGION_SETTING, f"{SENTINEL}.x", id="a-region-of-two-labels"),
+        pytest.param(REGION_SETTING, "12", id="a-region-of-digits"),
+        pytest.param(CREDENTIALS_FILE_SETTING, f"{SENTINEL}/credentials", id="a-relative-credentials-path"),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_malformed_bucket_setting_refuses_the_start_naming_it(
+    monkeypatch: pytest.MonkeyPatch, setting: str, value: str
+) -> None:
+    monkeypatch.setenv(setting, value)
+
+    with pytest.raises(StartRefusedError) as refusal:
+        read_aws_settings()
+
+    assert str(refusal.value) == f"{setting} is malformed"
 
 
 @pytest.mark.parametrize(
@@ -282,6 +351,7 @@ def test_an_empty_realm_name_counts_as_missing(monkeypatch: pytest.MonkeyPatch) 
             for name in sorted(required_setting_names(RealmSettings, REALM_PREFIX))
         ),
         pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
+        *BUCKET_SETTINGS,
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -356,15 +426,17 @@ def every_setting() -> set[str]:
                 *ListenSettings.model_fields,
                 *SignInSettings.model_fields,
                 *RedisSettings.model_fields,
+                *BucketSettings.model_fields,
             )
         ),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),
+        *(setting_name(field, AWS_PREFIX) for field in AwsSettings.model_fields),
     }
 
 
 def test_the_readme_table_names_every_setting_and_only_them() -> None:
     section = README.read_text().partition("## Configuration")[2].partition("\n## ")[0]
-    table_settings = set(re.findall(r"^\| `((?:BOARD|REALM)_[A-Z_]+)` \|", section, flags=re.MULTILINE))
+    table_settings = set(re.findall(r"^\| `((?:BOARD|REALM|AWS)_[A-Z0-9_]+)` \|", section, flags=re.MULTILINE))
 
     assert table_settings == every_setting()
 
@@ -383,4 +455,8 @@ def test_every_setting_a_refusal_names_is_a_setting_of_a_settings_class() -> Non
         ADMIN_GROUP_SETTING,
         MCP_SCOPE_SETTING,
         MCP_CLIENT_ID_SETTING,
+        BUCKET_SETTING,
+        ENDPOINT_SETTING,
+        REGION_SETTING,
+        CREDENTIALS_FILE_SETTING,
     } <= every_setting()

@@ -1,5 +1,5 @@
-"""The rows of the files Board keeps of an account, on Postgres: what the database refuses, what goes with an account and
-what the read lists."""
+"""The rows of the files Board keeps of an account, on Postgres: what the database refuses, what goes with an account
+and what the read lists."""
 
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -63,8 +63,6 @@ def test_deleting_an_account_deletes_its_rows_and_no_other(with_accounts: Scratc
         pytest.param(DIGEST, 0, id="no-bytes"),
     ],
 )
-def test_the_database_refuses_a_row_that_names_no_file(
-    with_accounts: ScratchDatabase, digest: str, size: int
-) -> None:
+def test_the_database_refuses_a_row_that_names_no_file(with_accounts: ScratchDatabase, digest: str, size: int) -> None:
     with pytest.raises(psycopg.errors.CheckViolation):
         seed_attachment(with_accounts, PERSON, digest, size=size)

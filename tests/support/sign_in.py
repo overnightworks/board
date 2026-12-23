@@ -17,7 +17,10 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
+    BUCKET_SETTING,
     CLIENT_ID_SETTING,
+    CREDENTIALS_FILE_SETTING,
+    ENDPOINT_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_SCOPE_SETTING,
@@ -26,6 +29,7 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
     REDIS_URL_SETTING,
+    REGION_SETTING,
     SESSION_SECRET_FILE_SETTING,
     read_realm_settings,
     read_sign_in_settings,
@@ -71,6 +75,10 @@ LOCAL_ORIGIN = "http://127.0.0.1:8000"
 # What the refusal tests put where a password or a secret value would stand; no line may repeat it.
 SENTINEL = "sentinel-value"
 REDIS_URL = "redis://redis.test:6379/0"
+BUCKET = "board-bucket"
+# A bucket nothing reaches: a test that serves a real one sets the run's Garage over these.
+ENDPOINT = "http://objects.test:3900"
+REGION = "garage"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
 
@@ -86,11 +94,16 @@ def new_secret() -> str:
 def serve_environment(
     directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
 ) -> dict[str, str]:
-    """The environment `board serve` reads beyond the database, with the two secrets in files of `directory`."""
+    """The environment `board serve` reads beyond the database, with the two secrets and the bucket's key in files of
+    `directory`."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
     client_secret_file.write_text(client_secret + "\n")
+    credentials_file = directory / "object-store-credentials"
+    credentials_file.write_text(
+        f"[default]\naws_access_key_id = {new_secret()}\naws_secret_access_key = {new_secret()}\n"
+    )
     return {
         OIDC_ISSUER_SETTING: issuer_url,
         PUBLIC_ORIGIN_SETTING: public_origin,
@@ -105,6 +118,10 @@ def serve_environment(
         MCP_SCOPE_SETTING: MCP_SCOPE,
         setting_name("agent_group", REALM_PREFIX): AGENT_GROUP,
         MCP_CLIENT_ID_SETTING: MCP_CLIENT_ID,
+        BUCKET_SETTING: BUCKET,
+        ENDPOINT_SETTING: ENDPOINT,
+        REGION_SETTING: REGION,
+        CREDENTIALS_FILE_SETTING: str(credentials_file),
     }
 
 

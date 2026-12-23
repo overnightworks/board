@@ -4,7 +4,7 @@ Board is the hosted centre for decisions, roles and sessions that aco serves. It
 
 ## Quick start
 
-You need Python 3.15, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), a Postgres whose URL and password file the settings below name, a Redis whose URL they name too (`redis://localhost:6379/0` for a local one), and an OpenID Connect realm that is reachable over https: point `BOARD_OIDC_ISSUER` at it and name the two secret files and the realm's names, which `board serve` reads and `make run` runs.
+You need Python 3.15, [uv](https://docs.astral.sh/uv/), Node and [pnpm](https://pnpm.io/), a Postgres whose URL and password file the settings below name, a Redis whose URL they name too (`redis://localhost:6379/0` for a local one), a bucket in an S3 store that the settings and a credentials file name, and an OpenID Connect realm that is reachable over https: point `BOARD_OIDC_ISSUER` at it and name the two secret files and the realm's names, which `board serve` reads and `make run` runs.
 
 ```sh
 make install   # the Python dependencies
@@ -28,6 +28,10 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
 | `BOARD_REDIS_URL` | The Redis that holds the front's listens and its wake channel, as `redis://<host>:<port>/<database>` or `rediss://`; the host is required, the port and the database number are optional, and it carries no user, no password, no query and no fragment. `board serve` refuses a start where the Redis does not confirm the front's subscription. |
+| `BOARD_S3_BUCKET` | The bucket that keeps people's files, addressed by path. A bucket that is down stops no start and does not change `/health`; only the people routes notice it. |
+| `AWS_ENDPOINT_URL_S3` | The S3 endpoint, as `http://<host>:<port>` or over `https`, with no path. |
+| `AWS_DEFAULT_REGION` | The endpoint's region. |
+| `AWS_SHARED_CREDENTIALS_FILE` | The absolute path of the file that holds the bucket's key as its `[default]` entry. boto3 reads this and the two `AWS_*` names above itself. |
 | `BOARD_OIDC_ISSUER` | The realm's issuer, an https URL; `board serve` reads its discovery document once at start. |
 | `BOARD_PUBLIC_ORIGIN` | Where people reach Board, as `https://<host>` with no path; the issuer sends them back to it. `http://127.0.0.1:<port>` also holds, for a local run, which serves `/mcp` too; `make run` serves at `http://127.0.0.1:8000`, so the origin is that address. |
 | `BOARD_TRUSTED_PROXIES` | The addresses and CIDR blocks of the proxies whose forwarding headers name the client, comma-separated. |

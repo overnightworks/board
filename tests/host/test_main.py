@@ -7,11 +7,18 @@ from webauth.page_shell import PageBuildError
 
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
+    AWS_PREFIX,
+    BUCKET_SETTING,
+    CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
+    ENDPOINT_SETTING,
     ENVIRONMENT_PREFIX,
     HOST_SETTING,
     REALM_PREFIX,
+    REGION_SETTING,
+    AwsSettings,
+    BucketSettings,
     DatabaseSettings,
     RealmSettings,
     RedisSettings,
@@ -56,14 +63,23 @@ def test_unset_database_settings_end_the_start_with_a_line_for_each(
 
 
 def test_unset_serve_settings_end_the_start_with_a_line_for_each(
-    unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
+    unreachable_database_url: str,
+    build_directory: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The run that provides a bucket sets these.
+    for name in (BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, CREDENTIALS_FILE_SETTING):
+        monkeypatch.delenv(name, raising=False)
+
     lines = refusal_of("serve", build_directory, capsys)
 
     assert lines == [
         *missing_lines(SignInSettings),
         *missing_lines(RealmSettings, REALM_PREFIX),
         *missing_lines(RedisSettings),
+        *missing_lines(BucketSettings),
+        *missing_lines(AwsSettings, AWS_PREFIX),
     ]
 
 
