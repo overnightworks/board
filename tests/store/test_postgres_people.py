@@ -66,6 +66,11 @@ def test_an_erasure_waits_for_a_sign_in_entry_that_holds_the_lock_and_then_remov
 
     assert held_while_waiting == before
     assert isinstance(counts, PersonCounts)
-    assert [(kind.kind, kind.count) for kind in counts.kinds] == [("account", 1), ("card", 1), ("attachment", 0)]
+    assert [(kind.kind, kind.count) for kind in counts.kinds] == [
+        ("account", 1),
+        ("card", 1),
+        ("card_report", 0),
+        ("attachment", 0),
+    ]
     assert held(migrated_database)[2] == []
     assert [account_id for account_id, *_ in held(migrated_database)[0]] == [AGENT]

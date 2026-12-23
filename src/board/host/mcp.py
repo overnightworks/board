@@ -1,14 +1,15 @@
 """Board's MCP endpoint at `/mcp`, for the agent accounts of the realm: the resource webauth guards, the front that
 serves it and the lifespan that keeps the front and the leases of its members running. Webauth's bearer gate, which
-`create_app` builds from this resource, decides who gets in, before any route; the front answers only those it
-admitted. It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account
-seated there, on the book of calls the store supplies, which holds the seats too, and declares the `ask` tool
-(`board.web.ask`), which keeps a card through the keeper the store supplies, and the tools that answer an invitation,
-`accept_invitation` and `decline_invitation` (`board.web.invitation`). An agent account exists from its
-admission, also when the endpoint then refuses its request. The store is synchronous, so the front reaches it on a
-worker thread. Its listens and wakes live in the place store, which the front's subscription follows from the start;
-the start is refused when the store refuses that. Every request the front admits from an agent renews the agent's lease
-in the same store, with the owner and the name its token states; a request the front refuses renews none."""
+`create_app` builds from this resource, decides who gets in, before any route; the front answers only those it admitted.
+It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account seated there,
+on the book of calls the store supplies, which holds the seats too, and declares the `ask` tool (`board.web.ask`), which
+keeps a card through the keeper the store supplies, the `report_waiting` tool (`board.web.report`), which removes an
+account's cards that no longer wait and keeps its report, and the tools that answer an invitation, `accept_invitation`
+and `decline_invitation` (`board.web.invitation`). An agent account exists from its admission, also when the endpoint
+then refuses its request. The store is synchronous, so the front reaches it on a worker thread. Its listens and wakes
+live in the place store, which the front's subscription follows from the start; the start is refused when the store
+refuses that. Every request the front admits from an agent renews the agent's lease in the same store, with the owner
+and the name its token states; a request the front refuses renews none."""
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -34,6 +35,7 @@ from board.host.sign_in import refused_setting
 from board.web.ask import KeepsCard, ask_tool
 from board.web.centre import CentreActs, CentreResources
 from board.web.invitation import accept_invitation_tool, decline_invitation_tool
+from board.web.report import KeepsReport, report_tool
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -137,17 +139,19 @@ def build_mcp(
     settings: SignInSettings,
     realm: RealmSettings,
     keep_card: KeepsCard[bool],
+    keep_report: KeepsReport[int],
     place_store: AgentPlaceStore,
     now: Callable[[], datetime],
     present: PresentAt,
     sharing_list: Callable[[], SharingList | None],
     on_the_book: OnTheCentreBook,
 ) -> McpMount:
-    """The mount for the realm's names. The front keeps a card through `keep_card` on a worker thread, follows the
-    listens and wakes of `place_store` and keeps its agents' leases there; `now` is the app's clock, `present` tells who
-    holds a live session, `sharing_list` answers who shares places with agents and `on_the_book` runs an act on the book
-    of calls and seats, which the front's standing and the answers to an invitation settle and whose changes wake the
-    listens of `place_store`. Raises `StartRefusedError` naming the setting webauth refuses."""
+    """The mount for the realm's names. The front keeps a card through `keep_card` and a report through `keep_report`,
+    each on a worker thread, follows the listens and wakes of `place_store` and keeps its agents' leases there; `now` is
+    the app's clock, `present` tells who holds a live session, `sharing_list` answers who shares places with agents and
+    `on_the_book` runs an act on the book of calls and seats, which the front's standing and the answers to an
+    invitation settle and whose changes wake the listens of `place_store`. Raises `StartRefusedError` naming the setting
+    webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
@@ -163,7 +167,12 @@ def build_mcp(
     leases = MemberLeases(place_store, lease_ended=_lapse_unseats_nobody)
     acts = CentreActs(now, present, sharing_list, on_the_book, changes.changed, settings.oidc_issuer)
     front = McpPersonFront(
-        [ask_tool(on_a_thread(keep_card)), accept_invitation_tool(acts, leases), decline_invitation_tool(acts)],
+        [
+            ask_tool(on_a_thread(keep_card)),
+            report_tool(on_a_thread(keep_report), now),
+            accept_invitation_tool(acts, leases),
+            decline_invitation_tool(acts),
+        ],
         resolve_person=_resolve_caller(settings.oidc_issuer),
         resources=CentreResources(acts),
         changes=changes,
