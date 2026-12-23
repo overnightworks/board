@@ -1,6 +1,7 @@
 """The Agents view in Chromium, in each language: the kit's agent control over a real agent that listens on its
 standing, what a tap does, who sits at the centre and how long each remembers, the sentence a person who is not known
-yes reads, and the kit's render pass. The module serves a board of its own, whose sharing list each test sets."""
+yes reads, what a view open from before a restart shows while the sharing list is awaited, and the kit's render pass.
+The module serves a board of its own, whose sharing list each test sets."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -18,7 +19,7 @@ from design.words import text as kit_text
 from playwright.sync_api import expect
 
 from board.web.calling import CENTRE_AGENTS_PATH
-from board.web.centre import CENTRE
+from board.web.centre import CENTRE, FirstList
 from board.web.words import SOURCE_LANGUAGE, WORDS, text
 from tests.support.calling import (
     AGENT_NAME,
@@ -37,11 +38,11 @@ from tests.support.sign_in import LOGIN_GROUP
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
 
-    from agents.sharing import SharingList
     from design.testing import Size
     from design.words import Key
     from playwright.sync_api import APIResponse, Locator, Page, Request, Route
 
+    from board.web.centre import ListNow
     from board.web.words import Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
     from tests.support.scratch_database import ScratchDatabase
@@ -56,9 +57,9 @@ class SharingListOfTheTest:
     """The sharing list the module's board reads, which a test sets."""
 
     def __init__(self) -> None:
-        self.held: SharingList | None = None
+        self.held: ListNow = None
 
-    def __call__(self) -> SharingList | None:
+    def __call__(self) -> ListNow:
         return self.held
 
 
@@ -401,6 +402,34 @@ def test_a_tap_refused_for_a_person_not_known_yes_puts_the_kits_sentence_in_plac
         centre.call_button(page).click()
 
         expect_the_seat_sentence_in_place_of_the_control(centre, page)
+
+
+def test_a_send_away_before_the_first_list_takes_the_agent_off_the_view_without_a_failure(centre: Centre) -> None:
+    with an_agent_called_in(centre, centre.viewer), centre.opened_by_the_viewer() as page:
+        expect(centre.send_away_button(page)).to_be_visible()
+        # Board restarted and no list has come yet.
+        centre.sharing_list.held = FirstList.AWAITED
+
+        centre.send_away_button(page).click()
+
+        expect(page.get_by_text(centre.word("agent.empty"))).to_be_visible()
+        expect(page.get_by_role("alert")).to_have_count(0)
+        expect(centre.seated_heading(page)).to_have_count(0)
+
+        become(page, "visible")
+
+        expect(page.get_by_role("alert")).to_have_text(text(centre.language, "error.read"))
+
+
+def test_a_call_before_the_first_list_shows_the_views_error_words(centre: Centre) -> None:
+    centre.everyone_agrees(centre.viewer, centre.owner)
+    with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+        expect(centre.call_button(page)).to_be_visible()
+        centre.sharing_list.held = FirstList.AWAITED
+
+        centre.call_button(page).click()
+
+        expect(page.get_by_role("alert")).to_have_text(text(centre.language, "error.read"))
 
 
 @pytest.mark.parametrize("seated", [pytest.param(False, id="to-call"), pytest.param(True, id="seated")])

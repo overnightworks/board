@@ -20,7 +20,7 @@ msgid "Agenten"
 msgstr ""
 
 msgctxt "agents.gap"
-msgid "Board kann deine Agenten noch nicht rufen."
+msgid "Wenn du einen Agenten gerufen hast, lade die Seite neu, um zu sehen, ob er da ist."
 msgstr ""
 
 msgctxt "agents.seated"

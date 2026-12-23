@@ -30,7 +30,7 @@ export const words: Words = {
     "brand.name": "HQ",
     "nav.views": "Ansichten",
     "agents.title": "Agenten",
-    "agents.gap": "Board kann deine Agenten noch nicht rufen.",
+    "agents.gap": "Wenn du einen Agenten gerufen hast, lade die Seite neu, um zu sehen, ob er da ist.",
     "agents.seated": "Gerade hier",
     "decisions.title": "Entscheidungen",
     "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
