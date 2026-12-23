@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from design.words import Key
     from playwright.sync_api import BrowserContext
 
+    from board.web.words import Key as BoardKey
     from board.web.words import Language
 
 pytestmark = pytest.mark.e2e
@@ -25,35 +26,32 @@ SIGNED_OUT_SURFACES = ("/login", "/no-access")
 
 
 @in_each_language
-def test_the_page_renders_the_catalogs_words_in_the_browsers_language(
-    viewer_context: BrowserContext, board_address: str, browser_language: Language
+@pytest.mark.parametrize(
+    ("address", "heading_key", "sentence_keys"),
+    [
+        pytest.param("/", "decisions.title", ("decisions.gap", "decisions.none"), id="decisions"),
+        pytest.param("/agents", "agents.title", ("agents.gap",), id="agents"),
+    ],
+)
+def test_a_signed_in_view_renders_the_catalogs_words_in_the_browsers_language(
+    viewer_context: BrowserContext,
+    board_address: str,
+    address: str,
+    heading_key: BoardKey,
+    sentence_keys: tuple[BoardKey, ...],
+    browser_language: Language,
 ) -> None:
     page = viewer_context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
-    page.goto(board_address)
+    page.goto(f"{board_address}{address}")
 
     expect(page.locator("html")).to_have_attribute("lang", browser_language)
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "decisions.title"))
-    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "decisions.gap"))
-    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "decisions.none"))
+    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, heading_key))
+    for key in sentence_keys:
+        expect(page.get_by_role("main")).to_contain_text(text(browser_language, key))
     expect(page).to_have_title(text(browser_language, "home.title"))
-    assert errors == []
-
-
-@in_each_language
-def test_the_agents_view_renders_the_catalogs_words_in_the_browsers_language(
-    viewer_context: BrowserContext, board_address: str, browser_language: Language
-) -> None:
-    page = viewer_context.new_page()
-    errors: list[str] = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-
-    page.goto(f"{board_address}/agents")
-
-    expect(page.get_by_role("heading", level=1)).to_have_text(text(browser_language, "agents.title"))
-    expect(page.get_by_role("main")).to_contain_text(text(browser_language, "agents.gap"))
     assert errors == []
 
 
