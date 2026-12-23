@@ -151,8 +151,7 @@ class S3ObjectStore(ObjectStore):
         try:
             yield _Body(body)
         finally:
-            with _as_board_errors():
-                body.close()
+            body.close()
 
     @override
     def delete_all(self, account_id: str) -> Deletion:

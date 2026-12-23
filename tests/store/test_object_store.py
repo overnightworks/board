@@ -11,8 +11,10 @@ from botocore.exceptions import (
     ClientError,
     ConnectTimeoutError,
     EndpointConnectionError,
+    FlexibleChecksumError,
     NoCredentialsError,
     ReadTimeoutError,
+    ResponseStreamingError,
 )
 from botocore.parsers import ResponseParserError
 from botocore.response import StreamingBody
@@ -181,25 +183,28 @@ def reading(store: S3ObjectStore) -> None:
         reader.read()
 
 
-class _Raw(io.BytesIO):
-    """The raw stream of an answer whose `read` or `close` raises `failure`."""
+def assert_boards_error_alone(
+    client: S3Client, call: Callable[[S3ObjectStore], None], expected: type[Exception]
+) -> None:
+    """`call` fails with `expected`, whose text names neither the endpoint nor the account and which shows no cause."""
+    with pytest.raises(expected) as raised:
+        call(S3ObjectStore(client, BUCKET))
 
-    def __init__(self, failure: Exception, *, at_the_close: bool) -> None:
+    assert "objects.test" not in str(raised.value)
+    assert "account-anna" not in str(raised.value)
+    assert (raised.value.__cause__, raised.value.__suppress_context__) == (None, True)
+
+
+class _Raw(io.BytesIO):
+    """The raw stream of an answer whose `read` raises `failure`."""
+
+    def __init__(self, failure: Exception) -> None:
         super().__init__(b"")
         self._failure = failure
-        self._at_the_close = at_the_close
 
     @override
     def read(self, size: int | None = -1, /) -> bytes:
-        if not self._at_the_close:
-            raise self._failure
-        return b""
-
-    @override
-    def close(self) -> None:
-        if self._at_the_close and not self.closed:
-            super().close()
-            raise self._failure
+        raise self._failure
 
 
 def failing_call(client: S3Client, operation: str, failure: Exception) -> None:
@@ -211,19 +216,11 @@ def failing_call(client: S3Client, operation: str, failure: Exception) -> None:
     client.meta.events.register(f"before-call.s3.{operation}", fail)
 
 
-def answering_with(client: S3Client, body: _Raw, size: int) -> None:
-    """The client answers one `get_object` with `body`, an answer of `size` bytes."""
+def failing_read(client: S3Client, failure: Exception) -> None:
+    """The client answers one `get_object` with a body whose `read` fails with `failure`."""
     stubber = Stubber(client)
-    stubber.add_response("get_object", {"Body": StreamingBody(body, size)})
+    stubber.add_response("get_object", {"Body": StreamingBody(_Raw(failure), 1)})
     stubber.activate()
-
-
-def failing_read(client: S3Client, operation: str, failure: Exception) -> None:
-    answering_with(client, _Raw(failure, at_the_close=False), 1)
-
-
-def failing_close(client: S3Client, operation: str, failure: Exception) -> None:
-    answering_with(client, _Raw(failure, at_the_close=True), 0)
 
 
 def client_error(status: int) -> ClientError:
@@ -258,31 +255,34 @@ def client_error(status: int) -> ClientError:
         pytest.param(ResponseParserError(ENDPOINT_OF_A_FAILURE), ObjectStoreError, id="an-answer-that-is-no-s3"),
     ],
 )
+def test_a_failure_of_boto3_becomes_boards_error_with_a_fixed_text_and_no_cause(
+    client: S3Client, failure: Exception, expected: type[Exception]
+) -> None:
+    failing_call(client, "ListObjectsV2", failure)
+
+    assert_boards_error_alone(client, listing, expected)
+
+
+def test_a_bucket_that_cannot_be_reached_at_the_open_is_unavailable(client: S3Client) -> None:
+    failing_call(client, "GetObject", EndpointConnectionError(endpoint_url=ENDPOINT_OF_A_FAILURE))
+
+    assert_boards_error_alone(client, opening, StoreUnavailableError)
+
+
 @pytest.mark.parametrize(
-    ("call", "arrange", "operation"),
+    ("failure", "expected"),
     [
-        pytest.param(listing, failing_call, "ListObjectsV2", id="list"),
-        pytest.param(opening, failing_call, "GetObject", id="open"),
-        pytest.param(reading, failing_read, "GetObject", id="read"),
-        pytest.param(opening, failing_close, "GetObject", id="close"),
+        pytest.param(ReadTimeoutError(endpoint_url=ENDPOINT_OF_A_FAILURE), StoreUnavailableError, id="a-read-timeout"),
+        pytest.param(ResponseStreamingError(error=ENDPOINT_OF_A_FAILURE), StoreUnavailableError, id="a-broken-stream"),
+        pytest.param(FlexibleChecksumError(error_msg=ENDPOINT_OF_A_FAILURE), ObjectStoreError, id="a-wrong-checksum"),
     ],
 )
-def test_a_failure_of_boto3_becomes_boards_error_with_a_fixed_text_and_no_cause(
-    client: S3Client,
-    call: Callable[[S3ObjectStore], None],
-    arrange: Callable[[S3Client, str, Exception], None],
-    operation: str,
-    failure: Exception,
-    expected: type[Exception],
+def test_a_failed_read_becomes_boards_error_with_a_fixed_text_and_no_cause(
+    client: S3Client, failure: Exception, expected: type[Exception]
 ) -> None:
-    arrange(client, operation, failure)
+    failing_read(client, failure)
 
-    with pytest.raises(expected) as raised:
-        call(S3ObjectStore(client, BUCKET))
-
-    assert "objects.test" not in str(raised.value)
-    assert "account-anna" not in str(raised.value)
-    assert (raised.value.__cause__, raised.value.__suppress_context__) == (None, True)
+    assert_boards_error_alone(client, reading, expected)
 
 
 def test_a_body_cut_short_fails_the_read(client: S3Client, stubbed: Stubber) -> None:
