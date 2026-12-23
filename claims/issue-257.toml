@@ -1,0 +1,8 @@
+claim_id = "20e9bfa6d6fa45f0b697c7471f24f55a"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "3f976b984f5a22512ad7411053cfa65631e2e3e3"
+branch = "claude/issue-257-logline-v1-24-0-keeps-urllib3-s-request"
+scope = [".github/dependabot.yml", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml", "frontend/src/lib/api", "frontend/src/lib/words", "pyproject.toml", "src/board/host/mcp.py", "src/board/web/words.py", "uv.lock"]
+opened_commit = "d4f771b9c8ea1b34c397fd341670178f60b54430"
+whole_reason = "One pull request moves the fleet pins, and the wire files are generated from them."
