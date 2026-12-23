@@ -19,6 +19,7 @@ from logline.testing import captured
 from mcp_types import INTERNAL_ERROR, INVALID_PARAMS
 
 from board.messenger.outage import MessengerEndedError, Outage
+from tests.support.messenger import MESSENGER_LOGGER, told
 
 pytestmark = pytest.mark.integration
 
@@ -88,7 +89,7 @@ def test_the_log_names_the_code_when_the_waiting_starts_and_when_it_changes_and_
         outage.over()
         outage.over()
 
-    assert [(line["event"], line.get("code")) for line in lines.all(logger_prefix="board.messenger")] == [
+    assert told(lines, MESSENGER_LOGGER) == [
         ("messenger.waiting", "network"),
         ("messenger.waiting", "http_503"),
         ("messenger.resumed", None),
