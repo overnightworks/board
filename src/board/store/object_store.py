@@ -207,7 +207,8 @@ def s3_object_store(settings: ObjectStoreSettings) -> ObjectStore:
         # A session of its own, not boto3's default one, which keeps what it read first for the rest of the process.
         # Building it already reads the file.
         session = Session()
-        if session.get_credentials() is None:
+        credentials = session.get_credentials()
+        if credentials is None or not (credentials.access_key and credentials.secret_key):
             raise StartRefusedError(_NO_KEY)
         client = s3_client(session)
     except BotoCoreError:

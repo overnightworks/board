@@ -131,6 +131,16 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
         pytest.param("aws_access_key_id = a\n", "names a file that holds no key", id="without-a-section"),
         pytest.param("[default]\naws_access_key_id = a\n", "names a file that holds no key", id="half-a-key"),
         pytest.param(
+            "[default]\naws_access_key_id =\naws_secret_access_key =\n",
+            "names a file that holds no key",
+            id="a-key-with-no-values",
+        ),
+        pytest.param(
+            "[default]\naws_access_key_id = a\naws_secret_access_key =\n",
+            "names a file that holds no key",
+            id="a-key-id-with-an-empty-secret",
+        ),
+        pytest.param(
             "[other]\naws_access_key_id = a\naws_secret_access_key = b\n",
             "names a file that holds no key",
             id="a-key-outside-the-default-section",
