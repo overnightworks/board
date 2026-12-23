@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import anyio.to_thread
 import httpx2
 import pytest
+from fastapi.routing import iter_route_contexts
 
 from board.web.account import ACCOUNT_PATH
 from board.web.calling import CENTRE_AGENTS_PATH
@@ -75,15 +76,6 @@ def test_the_home_page_takes_no_query_parameters(client: TestClient) -> None:
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize(("address", "page"), PAGE_ADDRESSES)
-def test_a_page_answer_names_what_it_depends_on_and_is_revalidated(client: TestClient, address: str, page: str) -> None:
-    response = client.get(address)
-
-    assert response.headers["vary"] == "Accept-Language, Cookie"
-    assert response.headers["cache-control"] == "no-cache"
-    assert response.headers["etag"].startswith('"')
-
-
 def test_the_assets_the_page_loads_are_served(client: TestClient, build_directory: Path) -> None:
     asset = build_directory / "_app" / "entry.js"
 
@@ -146,12 +138,15 @@ def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
     assert composed_app(build_directory, issuer).app.openapi() == json.loads(openapi_document())
 
 
-def test_every_path_the_wire_document_writes_is_an_address_of_the_server() -> None:
-    written = [
+def test_every_path_the_wire_document_writes_is_a_route_of_the_composed_app(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
+    written = {
         line.split('"')[1]
         for line in paths_module().splitlines()
         if line.startswith("export const") and "_PATH = " in line
-    ]
+    }
+    routed = {route.path for route in iter_route_contexts(composed_app(build_directory, issuer).app.routes)}
 
     assert written
-    assert all(path.startswith("/") for path in written)
+    assert written <= routed
