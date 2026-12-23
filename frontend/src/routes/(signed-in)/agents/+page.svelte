@@ -56,6 +56,7 @@
 <style>
     .panel {
         max-width: 420px;
+        padding-top: 4px;
         border: 1px solid var(--border);
         border-radius: 12px;
         background: var(--card-bg);

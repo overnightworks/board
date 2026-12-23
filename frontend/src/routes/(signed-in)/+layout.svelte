@@ -272,6 +272,7 @@
             background: var(--bg);
         }
         .view {
+            position: relative;
             flex: 1;
             flex-direction: column;
             justify-content: center;
@@ -285,6 +286,16 @@
         .view[aria-current="page"] {
             border: 0;
             background: none;
+        }
+        /* The current tab is marked by a line too, not by its colour alone. */
+        .view[aria-current="page"]::before {
+            content: "";
+            position: absolute;
+            top: -1px;
+            right: 28%;
+            left: 28%;
+            height: 2px;
+            background: var(--text);
         }
         .account {
             max-width: 100%;
