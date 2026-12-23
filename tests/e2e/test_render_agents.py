@@ -20,7 +20,13 @@ from playwright.sync_api import expect
 from board.web.calling import CENTRE_AGENTS_PATH
 from board.web.centre import CENTRE
 from board.web.words import SOURCE_LANGUAGE, WORDS, text
-from tests.support.calling import AGENT_NAME, a_list_of, accept_arguments, decline_arguments
+from tests.support.calling import (
+    AGENT_NAME,
+    a_list_of,
+    a_person_leaves,
+    accept_arguments,
+    decline_arguments,
+)
 from tests.support.issuer_in_browser import answering, become
 from tests.support.mcp import listening_on, resource_token, standing_read_by, tool_called_by
 from tests.support.people import seed_account
@@ -127,10 +133,6 @@ class Centre:
         )
         tool_called_by(self.port, self.mcp_url, token, tool, arguments, None)
 
-    def the_owner_leaves(self) -> None:
-        with self.database.connect() as connection:
-            connection.execute("DELETE FROM sessions WHERE account_id = %s", [self.owner])
-
     @contextmanager
     def opened_by_the_viewer(self, groups: tuple[str, ...] | None = None) -> Generator[Page]:
         """The Agents view of the viewer, a member of the owner's callers group unless `groups` says otherwise."""
@@ -208,7 +210,7 @@ def test_a_refused_tap_shows_the_reason_and_reads_again(
         centre.everyone_agrees(*(centre.viewer if each == "viewer" else centre.owner for each in yes))
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         if leaves:
-            centre.the_owner_leaves()
+            a_person_leaves(centre.database, centre.owner)
 
         with page.expect_response(lambda answer: answer.url.endswith(CENTRE_AGENTS_PATH)):
             centre.call_button(page).click()
@@ -265,7 +267,7 @@ def test_a_call_the_owner_left_shows_its_outcome_and_then_no_row(centre: Centre)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         centre.call_button(page).click()
         expect(page.get_by_role("status")).to_be_visible()
-        centre.the_owner_leaves()
+        a_person_leaves(centre.database, centre.owner)
 
         become(page, "visible")
 
