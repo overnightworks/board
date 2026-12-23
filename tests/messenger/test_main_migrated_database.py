@@ -17,15 +17,16 @@ from tests.support.mcp import AGENT_SUBJECT
 from tests.support.messenger import (
     MessengerProcess,
     TokenEndpoint,
+    arrived,
     messenger_environment,
     running_messenger,
     token_endpoint,
+    told,
 )
 from tests.support.people import seat_account, seed_account
 from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import new_secret
 from tests.support.stallable_proxy import StallableProxy, stallable_proxy
-from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
@@ -96,15 +97,6 @@ def board(
     return Board(migrated_database, build_directory, issuer, tmp_path, monkeypatch)
 
 
-def arrived(messenger: MessengerProcess, event: str, count: int = 1) -> None:
-    messenger.lines.wait_for(event, logger="board.messenger", count=count, timeout=WAIT_SECONDS)
-
-
-def told(messenger: MessengerProcess) -> list[tuple[object, object]]:
-    """Every line the process wrote to stdout: its event, with whether its seat stood or the code it names."""
-    return [(line["event"], line.get("seated", line.get("code"))) for line in messenger.lines.all()]
-
-
 def assert_nothing_leaked(messenger: MessengerProcess, endpoint: TokenEndpoint, *secrets: str) -> None:
     """Neither a secret nor a granted token, whole or its payload, stands in what the process wrote, and it left no
     file."""
@@ -119,13 +111,13 @@ def test_it_takes_the_seat_an_open_call_offers_with_no_keep_period(board: Board)
 
     def start(surroundings: Surroundings) -> None:
         with surroundings.running() as messenger:
-            arrived(messenger, "messenger.seated")
+            arrived(messenger.lines, "messenger.seated")
             seat = the_seats_hold()[AGENT_SUBJECT]
 
         assert surroundings.endpoint.granted
         assert_nothing_leaked(messenger, surroundings.endpoint, surroundings.endpoint.client_secret)
         assert (seat.owner, seat.keep_days) == (OWNER, None)
-        assert told(messenger) == [("messenger.started", False), ("messenger.seated", None)]
+        assert told(messenger.lines) == [("messenger.started", False), ("messenger.seated", None)]
         assert messenger.errors.text() == ""
 
     board.serve(start)
@@ -137,17 +129,17 @@ def test_it_waits_out_a_refused_token_and_a_board_that_is_cut_off_and_keeps_its_
     def start(surroundings: Surroundings) -> None:
         surroundings.endpoint.claims = {"aud": "https://elsewhere.test/mcp"}
         with surroundings.running() as messenger:
-            arrived(messenger, "messenger.waiting")
+            arrived(messenger.lines, "messenger.waiting")
             surroundings.endpoint.claims = {}
-            arrived(messenger, "messenger.resumed")
+            arrived(messenger.lines, "messenger.resumed")
             surroundings.proxy.cut()
-            arrived(messenger, "messenger.waiting", count=2)
+            arrived(messenger.lines, "messenger.waiting", count=2)
             surroundings.proxy.restore()
-            arrived(messenger, "messenger.resumed", count=2)
+            arrived(messenger.lines, "messenger.resumed", count=2)
 
         assert len(surroundings.endpoint.granted) > 1
         assert_nothing_leaked(messenger, surroundings.endpoint, surroundings.endpoint.client_secret)
-        assert told(messenger) == [
+        assert told(messenger.lines) == [
             ("messenger.waiting", "http_401"),
             ("messenger.started", True),
             ("messenger.resumed", None),
@@ -171,6 +163,6 @@ def test_a_secret_the_realm_refuses_ends_it_with_one_stderr_line(board: Board) -
         assert status == 1
         [line] = messenger.errors.text().splitlines()
         assert "http_401" in line
-        assert told(messenger) == []
+        assert told(messenger.lines) == []
 
     board.serve(start)

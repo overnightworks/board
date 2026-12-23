@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 MESSENGER_CLIENT_ID = "agent-babbage"
 MESSENGER_NAME = "Babbage"
+MESSENGER_LOGGER = "board.messenger"
 TOKEN_PATH = "/token"
 # CI installs no script of Board's, so the process runs the module from the sources.
 SOURCES = Path(__file__).parents[2] / "src"
@@ -98,6 +99,16 @@ class HeldWait:
         seconds, loop, released = self._asked.get(timeout=WAIT_SECONDS)
         loop.call_soon_threadsafe(released.set)
         return seconds
+
+
+def told(lines: LogStream, logger_prefix: str = "") -> list[tuple[object, object]]:
+    """Each line under `logger_prefix`: its event, with whether its seat stood or the code it names."""
+    return [(line["event"], line.get("seated", line.get("code"))) for line in lines.all(logger_prefix=logger_prefix)]
+
+
+def arrived(lines: LogStream, event: str, count: int = 1) -> None:
+    """Blocks until the messenger logged `event` `count` times."""
+    lines.wait_for(event, logger=MESSENGER_LOGGER, count=count, timeout=WAIT_SECONDS)
 
 
 @dataclass(frozen=True)

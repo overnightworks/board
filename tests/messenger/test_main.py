@@ -125,12 +125,6 @@ def test_an_unusable_secret_file_ends_it_before_any_grant(
     assert surroundings.endpoint.secrets_received == []
 
 
-def test_a_grant_the_realm_refuses_ends_it_with_a_line_that_names_the_status(surroundings: Surroundings) -> None:
-    surroundings.endpoint.status = HTTPStatus.UNAUTHORIZED
-
-    assert "http_401" in the_line_main_ends_with()
-
-
 @pytest.mark.parametrize(
     "owner",
     [pytest.param(None, id="no-owner"), pytest.param("", id="an-empty-owner"), pytest.param(7, id="no-text")],

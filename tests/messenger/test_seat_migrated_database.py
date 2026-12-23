@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, override
 
+import anyio
 import pytest
 from agents.calling import BookEntry
 from agents.mcp_client import GrantedToken, KeptToken, open_member_session
@@ -38,7 +39,16 @@ from tests.support.calling import (
 )
 from tests.support.loopback import ToLoopback
 from tests.support.mcp import AGENT_SUBJECT
-from tests.support.messenger import HeldWait, TokenEndpoint, messenger_environment, never_waits, token_endpoint
+from tests.support.messenger import (
+    MESSENGER_LOGGER,
+    HeldWait,
+    TokenEndpoint,
+    arrived,
+    messenger_environment,
+    never_waits,
+    token_endpoint,
+    told,
+)
 from tests.support.sign_in import AGENT_GROUP, PUBLIC_ORIGIN, new_secret
 from tests.support.waiting import WAIT_SECONDS
 
@@ -53,7 +63,6 @@ if TYPE_CHECKING:
     from agents.member import AcceptInvitationArguments, MemberFacts
     from agents.sharing import SharingList
     from agents.turn import Principal
-    from logline.testing import LogStream
     from webauth.testing import FakeIssuer
 
     from board.messenger.seat import Wait
@@ -92,17 +101,6 @@ def keeping_its_seat(port: int, mcp_url: str, *, wait: Wait = never_waits) -> Ge
             messenger.cancel()
 
 
-def told(lines: LogStream) -> list[tuple[object, object]]:
-    """Each line of the messenger: its event, with whether its seat stood or the code it names."""
-    return [
-        (line["event"], line.get("seated", line.get("code"))) for line in lines.all(logger_prefix="board.messenger")
-    ]
-
-
-def arrived(lines: LogStream, event: str, count: int = 1) -> None:
-    lines.wait_for(event, logger="board.messenger", count=count, timeout=WAIT_SECONDS)
-
-
 def test_a_call_while_it_listens_seats_it_and_after_a_send_away_it_listens_on_and_a_call_seats_it_again(
     migrated_database: ScratchDatabase,
     build_directory: Path,
@@ -122,7 +120,7 @@ def test_a_call_while_it_listens_seats_it_and_after_a_send_away_it_listens_on_an
             arrived(lines, "messenger.seated", count=2)
 
         assert (seat.owner, seat.keep_days) == (OWNER, None)
-        assert told(lines) == [
+        assert told(lines, MESSENGER_LOGGER) == [
             ("messenger.started", False),
             ("messenger.seated", None),
             ("messenger.stay_lost", None),
@@ -150,7 +148,7 @@ def test_an_accept_board_refuses_is_logged_and_the_invitation_stands_for_the_nex
                 arrived(lines, "messenger.accept_refused")
                 assert not messenger.done()
             standing_invitation = the_book_holds().invitation
-            refused = told(lines)
+            refused = told(lines, MESSENGER_LOGGER)
 
             sharing_lists[0] = a_list_of(VIEWER, OWNER)
             with keeping_its_seat(centre.port, mcp_url):
@@ -202,7 +200,7 @@ def test_it_waits_out_a_board_that_cannot_serve_and_goes_on_in_the_seat_board_ke
                 arrived(lines, "messenger.seated")
 
             store.failing = True
-            before = len(told(lines))
+            before = len(told(lines, MESSENGER_LOGGER))
             wait = HeldWait()
             with keeping_its_seat(centre.port, mcp_url, wait=wait):
                 arrived(lines, "messenger.waiting")
@@ -210,7 +208,7 @@ def test_it_waits_out_a_board_that_cannot_serve_and_goes_on_in_the_seat_board_ke
                 assert wait.seconds() > 0
                 arrived(lines, "messenger.resumed")
 
-        assert told(lines)[before:] == [
+        assert told(lines, MESSENGER_LOGGER)[before:] == [
             ("messenger.waiting", "http_503"),
             ("messenger.started", True),
             ("messenger.resumed", None),
@@ -244,7 +242,7 @@ def test_a_token_board_refuses_is_dropped_and_minted_anew_after_a_wait(
             wait.seconds()
             arrived(lines, "messenger.resumed")
 
-        assert told(lines) == [
+        assert told(lines, MESSENGER_LOGGER) == [
             ("messenger.waiting", "http_401"),
             ("messenger.started", False),
             ("messenger.resumed", None),
@@ -291,6 +289,30 @@ class ScriptedSession:
         raise AssertionError(arguments)
 
 
+def keep_a_scripted_seat(*rounds: MemberStanding | Exception, wait: Wait = never_waits) -> None:
+    """Runs the messenger's loop over scripted rounds, each of which opens a session on that standing or fails with
+    that error. After the last, Board refuses the account, which ends the loop."""
+    remaining = list(rounds)
+
+    @asynccontextmanager
+    async def open_session(url: str, bearer: Callable[[], SecretStr]) -> AsyncGenerator[ScriptedSession]:
+        if not remaining:
+            raise StatusFailure(HTTPStatus.FORBIDDEN)
+        scripted = remaining.pop(0)
+        if isinstance(scripted, Exception):
+            raise scripted
+        yield ScriptedSession(scripted)
+
+    async def grant() -> GrantedToken:
+        return GrantedToken(SecretStr("a-token"), lifetime_seconds=300)
+
+    async def run() -> None:
+        token = KeptToken(grant, clock=time.monotonic)
+        await keep_the_seat(PUBLIC_ORIGIN, token, wait=wait, open_session=open_session)
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize(
     ("states", "seated"),
     [
@@ -303,24 +325,26 @@ def test_a_stream_board_ends_is_followed_by_a_new_listen_without_a_wait(
     states: tuple[StandingState, ...], seated: bool
 ) -> None:
     standing = MemberStanding(standings=tuple(Standing(place=CENTRE, state=state) for state in states))
-    sessions: list[ScriptedSession] = []
 
-    @asynccontextmanager
-    async def open_session(url: str, bearer: Callable[[], SecretStr]) -> AsyncGenerator[ScriptedSession]:
-        if len(sessions) == 2:
-            raise StatusFailure(HTTPStatus.FORBIDDEN)
-        sessions.append(ScriptedSession(standing))
-        yield sessions[-1]
+    with captured("board-messenger") as lines, pytest.raises(MessengerEndedError, match="http_403"):
+        keep_a_scripted_seat(standing, standing)
 
-    async def grant() -> GrantedToken:
-        return GrantedToken(SecretStr("a-token"), lifetime_seconds=300)
+    assert told(lines, MESSENGER_LOGGER) == [("messenger.started", seated)]
 
-    async def run() -> None:
-        token = KeptToken(grant, clock=time.monotonic)
-        await keep_the_seat(PUBLIC_ORIGIN, token, wait=never_waits, open_session=open_session)
 
-    with captured("board-messenger") as lines, pytest.raises(MessengerEndedError):
-        asyncio.run(run())
+def test_a_late_answer_in_a_group_of_failures_is_waited_out() -> None:
+    late = ExceptionGroup("the session failed", [anyio.BrokenResourceError()])
+    waits: list[float] = []
 
-    assert len(sessions) == 2
-    assert told(lines) == [("messenger.started", seated)]
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
+
+    with captured("board-messenger") as lines, pytest.raises(MessengerEndedError, match="http_403"):
+        keep_a_scripted_seat(late, MemberStanding(standings=()), wait=wait)
+
+    assert len(waits) == 1
+    assert told(lines, MESSENGER_LOGGER) == [
+        ("messenger.waiting", "network"),
+        ("messenger.started", False),
+        ("messenger.resumed", None),
+    ]
