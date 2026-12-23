@@ -3,10 +3,13 @@ answers."""
 
 import io
 from typing import TYPE_CHECKING, override
+from urllib.parse import urlsplit
 from uuid import uuid4
 
+import logline
 import pytest
 from boto3.session import Session
+from botocore.endpoint import MAX_POOL_CONNECTIONS
 from botocore.exceptions import (
     ClientError,
     ConnectTimeoutError,
@@ -83,6 +86,27 @@ def test_the_stores_client_takes_endpoint_region_and_key_from_the_environment(ga
     listed = s3_object_store(settings()).listed(account)
 
     assert listed == (StoredObject(digest_of(CONTENT), len(CONTENT)),)
+
+
+def test_more_reads_at_once_than_the_client_pools_log_no_line_that_names_the_endpoint(
+    garage: Garage, logging_restored: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    account = f"account-{uuid4().hex}"
+    digest = garage.put(account, CONTENT)
+    host = urlsplit(read_aws_settings().endpoint_url_s3).hostname
+    assert host is not None
+    capsys.readouterr()
+    logline.configure("board")
+    store = s3_object_store(settings())
+    readers = [store.reader(account, digest) for _ in range(MAX_POOL_CONNECTIONS + 1)]
+
+    for body in [reader.__enter__() for reader in readers]:
+        body.read()
+    for reader in readers:
+        reader.__exit__(None, None, None)
+
+    output = capsys.readouterr()
+    assert host not in output.out + output.err
 
 
 @pytest.fixture
