@@ -213,8 +213,8 @@ def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
         expires_at=now - timedelta(days=1),
     )
 
-    def run_the_app(app: FastAPI, **_options: Any) -> None:
+    def run_the_app(app: FastAPI) -> None:
         with TestClient(app):
             wait_for(lambda: not migrated_database.rows("SELECT id_hash FROM sessions"))
 
-    main(["serve"], run_server=run_the_app, build_directory=build_directory, **outside_arguments(issuer))
+    serve_and_run(build_directory, issuer, run_the_app)
