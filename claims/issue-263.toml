@@ -1,0 +1,8 @@
+claim_id = "40809f5b66bd4ba585d645f4f8abd6b2"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "8236d03972526a7682ec4c9198d228dce247696c"
+branch = "claude/issue-263-4b-1-who-is-there"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/words", "frontend/src/routes/(signed-in)/+layout.svelte", "frontend/src/routes/(signed-in)/agents/+page.svelte", "frontend/src/routes/(signed-in)/agents/+page.ts", "src/board/store/centre.py", "src/board/web/calling.py", "src/board/web/centre.py", "src/board/web/centre_people.py", "src/board/web/invitation.py", "src/board/web/words.py", "tests/e2e/test_render_agents.py", "tests/e2e/test_signed_in_page.py", "tests/host/test_mcp_invitation_migrated_database.py", "tests/host/test_people_centre_migrated_database.py", "tests/store/test_centre_migrated_database.py", "tests/support/calling.py", "tests/support/sign_in.py", "tests/web/test_calling.py"]
+opened_commit = "10460194043b8e96ff93f38bc3764e1cae8f59dc"
+whole_reason = "The book's entries, the answer that carries who sits and the section that shows them are one change; half of it lists an agent whose press can only fail."
