@@ -1,16 +1,22 @@
 """What `board-messenger` meets in a test: a stand-in for the realm's token endpoint, which grants the tokens the
-issuer that runs in the test signs, the environment that points the messenger at it and the waits of its loop."""
+issuer that runs in the test signs, the environment that points the messenger at it, the waits of its loop and its
+process."""
 
 import asyncio
 import queue
+import subprocess
+import sys
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import IO, TYPE_CHECKING
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from logline.testing import LogStream
 
 from board.config.settings import MESSENGER_PREFIX, setting_name
 from tests.support.access_token import TOKEN_LIFETIME_SECONDS
@@ -21,7 +27,6 @@ from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
-    from pathlib import Path
 
     from fastapi import Request
     from webauth.testing import FakeIssuer
@@ -29,6 +34,8 @@ if TYPE_CHECKING:
 MESSENGER_CLIENT_ID = "agent-babbage"
 MESSENGER_NAME = "Babbage"
 TOKEN_PATH = "/token"
+# CI installs no script of Board's, so the process runs the module from the sources.
+SOURCES = Path(__file__).parents[2] / "src"
 
 
 @dataclass
@@ -91,6 +98,74 @@ class HeldWait:
         seconds, loop, released = self._asked.get(timeout=WAIT_SECONDS)
         loop.call_soon_threadsafe(released.set)
         return seconds
+
+
+@dataclass(frozen=True)
+class MessengerProcess:
+    """`board-messenger` as a process of its own: its stdout as log lines, its stderr as written, and its home and
+    working directory, both empty at its start."""
+
+    process: subprocess.Popen[str]
+    lines: LogStream
+    errors: LogStream
+    home: Path
+    working_directory: Path
+    readers: list[threading.Thread] = field(default_factory=list[threading.Thread])
+
+    def exit_status(self) -> int:
+        """The status of a process that ends by itself, once its output is read to the end."""
+        status = self.process.wait(timeout=WAIT_SECONDS)
+        self._drained()
+        return status
+
+    def stop(self) -> None:
+        """Ends the process as systemd stops a unit, and reads its output to the end."""
+        self.process.terminate()
+        self.process.wait(timeout=WAIT_SECONDS)
+        self._drained()
+
+    def new_files(self) -> list[Path]:
+        return [*self.home.rglob("*"), *self.working_directory.rglob("*")]
+
+    def _drained(self) -> None:
+        for reader in self.readers:
+            reader.join(WAIT_SECONDS)
+
+
+def _read_into(pipe: IO[str], captured: LogStream) -> threading.Thread:
+    def pump() -> None:
+        with pipe:
+            for line in pipe:
+                captured.write(line)
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    return reader
+
+
+@contextmanager
+def running_messenger(environment: Mapping[str, str], directory: Path) -> Generator[MessengerProcess]:
+    """The command run with `environment` and nothing else of the test's, its home and its working directory new
+    ones under `directory`; it is stopped when the block ends."""
+    home, working_directory = directory / "home", directory / "cwd"
+    home.mkdir(parents=True)
+    working_directory.mkdir()
+    process = subprocess.Popen(
+        [sys.executable, "-m", "board.messenger.main"],
+        env={**environment, "HOME": str(home), "PYTHONPATH": str(SOURCES)},
+        cwd=working_directory,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout is not None
+    assert process.stderr is not None
+    running = MessengerProcess(process, LogStream(), LogStream(), home, working_directory)
+    running.readers.extend((_read_into(process.stdout, running.lines), _read_into(process.stderr, running.errors)))
+    try:
+        yield running
+    finally:
+        running.stop()
 
 
 def messenger_environment(origin: str, endpoint: TokenEndpoint, directory: Path) -> dict[str, str]:
