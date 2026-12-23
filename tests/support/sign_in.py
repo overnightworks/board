@@ -40,6 +40,7 @@ from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.centre import Seat
 from board.web.calling import no_sharing_list
+from tests.support.object_store import in_memory_object_store
 from tests.support.readiness import the_database_answers
 
 if TYPE_CHECKING:
@@ -179,9 +180,13 @@ def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
 
 
 def outside_arguments(issuer: FakeIssuer) -> dict[str, Any]:
-    """What `main` takes from outside the process: its calls to the issuer and a place store that keeps its state in
-    the process."""
-    return {**issuer_arguments(issuer), "place_store": in_memory_place_store}
+    """What `main` takes from outside the process: its calls to the issuer, a place store and a bucket that keep their
+    state in the process."""
+    return {
+        **issuer_arguments(issuer),
+        "place_store": in_memory_place_store,
+        "object_store": in_memory_object_store,
+    }
 
 
 def sign_in_configuration(issuer: FakeIssuer) -> SignInConfiguration:

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import pytest
-from fastapi.testclient import TestClient
 from webauth.ports import AccountKind
 
 from board.config.settings import (
@@ -28,6 +27,7 @@ from tests.support.people import (
     REFRESH_TOKEN,
     Held,
     ask,
+    asked,
     card_hash,
     counted,
     erase,
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
     from httpx2 import Response
     from webauth.testing import FakeIssuer
 
@@ -67,18 +67,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client"),
 ]
-
-
-def asked(
-    build_directory: Path, issuer: FakeIssuer, body: Callable[[TestClient], None], origin: str = PUBLIC_ORIGIN
-) -> None:
-    """`board serve` over the environment, with `body` asking its running app through a client of `origin`."""
-
-    def ask_the_app(app: FastAPI) -> None:
-        with TestClient(app, base_url=origin, follow_redirects=False) as client:
-            body(client)
-
-    serve_and_run(build_directory, issuer, ask_the_app)
 
 
 def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatabase) -> Held:

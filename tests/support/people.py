@@ -1,5 +1,5 @@
 """Asking Board for a person's export or erasure the way platform's people command does: with the access token of the
-people client from an admin of the realm."""
+people client from an admin of the realm, on the app `board serve` composes."""
 
 import io
 import json
@@ -7,6 +7,7 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.ports import AccountKind
@@ -17,16 +18,22 @@ from board.store.centre import open_centre_book
 from board.store.postgres import database_engine
 from tests.support.access_token import access_token
 from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
-from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID
+from tests.support.object_store import in_memory_object_store
+from tests.support.serve import serve_and_run
+from tests.support.sign_in import ADMIN_GROUP, CLIENT_ID, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
+    from pathlib import Path
 
     from agents.turn import JsonObject
+    from fastapi import FastAPI
     from httpx2 import Client, Response
     from psycopg.rows import TupleRow
     from webauth.testing import FakeIssuer
 
+    from board.config.settings import ObjectStoreSettings
+    from board.store.object_store import ObjectStore
     from tests.support.scratch_database import ScratchDatabase
 
 PEOPLE_CLIENT_ID = "platform-people"
@@ -66,6 +73,27 @@ def bearer(token: str | None) -> dict[str, str]:
     return {} if token is None else {"Authorization": f"Bearer {token}"}
 
 
+def asked(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    body: Callable[[TestClient], None],
+    origin: str = PUBLIC_ORIGIN,
+    *,
+    raise_server_exceptions: bool = True,
+    object_store: Callable[[ObjectStoreSettings], ObjectStore] = in_memory_object_store,
+) -> None:
+    """`board serve` over the environment, with `body` asking its running app through a client of `origin`; the app
+    keeps people's files in the bucket `object_store` builds."""
+
+    def ask_the_app(app: FastAPI) -> None:
+        with TestClient(
+            app, base_url=origin, follow_redirects=False, raise_server_exceptions=raise_server_exceptions
+        ) as client:
+            body(client)
+
+    serve_and_run(build_directory, issuer, ask_the_app, object_store=object_store)
+
+
 def read_export(content: bytes) -> tuple[list[str], str, dict[str, object]]:
     """The names of the archive's members, the text of its `export.json`, and that text parsed."""
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -103,6 +131,7 @@ def counted(
     sessions: int,
     accounts: int,
     cards: int = 0,
+    attachments: int = 0,
     kept_by_others: int = 0,
     admissions: int = 0,
     ended_calls: int = 0,
@@ -133,6 +162,7 @@ def counted(
                 ("session", sessions),
                 ("account", accounts),
                 ("card", cards),
+                ("attachment", attachments),
                 ("admission", admissions),
                 ("ended_call", ended_calls),
                 ("book_entry", book_entries),

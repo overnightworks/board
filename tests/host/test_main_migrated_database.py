@@ -8,13 +8,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from board.config.settings import (
+    BUCKET_SETTING,
+    CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     DEFAULT_LISTEN_HOST,
+    ENDPOINT_SETTING,
     HOST_SETTING,
+    REGION_SETTING,
 )
 from board.host.main import DEFAULT_PORT, main
+from board.store.object_store import s3_object_store
 from board.store.schema import metadata
+from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.migrations import upgrade_database
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
@@ -149,6 +155,37 @@ def test_migrate_brings_an_empty_database_to_head_and_changes_nothing_on_a_secon
     assert set(tables_after_the_first) == {*metadata.tables, "alembic_version"}
     assert empty_database.tables() == tables_after_the_first
     assert empty_database.versions() == versions_after_the_first
+
+
+def test_migrate_needs_none_of_the_bucket_settings(
+    empty_database: ScratchDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, CREDENTIALS_FILE_SETTING):
+        monkeypatch.delenv(name, raising=False)
+
+    main(["migrate"])
+
+    assert set(empty_database.tables()) == {*metadata.tables, "alembic_version"}
+
+
+def test_a_bucket_that_is_down_stops_no_start_and_changes_neither_health_path(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(ENDPOINT_SETTING, f"http://{LOOPBACK_HOST}:{free_port()}")
+    answered: list[int] = []
+
+    def ask_the_app(app: FastAPI, **_options: Any) -> None:
+        with TestClient(app) as client:
+            answered.extend(client.get(path).status_code for path in ("/health", "/health/live"))
+
+    arguments = outside_arguments(issuer)
+    arguments["object_store"] = s3_object_store
+    main(["serve"], run_server=ask_the_app, build_directory=build_directory, **arguments)
+
+    assert answered == [HTTPStatus.OK, HTTPStatus.OK]
 
 
 def test_a_migrate_a_serve_and_a_health_call_leave_no_engine_line_even_at_debug(

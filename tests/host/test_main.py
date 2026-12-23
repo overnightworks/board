@@ -126,6 +126,44 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
     ]
 
 
+@pytest.mark.parametrize(
+    ("content", "refusal"),
+    [
+        pytest.param(None, "names a file that cannot be read", id="no-file"),
+        pytest.param("", "names an empty file", id="an-empty-file"),
+        pytest.param("aws_access_key_id = a\n", "names a file that holds no key", id="without-a-section"),
+        pytest.param("[default]\naws_access_key_id = a\n", "names a file that holds no key", id="half-a-key"),
+        pytest.param(
+            "[other]\naws_access_key_id = a\naws_secret_access_key = b\n",
+            "names a file that holds no key",
+            id="a-key-outside-the-default-section",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_credentials_file_without_a_key_ends_the_start_naming_the_setting(
+    unreachable_database_url: str,
+    build_directory: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    content: str | None,
+    refusal: str,
+) -> None:
+    credentials = tmp_path / "credentials"
+    if content is not None:
+        credentials.write_text(content)
+    monkeypatch.setenv(CREDENTIALS_FILE_SETTING, str(credentials))
+    # boto3 looks for a key elsewhere before it gives up; none of those places is this test's.
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "no-config"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == [f"{CREDENTIALS_FILE_SETTING} {refusal}"]
+
+
 @pytest.mark.usefixtures("sign_in_settings")
 def test_serve_refuses_to_start_without_a_page_build(unreachable_database_url: str, tmp_path: Path) -> None:
     with pytest.raises(PageBuildError):

@@ -203,9 +203,10 @@ def s3_object_store(settings: ObjectStoreSettings) -> ObjectStore:
     start; a credentials file that holds no key does."""
     # Read only for the refusal every secret file has; boto3 reads the file itself.
     read_secret_file(settings.aws.shared_credentials_file, CREDENTIALS_FILE_SETTING)
-    # A session of its own, not boto3's default one, which keeps what it read first for the rest of the process.
-    session = Session()
     try:
+        # A session of its own, not boto3's default one, which keeps what it read first for the rest of the process.
+        # Building it already reads the file.
+        session = Session()
         if session.get_credentials() is None:
             raise StartRefusedError(_NO_KEY)
         client = s3_client(session)
