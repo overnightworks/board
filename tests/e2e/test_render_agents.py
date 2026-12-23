@@ -1,6 +1,6 @@
 """The Agents view in Chromium, in each language: the kit's agent control over a real agent that listens on its
-standing, what a tap does, the sentence a person who is not known yes reads, and the kit's render pass. The module
-serves a board of its own, whose sharing list each test sets."""
+standing, what a tap does, who sits at the centre and how long each remembers, the sentence a person who is not known
+yes reads, and the kit's render pass. The module serves a board of its own, whose sharing list each test sets."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from agents.sharing import SharingList
     from design.testing import Size
     from design.words import Key
-    from playwright.sync_api import Locator, Page, Request
+    from playwright.sync_api import APIResponse, Locator, Page, Request, Route
 
     from board.web.words import Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
@@ -118,18 +118,21 @@ class Centre:
         with listening_on(self.port, self.agent_token(), STANDING_URI, origin=self.board.origin):
             yield
 
-    def answer_the_call(self, tool: str) -> None:
-        """The agent's accept or decline of the invitation its standing carries, on a thread of its own, since the
-        browser's thread runs an event loop."""
+    def answer_the_call(self, tool: str, keep_days: int | None = None) -> None:
+        """The agent's accept, which names `keep_days`, or decline of the invitation its standing carries, on a thread
+        of its own, since the browser's thread runs an event loop."""
         with ThreadPoolExecutor(max_workers=1) as agent:
-            agent.submit(self._answer_the_call, tool).result()
+            agent.submit(self._answer_the_call, tool, keep_days).result()
 
-    def _answer_the_call(self, tool: str) -> None:
+    def _answer_the_call(self, tool: str, keep_days: int | None) -> None:
         token = self.agent_token()
         [standing] = standing_read_by(self.port, self.mcp_url, token).standings
         assert standing.invitation is not None
-        arguments = (accept_arguments if tool == ACCEPT_INVITATION_TOOL else decline_arguments)(
-            invitation=standing.invitation.id, epoch=standing.invitation.epoch, place=CENTRE
+        invitation, epoch = standing.invitation.id, standing.invitation.epoch
+        arguments = (
+            accept_arguments(invitation=invitation, epoch=epoch, place=CENTRE, keep_days=keep_days)
+            if tool == ACCEPT_INVITATION_TOOL
+            else decline_arguments(invitation=invitation, epoch=epoch, place=CENTRE)
         )
         tool_called_by(self.port, self.mcp_url, token, tool, arguments, None)
 
@@ -151,6 +154,9 @@ class Centre:
 
     def send_away_button(self, page: Page) -> Locator:
         return page.get_by_role("button", name=kit_text(self.language, "agent.askToLeaveLabel", name=AGENT_NAME))
+
+    def seated_heading(self, page: Page) -> Locator:
+        return page.get_by_role("heading", level=2, name=text(self.language, "agents.seated"))
 
 
 @pytest.fixture
@@ -252,15 +258,70 @@ def test_the_next_tap_after_a_refused_one_shows_its_own_answer_without_the_refus
         expect(page.get_by_role("alert")).to_have_count(0)
 
 
+@contextmanager
+def an_agent_called_in(centre: Centre, *also_yes: str, keep_days: int | None = None) -> Generator[None]:
+    """The agent listens and sits for `keep_days` days, called in by a member of its own, who said yes as the owner and
+    `also_yes` did."""
+    caller = replace(centre, viewer=f"caller-{uuid4().hex}")
+    centre.everyone_agrees(caller.viewer, centre.owner, *also_yes)
+    with centre.the_agent_listening(), caller.opened_by_the_viewer() as page:
+        caller.call_button(page).click()
+        expect(page.get_by_role("status")).to_be_visible()
+        centre.answer_the_call(ACCEPT_INVITATION_TOOL, keep_days)
+        yield
+
+
+@pytest.mark.parametrize(
+    "keep_days", [pytest.param(30, id="with-its-keep-period"), pytest.param(None, id="without-a-keep-period")]
+)
+def test_a_seated_agent_shows_to_a_person_who_may_not_send_it_away(centre: Centre, keep_days: int | None) -> None:
+    period = () if keep_days is None else (kit_text(centre.language, "aiMark.keeps", count=keep_days),)
+    line = " ".join((centre.word("aiMark.label"), AGENT_NAME, *period))
+    with (
+        an_agent_called_in(centre, centre.viewer, keep_days=keep_days),
+        centre.opened_by_the_viewer((LOGIN_GROUP,)) as page,
+    ):
+        expect(centre.seated_heading(page)).to_be_visible()
+        expect(page.get_by_role("main").get_by_role("listitem")).to_have_text([line])
+        expect(centre.send_away_button(page)).to_have_count(0)
+
+
+def test_a_read_that_started_before_a_press_does_not_replace_the_presss_answer(centre: Centre) -> None:
+    centre.everyone_agrees(centre.viewer, centre.owner)
+    with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+        held: list[tuple[Route, APIResponse]] = []
+
+        def hold(route: Route) -> None:
+            # The answer is the server's before the press, and reaches the page only after it.
+            held.append((route, route.fetch()))
+            page.evaluate("document.body.dataset.readHeld = ''")
+
+        page.route(f"**{CENTRE_AGENTS_PATH}", hold)
+        become(page, "visible")
+        expect(page.locator("body[data-read-held]")).to_have_count(1)
+        centre.call_button(page).click()
+        expect(page.get_by_role("status")).to_have_text(centre.word("agent.calling"))
+        [(route, answer)] = held
+
+        with page.expect_request_finished(lambda request: request.url.endswith(CENTRE_AGENTS_PATH)):
+            route.fulfill(response=answer)
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+
+        expect(page.get_by_role("status")).to_have_text(centre.word("agent.calling"))
+        expect(centre.call_button(page)).to_have_count(0)
+
+
 @pytest.mark.parametrize("gesture", [pytest.param("click", id="tap"), pytest.param("dblclick", id="double-tap")])
 def test_an_agent_that_came_is_sent_away_by_one_press(centre: Centre, gesture: str) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         centre.call_button(page).click()
         expect(page.get_by_role("status")).to_be_visible()
+        expect(centre.seated_heading(page)).to_have_count(0)
         centre.answer_the_call(ACCEPT_INVITATION_TOOL)
         become(page, "visible")
         expect(centre.send_away_button(page)).to_be_visible()
+        expect(centre.seated_heading(page)).to_be_visible()
         presses: list[str] = []
         page.on("request", lambda request: presses.append(request.url) if request.method == "POST" else None)
 
@@ -268,6 +329,7 @@ def test_an_agent_that_came_is_sent_away_by_one_press(centre: Centre, gesture: s
 
         expect(centre.call_button(page)).to_be_visible()
         expect(centre.send_away_button(page)).to_have_count(0)
+        expect(centre.seated_heading(page)).to_have_count(0)
         assert len(presses) == 1
 
 
@@ -323,15 +385,10 @@ def test_a_person_not_known_yes_opens_the_view_on_the_kits_sentence_with_the_lin
     centre: Centre,
 ) -> None:
     # Another member calls the agent in, so it sits before the viewer, whom the list does not name, comes.
-    caller = replace(centre, viewer=f"caller-{uuid4().hex}")
-    centre.everyone_agrees(caller.viewer, centre.owner)
-    with centre.the_agent_listening(), caller.opened_by_the_viewer() as first:
-        caller.call_button(first).click()
-        expect(first.get_by_role("status")).to_be_visible()
-        centre.answer_the_call(ACCEPT_INVITATION_TOOL)
-
-        with centre.opened_by_the_viewer() as page:
-            expect_the_seat_sentence_in_place_of_the_control(centre, page)
+    with an_agent_called_in(centre, keep_days=30), centre.opened_by_the_viewer() as page:
+        expect_the_seat_sentence_in_place_of_the_control(centre, page)
+        expect(centre.seated_heading(page)).to_have_count(0)
+        expect(page.get_by_role("main")).not_to_contain_text(AGENT_NAME)
 
 
 def test_a_tap_refused_for_a_person_not_known_yes_puts_the_kits_sentence_in_place_of_the_control(
@@ -346,11 +403,13 @@ def test_a_tap_refused_for_a_person_not_known_yes_puts_the_kits_sentence_in_plac
         expect_the_seat_sentence_in_place_of_the_control(centre, page)
 
 
+@pytest.mark.parametrize("seated", [pytest.param(False, id="to-call"), pytest.param(True, id="seated")])
 @pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
-def test_the_view_with_an_agent_to_call_passes_the_kits_render_pass(centre: Centre, size: Size) -> None:
+def test_the_view_with_an_agent_passes_the_kits_render_pass(centre: Centre, size: Size, seated: bool) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
-    with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+    arranged = an_agent_called_in(centre, centre.viewer, keep_days=30) if seated else centre.the_agent_listening()
+    with arranged, centre.opened_by_the_viewer() as page:
         page.set_viewport_size(size)
-        expect(centre.call_button(page)).to_be_visible()
+        expect(centre.send_away_button(page) if seated else centre.call_button(page)).to_be_visible()
 
         assert_render_pass(page, language=centre.language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS)

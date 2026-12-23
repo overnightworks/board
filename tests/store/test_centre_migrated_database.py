@@ -198,13 +198,13 @@ def test_the_first_read_of_an_agent_gives_it_epoch_zero_and_a_row_and_an_unlocke
 
 
 @pytest.mark.usefixtures("book_accounts")
-def test_an_agent_without_an_account_reads_epoch_zero_and_gets_no_row(
+def test_an_agent_without_an_account_is_not_among_the_entries_and_gets_no_row(
     migrated_database: ScratchDatabase, engine: Engine
 ) -> None:
     with open_centre_book(engine) as book:
-        entries = book.entries(["agent-without-an-account"])
+        entries = book.entries([AGENT, "agent-without-an-account"])
 
-    assert (entries, rows_of_the_book(migrated_database)) == ({"agent-without-an-account": BookEntry(epoch=0)}, [])
+    assert (entries, rows_of_the_book(migrated_database)) == ({AGENT: BookEntry(epoch=0)}, [AGENT])
 
 
 def seat_save_and_fail(engine: Engine) -> None:
@@ -246,7 +246,9 @@ def test_a_seat_reads_back_as_written(
 
     with open_centre_book(engine) as book:
         seats = book.seats()
-    assert seats == {AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", admitted=frozenset())}
+    assert seats == {
+        AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", keep_days=keep_days, admitted=frozenset())
+    }
     assert migrated_database.rows(
         "SELECT account_id, generation, owner_account_id, name, keep_days FROM centre_seats"
     ) == [(AGENT, "stay-1", OWNER, "Mozart", keep_days)]
@@ -269,7 +271,7 @@ def test_a_seat_reads_back_with_the_people_admitted_to_its_stay(engine: Engine, 
 
     with open_centre_book(engine) as book:
         assert book.seats() == {
-            AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", admitted=frozenset(admitted))
+            AGENT: Seat(generation="stay-1", owner=OWNER, name="Mozart", keep_days=None, admitted=frozenset(admitted))
         }
 
 
@@ -289,7 +291,7 @@ def test_an_unseated_agent_holds_no_seat_and_the_seat_of_another_agent_stays(
 
     with open_centre_book(engine) as book:
         assert book.seats() == {
-            ANOTHER_AGENT: Seat(generation="stay-2", owner=OWNER, name="Haydn", admitted=frozenset())
+            ANOTHER_AGENT: Seat(generation="stay-2", owner=OWNER, name="Haydn", keep_days=None, admitted=frozenset())
         }
 
 

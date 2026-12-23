@@ -1,9 +1,9 @@
 """The centre's seats, who is present and its book of calls: which accounts sit at the centre, with what generation,
-owner and name and the people admitted to the stay, read for the window the MCP front serves and the control's rows,
-which accounts hold a live session, and each agent account's epoch with the invitation or ended call it holds. A seat
-and the admissions to its stay are written and removed only in the book's transaction, for an agent whose entry the
-same transaction locked, and read after that lock. A person's erase reads which agents' rows name her and the days an
-agent's runner keeps what it remembers, with no lock."""
+owner, name and keep days and the people admitted to the stay, read for the window the MCP front serves and the
+control's rows, which accounts hold a live session, and each agent account's epoch with the invitation or ended call it
+holds. A seat and the admissions to its stay are written and removed only in the book's transaction, for an agent whose
+entry the same transaction locked, and read after that lock. A person's erase reads which agents' rows name her, with
+no lock."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -29,12 +29,14 @@ _CALL_COLUMNS = tuple(column.name for column in centre_book.columns if column.na
 
 @dataclass(frozen=True)
 class Seat:
-    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name and the
-    accounts of the people admitted to the stay."""
+    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name, the days its
+    runner keeps what it remembers (none when the runner named no period) and the accounts of the people admitted to the
+    stay."""
 
     generation: str
     owner: str
     name: str
+    keep_days: int | None
     admitted: frozenset[str]
 
 
@@ -95,10 +97,11 @@ class PostgresCentreBook:
         self._connection = connection
 
     def entries(self, agents: Collection[str]) -> Mapping[str, BookEntry]:
-        """The entry of each agent, which the transaction holds locked until it ends. It first inserts the rows the
-        agents lack, then locks all of them in the order of the account, so two transactions that ask for the same
+        """The entry of each agent that has an account, which the transaction holds locked until it ends; an agent
+        without one, or whose account went while the lock was awaited, is not in the answer. It first inserts the rows
+        the agents lack, then locks all of them in the order of the account, so two transactions that ask for the same
         agents never wait on each other in a circle, and the first call of an agent waits on a concurrent first call
-        instead of overwriting it. An agent without an account has no row and the entry of epoch 0."""
+        instead of overwriting it."""
         asked = sorted(set(agents))
         known_accounts = select(accounts.c.id).where(accounts.c.id.in_(asked)).order_by(accounts.c.id)
         self._connection.execute(
@@ -112,8 +115,7 @@ class PostgresCentreBook:
             .order_by(centre_book.c.agent_account_id)
             .with_for_update()
         )
-        held = {row.agent_account_id: _entry_of(row) for row in rows}
-        return {agent: held.get(agent, NO_BOOK_ENTRY) for agent in agents}
+        return {row.agent_account_id: _entry_of(row) for row in rows}
 
     def entry_unlocked(self, agent: str) -> BookEntry:
         """The entry of the agent as the transaction reads it, with no insert and no lock; an agent without a row has
@@ -135,13 +137,6 @@ class PostgresCentreBook:
         )
         return {row.agent_account_id: _entry_of(row) for row in rows}
 
-    def keep_days_of(self, agents: Collection[str]) -> Mapping[str, int | None]:
-        """The days each seated agent's runner keeps what it remembers, as the transaction reads them, with no lock."""
-        rows = self._connection.execute(
-            select(centre_seats.c.account_id, centre_seats.c.keep_days).where(centre_seats.c.account_id.in_(agents))
-        )
-        return {row.account_id: row.keep_days for row in rows}
-
     def seats(self) -> Mapping[str, Seat]:
         """The stay of each account that holds a seat, as the transaction reads it, in one statement."""
         admitted = (
@@ -155,11 +150,14 @@ class PostgresCentreBook:
                 centre_seats.c.generation,
                 centre_seats.c.owner_account_id,
                 centre_seats.c.name,
+                centre_seats.c.keep_days,
                 admitted.label("admitted"),
             )
         )
         return {
-            row.account_id: Seat(row.generation, row.owner_account_id, row.name, frozenset(row.admitted or ()))
+            row.account_id: Seat(
+                row.generation, row.owner_account_id, row.name, row.keep_days, frozenset(row.admitted or ())
+            )
             for row in rows
         }
 

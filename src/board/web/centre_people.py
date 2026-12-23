@@ -25,7 +25,7 @@ from webauth.ports import (
 from board.web.centre import CentreBook, close, end_stay, settle_locked
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Mapping
 
     from agents.calling import EndedCall, OpenInvitation
     from webauth.ports import ExportValue
@@ -42,12 +42,10 @@ CENTRE_ACCOUNTS_KIND = "centre_accounts"
 
 
 class PeopleBook(CentreBook, Protocol):
-    """The centre's book with the two reads of a person's part that take no lock: `naming` reads the entry of each
-    agent whose row names the person, `keep_days_of` the days each seated agent's runner keeps what it remembers."""
+    """The centre's book with the read of a person's part that takes no lock: `naming` reads the entry of each agent
+    whose row names the person."""
 
     def naming(self, person: str) -> Mapping[str, BookEntry]: ...
-
-    def keep_days_of(self, agents: Collection[str]) -> Mapping[str, int | None]: ...
 
 
 def _invitation_naming(entry: BookEntry, person: str) -> OpenInvitation | None:
@@ -164,16 +162,14 @@ def _book_entry_item(entry: BookEntry) -> _Item:
     return _Item(listed, frozenset(accounts))
 
 
-def _seat_item(agent: str, seat: Seat, keep_days: int | None) -> _Item:
+def _seat_item(agent: str, seat: Seat) -> _Item:
     return _Item(
-        {"name": seat.name, "keep_days": keep_days, "generation": seat.generation},
+        {"name": seat.name, "keep_days": seat.keep_days, "generation": seat.generation},
         frozenset({agent, seat.owner, *seat.admitted}),
     )
 
 
-def _listed_items(
-    subject: str, naming: Mapping[str, BookEntry], seats: Mapping[str, Seat], keep_days: Mapping[str, int | None]
-) -> dict[str, list[_Item]]:
+def _listed_items(subject: str, naming: Mapping[str, BookEntry], seats: Mapping[str, Seat]) -> dict[str, list[_Item]]:
     """The lists of the export in which the book and the seats name the subject, each only when it lists something."""
     sections = {
         "invitations": [
@@ -191,17 +187,15 @@ def _listed_items(
             for agent, seat in seats.items()
             if subject in seat.admitted
         ],
-        "stays": [_seat_item(agent, seat, keep_days[agent]) for agent, seat in seats.items() if seat.owner == subject],
+        "stays": [_seat_item(agent, seat) for agent, seat in seats.items() if seat.owner == subject],
     }
     return {key: listed for key, listed in sections.items() if listed}
 
 
-def _own_items(
-    subject: str, entry: BookEntry, seats: Mapping[str, Seat], keep_days: Mapping[str, int | None]
-) -> dict[str, _Item]:
+def _own_items(subject: str, entry: BookEntry, seats: Mapping[str, Seat]) -> dict[str, _Item]:
     """An agent account's own entry, when it holds something, and its own seat."""
     items = {"book_entry": _book_entry_item(entry)} if entry != NO_BOOK_ENTRY else {}
-    return items | ({"seat": _seat_item(subject, seats[subject], keep_days[subject])} if subject in seats else {})
+    return items | ({"seat": _seat_item(subject, seats[subject])} if subject in seats else {})
 
 
 def centre_export(book: PeopleBook, subject: str) -> HeldExport:
@@ -210,9 +204,8 @@ def centre_export(book: PeopleBook, subject: str) -> HeldExport:
     present only when something is listed; the other accounts the items name are counted once each per item as
     `centre_accounts` and never named."""
     seats = book.seats()
-    keep_days = book.keep_days_of([agent for agent, seat in seats.items() if _holds_a_stay(agent, seat, subject)])
-    listed = _listed_items(subject, book.naming(subject), seats, keep_days)
-    own = _own_items(subject, book.entry_unlocked(subject), seats, keep_days)
+    listed = _listed_items(subject, book.naming(subject), seats)
+    own = _own_items(subject, book.entry_unlocked(subject), seats)
     data: dict[str, ExportValue] = {key: [item.listed for item in items] for key, items in listed.items()}
     data |= {key: item.listed for key, item in own.items()}
     named = [item.accounts for items in listed.values() for item in items] + [item.accounts for item in own.values()]

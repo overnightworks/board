@@ -50,9 +50,9 @@ export interface paths {
         };
         /**
          * Centre Agents
-         * @description The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the
-         *     issuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or
-         *     that ended, answers 401.
+         * @description The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to
+         *     its stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409
+         *     try-again; a session the issuer no longer refreshes, or that ended, answers 401.
          */
         get: operations["centre_agents_api_centre_agents_get"];
         put?: never;
@@ -195,13 +195,15 @@ export interface components {
         };
         /**
          * CentreAgentsAnswer
-         * @description What the control shows: whether it shows at all, whether the centre is full, and its rows.
+         * @description What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits.
          */
         CentreAgentsAnswer: {
             /** Full */
             full: boolean;
             /** Rows */
             rows: components["schemas"]["AgentRow"][];
+            /** Seated */
+            seated: components["schemas"]["SeatedAgent"][];
             /** Shown */
             shown: boolean;
         };
@@ -274,6 +276,19 @@ export interface components {
         /** SeatRefusalAnswer */
         SeatRefusalAnswer: {
             refusal: components["schemas"]["SeatRefusal"];
+        };
+        /**
+         * SeatedAgent
+         * @description An agent that sits at the centre, as everyone admitted to its stay sees it: the opaque key of its row, its name
+         *     and how many days its runner keeps what it remembers, or none when the runner named no period.
+         */
+        SeatedAgent: {
+            /** Keep Days */
+            keep_days: number | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /** ValidationError */
         ValidationError: {

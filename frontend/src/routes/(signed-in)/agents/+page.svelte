@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { AgentControl, Marked, type AgentControlProps } from "overnightworks-design";
+    import { AgentControl, AiMark, Marked, type AgentControlProps } from "overnightworks-design";
     import { SvelteSet } from "svelte/reactivity";
     import { invalidate } from "$app/navigation";
     import type { PageProps } from "./$types";
@@ -10,8 +10,10 @@
 
     const { data }: PageProps = $props();
 
-    // A press's own answer takes the place of what was read, until the next read.
-    let control = $derived(data.control);
+    // A press's own answer takes the place of what was read, until a read that started after it.
+    let pressed: { control: PageProps["data"]["control"]; answeredAt: number } | undefined = $state.raw();
+    const control = $derived(pressed && pressed.answeredAt >= data.startedAt ? pressed.control : data.control);
+    const seated = $derived("refusal" in control ? [] : control.seated);
     let refusal: AgentControlProps["refusal"] = $state();
     // A row takes no second press until its first is answered: a second send-away would be refused, though the first worked.
     const unanswered = new SvelteSet<string>();
@@ -20,15 +22,15 @@
         if (unanswered.has(key)) return;
         unanswered.add(key);
         refusal = undefined;
-        const pressed = await pressRefusable(fetch, path, key).catch(() => undefined);
+        const answer = await pressRefusable(fetch, path, key).catch(() => undefined);
         unanswered.delete(key);
-        if (pressed?.status === 200) {
-            control = pressed.body;
-        } else if (isSeatRefusal(pressed?.body.refusal)) {
-            control = { refusal: pressed.body.refusal };
+        if (answer?.status === 200) {
+            pressed = { control: answer.body, answeredAt: performance.now() };
+        } else if (isSeatRefusal(answer?.body.refusal)) {
+            pressed = { control: { refusal: answer.body.refusal }, answeredAt: performance.now() };
         } else {
             // A press that got no answer did not work either.
-            refusal = pressed?.body.refusal ?? "try-again";
+            refusal = answer?.body.refusal ?? "try-again";
             await invalidate(VIEW_DEPENDENCY);
         }
     }
@@ -59,6 +61,25 @@
         />
     </div>
 {/if}
+<!-- Below the control, so an agent that arrives moves no button, and always there, so its arrival is read out. -->
+<section aria-live="polite">
+    {#if seated.length > 0}
+        <h2>{data.words["agents.seated"]}</h2>
+        <ul>
+            {#each seated as agent (agent.key)}
+                <li>
+                    <span class="who">
+                        <AiMark />
+                        <span class="name">{agent.name}</span>
+                    </span>
+                    {#if agent.keep_days !== null}
+                        <span class="keeps">{data.kitWords["aiMark.keeps"](agent.keep_days)}</span>
+                    {/if}
+                </li>
+            {/each}
+        </ul>
+    {/if}
+</section>
 
 <style>
     .panel {
@@ -74,5 +95,39 @@
     }
     .seat a {
         color: inherit;
+    }
+    section {
+        max-width: 420px;
+    }
+    h2 {
+        margin: 20px 0 4px;
+        font-size: 13.5px;
+    }
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 10px;
+        padding: 6px 0;
+        font-size: 14px;
+    }
+    .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+    .name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .keeps {
+        margin-left: auto;
+        color: var(--text-muted);
     }
 </style>

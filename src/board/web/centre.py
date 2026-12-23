@@ -20,7 +20,7 @@ from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Protocol, override
 
-from agents.calling import OwnerAt, after_send_away, expired, forget_told, owner_left, standing
+from agents.calling import NO_BOOK_ENTRY, OwnerAt, after_send_away, expired, forget_told, owner_left, standing
 from agents.mcp_server import Caller, PlaceStoreError
 from agents.mcp_server.resources import MemberResources
 from agents.member import (
@@ -64,8 +64,9 @@ type PresentAt = Callable[[datetime], Awaitable[frozenset[str]]]
 
 
 class Seat(Protocol):
-    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name and the
-    accounts of the people admitted to the stay."""
+    """The stay of an agent account that holds a seat: its generation, the account of its owner, its name, the days its
+    runner keeps what it remembers (none when the runner named no period) and the accounts of the people admitted to the
+    stay."""
 
     @property
     def generation(self) -> str: ...
@@ -77,12 +78,16 @@ class Seat(Protocol):
     def name(self) -> str: ...
 
     @property
+    def keep_days(self) -> int | None: ...
+
+    @property
     def admitted(self) -> frozenset[str]: ...
 
 
 class CentreBook(Protocol):
-    """One transaction on the book, keyed by the agent account's id: `entries` reads the entry of each agent locked
-    until the transaction ends (an agent no row holds has epoch 0), `entry_unlocked` reads one with no lock, `seats`
+    """One transaction on the book, keyed by the agent account's id: `entries` reads the entry of each agent that has an
+    account, locked until the transaction ends, and leaves an agent without one out, so what an act locked is what it
+    may list, decide on and write; `entry_unlocked` reads one with no lock, an agent no row holds at epoch 0, `seats`
     reads each seat as the transaction sees it, `save` writes the entry of an agent that `entries` locked and `seat`,
     `admit` and `unseat` seat such an agent, admit people to its stay and unseat it. Every act reads `seats` after
     `entries`."""
@@ -384,4 +389,5 @@ class CentreResources(MemberResources):
             return _Read(entries, seats, snapshot)
         change = await acts.on_the_book(lambda book: close(book, settle_locked(book, named, snapshot, acts.issuer), {}))
         await wake_changed(acts.wake, acts.issuer, change, snapshot)
-        return _Read({agent: change.after[agent] for agent in named}, change.seats_after, snapshot)
+        entries = {agent: change.after.get(agent, NO_BOOK_ENTRY) for agent in named}
+        return _Read(entries, change.seats_after, snapshot)

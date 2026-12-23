@@ -23,6 +23,10 @@ msgctxt "agents.gap"
 msgid "Board kann deine Agenten noch nicht rufen."
 msgstr "Board cannot call your agents yet."
 
+msgctxt "agents.seated"
+msgid "Gerade hier"
+msgstr "Here now"
+
 msgctxt "decisions.title"
 msgid "Entscheidungen"
 msgstr "Decisions"

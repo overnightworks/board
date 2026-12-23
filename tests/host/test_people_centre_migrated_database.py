@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
 import pytest
-from agents.calling import BookEntry, CallOutcome, EndedCall
+from agents.calling import BookEntry, CallOutcome, ControlRowState, EndedCall
 from webauth.ports import AccountKind
 
 from board.config.settings import read_database_settings
@@ -348,6 +348,22 @@ def test_an_erasure_that_ends_a_stay_wakes_the_changed_standings_and_every_other
         assert status == HTTPStatus.OK
         assert erasing.store.standings_woken() == standings
         assert erasing.store.windows_woken() == [ANOTHER_AGENT]
+
+    served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
+
+
+def test_an_erased_agent_whose_listen_is_still_open_is_not_listed_and_a_press_on_its_key_answers_unavailable(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def erased(erasing: Erasing) -> None:
+        assert erasing.centre.rows() == [(ControlRowState.AVAILABLE, AGENT_NAME, None)]
+
+        status, _counted = erasing.erase(AGENT_SUBJECT)
+
+        assert status == HTTPStatus.OK
+        assert erasing.centre.rows() == []
+        answer = erasing.centre.press()
+        assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": "agent-unavailable"})
 
     served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
 

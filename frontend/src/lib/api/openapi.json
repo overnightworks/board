@@ -232,7 +232,7 @@
         "type": "object"
       },
       "CentreAgentsAnswer": {
-        "description": "What the control shows: whether it shows at all, whether the centre is full, and its rows.",
+        "description": "What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits.",
         "properties": {
           "full": {
             "title": "Full",
@@ -245,6 +245,13 @@
             "title": "Rows",
             "type": "array"
           },
+          "seated": {
+            "items": {
+              "$ref": "#/components/schemas/SeatedAgent"
+            },
+            "title": "Seated",
+            "type": "array"
+          },
           "shown": {
             "title": "Shown",
             "type": "boolean"
@@ -253,7 +260,8 @@
         "required": [
           "shown",
           "full",
-          "rows"
+          "rows",
+          "seated"
         ],
         "title": "CentreAgentsAnswer",
         "type": "object"
@@ -390,6 +398,37 @@
         "title": "SeatRefusalAnswer",
         "type": "object"
       },
+      "SeatedAgent": {
+        "description": "An agent that sits at the centre, as everyone admitted to its stay sees it: the opaque key of its row, its name\nand how many days its runner keeps what it remembers, or none when the runner named no period.",
+        "properties": {
+          "keep_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Days"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "keep_days"
+        ],
+        "title": "SeatedAgent",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -477,7 +516,7 @@
     },
     "/api/centre/agents": {
       "get": {
-        "description": "The agents the signed-in person may call to the centre now, after the book of calls settles. A group read the\nissuer cannot serve, and a store that fails, answer 409 try-again; a session the issuer no longer refreshes, or\nthat ended, answers 401.",
+        "description": "The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to\nits stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409\ntry-again; a session the issuer no longer refreshes, or that ended, answers 401.",
         "operationId": "centre_agents_api_centre_agents_get",
         "responses": {
           "200": {

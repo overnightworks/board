@@ -261,7 +261,7 @@ class InMemoryBook:
 
     def seat(self, agent: str, *, generation: str, owner: str, name: str, keep_days: int | None) -> None:
         self.seatings.append(Seating(agent, generation, owner, name, keep_days))
-        self._seats[agent] = Seat(generation, owner, name, admitted=frozenset())
+        self._seats[agent] = Seat(generation, owner, name, keep_days, admitted=frozenset())
 
     def admit(self, agent: str, people: Collection[str]) -> None:
         seat = self._seats[agent]
