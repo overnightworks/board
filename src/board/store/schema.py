@@ -1,9 +1,8 @@
 """Board's tables as one `MetaData`: the accounts, the centre's seats, the people admitted to each seat's stay, the
 centre's book of calls, the cards asked at the centre, the files kept of an account, the release floor and webauth's
-session table. The migrations
-write the same tables out literally; the drift test in `tests/store` compares their tables, columns, keys and key
-options, which leaves a check constraint to the tests that break it, and a webauth release that changes its table fails
-there. The accounts, seats, admissions, book, cards, attachments and release floor tables are Board's own."""
+session table. The migrations write the same tables out literally; the drift tests in `tests/store` compare their
+tables, columns, keys, key options and check constraints, and a webauth release that changes its table fails there. The
+accounts, seats, admissions, book, cards, attachments and release floor tables are Board's own."""
 
 from sqlalchemy import (
     BigInteger,
