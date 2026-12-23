@@ -11,6 +11,7 @@ import httpx2
 import pytest
 from agents.mcp_client.results import Relayed
 from agents.member import RelayedCallRefusal
+from agents.member_outcomes import StatusFailure
 from agents.tools import ToolOutcome
 from webauth.ports import AccountKind
 
@@ -73,48 +74,57 @@ pytestmark = [
 ANOTHER_AGENT = "another-agent"
 PERSON_SUBJECT = "person-subject"
 ANOTHER_REPOSITORY = "owner/s"
-# Every card by its item: the agent's two in one repository, another account's there and the agent's in another.
-CARDS_HELD = "SELECT item, account_id FROM cards ORDER BY item"
-THE_FOUR_CARDS = [(1, AGENT_SUBJECT), (2, AGENT_SUBJECT), (3, ANOTHER_AGENT), (4, AGENT_SUBJECT)]
-CARD_PLACES = {1: CARD_REPOSITORY, 2: CARD_REPOSITORY, 3: CARD_REPOSITORY, 4: ANOTHER_REPOSITORY}
+CARDS_HELD = "SELECT repository, item, account_id FROM cards ORDER BY repository, item"
+# The cards by the number a case names them with: the agent's two in one repository, another account's there, and the
+# agent's in another repository, whose item has the number of its first.
+THE_FOUR_CARDS = {
+    1: (CARD_REPOSITORY, 1, AGENT_SUBJECT),
+    2: (CARD_REPOSITORY, 2, AGENT_SUBJECT),
+    3: (CARD_REPOSITORY, 3, ANOTHER_AGENT),
+    4: (ANOTHER_REPOSITORY, 1, AGENT_SUBJECT),
+}
+LEFT_OUT = object()  # The change that drops an argument from a report.
 
 # What a keeping write holds of the agent's seat until it commits.
 HOLD_THE_SEAT_AS_A_KEEPING_WRITE = "SELECT account_id FROM centre_seats FOR KEY SHARE"
 
 
 def seed_the_four_cards(database: ScratchDatabase) -> None:
-    """The agent, seated, with its cards of the items 1, 2 and 4, and another account with its card of item 3."""
+    """The agent, seated, with its cards 1, 2 and 4, and another account with its card 3."""
     seat_the_agent(database)
     seed_account(database, ANOTHER_AGENT, kind=AccountKind.AGENT)
-    for item, account_id in THE_FOUR_CARDS:
-        seed_card(database, account_id, item=item, repository=CARD_PLACES[item], listeners=[LISTENER])
+    for repository, item, account_id in THE_FOUR_CARDS.values():
+        seed_card(database, account_id, item=item, repository=repository, listeners=[LISTENER])
 
 
-def waiting_for(*items: int) -> list[JsonObject]:
-    """What a report says of the cards of `items` that still wait."""
-    return [{"repository": CARD_PLACES[item], "item": item, "card_hash": card_hash(item)} for item in items]
+def waiting_for(*numbers: int) -> list[JsonObject]:
+    """What a report says of the cards of `numbers` that still wait."""
+    return [
+        {"repository": repository, "item": item, "card_hash": card_hash(item)}
+        for repository, item, _ in (THE_FOUR_CARDS[number] for number in numbers)
+    ]
 
 
 def a_report_sent(
-    migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
-    *reports: tuple[JsonObject, tuple[str, ...]],
-) -> list[int]:
-    """How many cards each of the seated agent's `reports`, each with the listeners of its call, answers it removed."""
+    arguments: JsonObject,
+    listeners: tuple[str, ...],
+) -> int:
+    """How many cards the seated agent's report of `arguments`, from a call with `listeners`, answers it removed."""
     removed: list[int] = []
 
     def send(port: int) -> None:
-        for arguments, listeners in reports:
-            token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-            meta = meta_of_the_present(port, mcp_url, token, listeners)
-            answer = tool_relayed(issuer, mcp_url, port, "report_waiting", arguments, meta)
-            assert not answer.answer.is_error, answer.answer.content
-            removed.append(json.loads(answer.answer.content)["removed"])
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        meta = meta_of_the_present(port, mcp_url, token, listeners)
+        answer = tool_relayed(issuer, mcp_url, port, "report_waiting", arguments, meta)
+        assert not answer.answer.is_error, answer.answer.content
+        removed.append(json.loads(answer.answer.content)["removed"])
 
     serve_on_loopback(build_directory, issuer, send, **everyone_agrees(LISTENER))
-    return removed
+    [count] = removed
+    return count
 
 
 @pytest.mark.parametrize(
@@ -167,16 +177,10 @@ def test_a_report_removes_the_cards_of_its_account_that_it_does_not_name_and_kee
     seed_the_four_cards(migrated_database)
     before = datetime.now(UTC)
 
-    removed = a_report_sent(
-        migrated_database,
-        build_directory,
-        issuer,
-        mcp_url,
-        (report_arguments(waiting, incomplete), (LISTENER,)),
-    )
+    removed = a_report_sent(build_directory, issuer, mcp_url, report_arguments(waiting, incomplete), (LISTENER,))
 
-    assert removed == [len(THE_FOUR_CARDS) - len(left)]
-    assert [item for item, _ in migrated_database.rows(CARDS_HELD)] == left
+    assert removed == len(THE_FOUR_CARDS) - len(left)
+    assert sorted(migrated_database.rows(CARDS_HELD)) == sorted(THE_FOUR_CARDS[number] for number in left)
     [(account_id, reported_at, *kept)] = reports_held(migrated_database)
     assert (account_id, kept) == (AGENT_SUBJECT, [incomplete, [LISTENER], [CONCERNED]])
     assert before <= reported_at <= datetime.now(UTC)
@@ -195,7 +199,7 @@ def test_a_later_report_replaces_the_one_board_kept(
     )
     before = datetime.now(UTC)
 
-    a_report_sent(migrated_database, build_directory, issuer, mcp_url, (report_arguments(), (LISTENER,)))
+    a_report_sent(build_directory, issuer, mcp_url, report_arguments(), (LISTENER,))
 
     [(account_id, reported_at, *kept)] = reports_held(migrated_database)
     assert (account_id, kept) == (AGENT_SUBJECT, [[], [LISTENER], [CONCERNED]])
@@ -226,6 +230,9 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
             people_meta(),
             RelayedCallRefusal.NOT_HELD,
             id="a-place-it-has-no-seat-at",
+        ),
+        pytest.param(
+            True, None, report_arguments(place=7), people_meta(), HTTPStatus.BAD_REQUEST, id="no-text-as-the-place"
         ),
         pytest.param(
             True,
@@ -262,7 +269,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
     token_claims: dict[str, object] | None,
     arguments: JsonObject,
     meta: CallMeta | None,
-    refusal: RelayedCallRefusal | ToolOutcome,
+    refusal: RelayedCallRefusal | ToolOutcome | HTTPStatus,
 ) -> None:
     answers: list[object] = []
     held_before = seeded_with_a_report(migrated_database, seated=seated)
@@ -271,7 +278,10 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
 
     def report(port: int) -> None:
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT, token_claims)
-        answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
+        try:
+            answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
+        except StatusFailure as failure:  # A place the front cannot read is answered as a protocol error.
+            answers.append(failure.status)
 
     serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
 
@@ -287,6 +297,8 @@ def a_waiting_card(**changes: str | int | None) -> list[JsonObject]:
     ("changes", "named"),
     [
         pytest.param({"account": ANOTHER_AGENT}, "account", id="an-argument-that-names-an-account"),
+        pytest.param({"waiting": LEFT_OUT}, "waiting", id="waiting-left-out"),
+        pytest.param({"incomplete": LEFT_OUT}, "incomplete", id="incomplete-left-out"),
         pytest.param({"waiting": "everything"}, "waiting", id="waiting-is-no-list"),
         pytest.param({"incomplete": {"repository": CARD_REPOSITORY}}, "incomplete", id="incomplete-is-no-list"),
         pytest.param(
@@ -323,8 +335,11 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     answers: list[Relayed[ToolOutcome]] = []
     held_before = seeded_with_a_report(migrated_database, seated=True)
 
+    changed = {**report_arguments(), **changes}
+    arguments = {name: value for name, value in changed.items() if value is not LEFT_OUT}
+
     def report(port: int) -> None:
-        answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", {**report_arguments(), **changes}))
+        answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", arguments))
 
     serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
 
@@ -383,7 +398,7 @@ def test_after_the_owners_erase_a_keeping_call_is_refused_not_held_and_nothing_n
     assert answers == [RelayedCallRefusal.NOT_HELD]
     assert dry_runs == [counted(AGENT_OWNER, dry_run=True, sessions=0, accounts=0)]
     assert rows_naming(migrated_database, AGENT_OWNER) == []
-    assert migrated_database.rows(CARDS_HELD) == [(2, AGENT_SUBJECT)]
+    assert migrated_database.rows(CARDS_HELD) == [(CARD_REPOSITORY, 2, AGENT_SUBJECT)]
 
 
 @pytest.mark.parametrize(

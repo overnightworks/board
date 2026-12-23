@@ -1,7 +1,8 @@
 """The last report of each account that asks cards: when it came, what it could not cover and the people of its call.
 
 Expand only: one new table and no stored table changes, and its key deletes the row with its account, so the release
-floor stays. No row exists before this revision, so an erasure by an older image leaves nothing behind.
+floor stays. An older image's erase does not reach this table. That is safe because no client calls the report tool when
+this revision ships, so no row is written while an older image can still erase.
 """
 
 import sqlalchemy as sa
