@@ -1,13 +1,15 @@
 """The Decisions view in Chromium, in each language at each standard width: the cards that name the signed-in person as
 listener show as rows, a row opens in place to its problem and options and holds nothing to press, the page reads again
 when it becomes visible, and a read after the session ended goes to sign-in. The empty text is judged with the page's
-other words in `test_render_languages`. Each language's listener signs in once for the cards tests."""
+other words in `test_render_languages`. Each setup of a language's run has an asking agent, a listener and cards of its own, and its listener signs in once."""
 
+import itertools
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import DataHandler, OpenerDirector
+from uuid import uuid4
 
 import pytest
 from design.testing import STANDARD_SIZES, assert_render_pass
@@ -17,7 +19,7 @@ from webauth.ports import AccountKind
 
 from board.host.sign_in import SIGN_IN_PATHS
 from board.web.ask import OPTION_LETTERS
-from board.web.words import LANGUAGES, SOURCE_LANGUAGE, WORDS, text
+from board.web.words import SOURCE_LANGUAGE, WORDS, text
 from tests.support.card import (
     ASKED_BY,
     ASKED_ON,
@@ -44,11 +46,13 @@ pytestmark = pytest.mark.e2e
 
 PHONE, DESKTOP = STANDARD_SIZES
 SIZES = pytest.mark.parametrize("size", STANDARD_SIZES, ids=lambda size: f"{size['width']}x{size['height']}")
+# The database outlives a setup and a card is kept once, so every setup takes its items from a block no other one had.
+item_blocks = itertools.count(1)
 
 
 @dataclass(frozen=True)
 class Items:
-    """The items of the cards of one language's run; a card is kept once by its repository, item and hash."""
+    """The items of the cards of one setup of a language's run; a card is kept once by its repository, item and hash."""
 
     first: int
     second: int
@@ -60,21 +64,21 @@ class Items:
 
 @pytest.fixture(scope="module")
 def items(language: Language) -> Items:
-    first = 10 * (LANGUAGES.index(language) + 1)
+    first = 10 * next(item_blocks)
     return Items(first, first + 1, first + 2, first + 3, first + 4, first + 5)
 
 
 @pytest.fixture(scope="module")
 def asking_agent(board_database: ScratchDatabase, language: Language) -> str:
     """The agent account that asked the cards of this language's run."""
-    account = f"agent-asking-{language}"
+    account = f"agent-asking-{language}-{uuid4().hex}"
     seed_account(board_database, account, kind=AccountKind.AGENT)
     return account
 
 
 @pytest.fixture(scope="module")
 def listener(language: Language) -> str:
-    return f"subject-decisions-{language}"
+    return f"subject-decisions-{language}-{uuid4().hex}"
 
 
 @pytest.fixture(scope="module")
