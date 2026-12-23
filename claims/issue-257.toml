@@ -1,7 +1,0 @@
-claim_id = "fe2bf30233454e66a4f4fcdd2d1ccdd6"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "b6626223b5ac9a6bc30c68970abb7f071ad72b81"
-branch = "claude/issue-257-logline-v1-24-0-keeps-urllib3-s-request"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "d608f4815692fef534bc3439a31ded5336a57137"
