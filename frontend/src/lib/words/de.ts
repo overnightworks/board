@@ -6,6 +6,8 @@ export type Words = {
     readonly "home.title": string;
     readonly "brand.name": string;
     readonly "nav.views": string;
+    readonly "agents.title": string;
+    readonly "agents.gap": string;
     readonly "decisions.title": string;
     readonly "decisions.gap": string;
     readonly "decisions.none": string;
@@ -26,6 +28,8 @@ export const words: Words = {
     "home.title": "ACO Zentrale",
     "brand.name": "HQ",
     "nav.views": "Ansichten",
+    "agents.title": "Agenten",
+    "agents.gap": "Board kann deine Agenten noch nicht rufen.",
     "decisions.title": "Entscheidungen",
     "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
     "decisions.none": "Board hält keine Karte für dich",
@@ -39,6 +43,6 @@ export const words: Words = {
     "decisions.sameAsToday": "Bleibt wie heute",
     "decisions.today": "So ist es heute",
     "logout.button": "Abmelden",
-    "error.read": "Deine Entscheidungen konnten nicht geladen werden. Bitte lade die Seite neu.",
+    "error.read": "Das konnte nicht geladen werden. Bitte lade die Seite neu.",
 };
 export type Key = keyof Words;

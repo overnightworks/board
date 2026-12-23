@@ -172,16 +172,16 @@ class Listen:
 
 
 @contextmanager
-def listening_on(port: int, token: str, uri: str) -> Generator[Listen]:
+def listening_on(port: int, token: str, uri: str, origin: str = PUBLIC_ORIGIN) -> Generator[Listen]:
     """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the acknowledgement's honored
-    addresses and the pulses that follow."""
+    addresses and the pulses that follow. `origin` is the public origin the app answers to."""
     body, headers = _request_of_method("subscriptions/listen", {"notifications": {"resourceSubscriptions": [uri]}})
     with httpx2.stream(
         "POST",
         f"http://{LOOPBACK_HOST}:{port}{MCP_ENDPOINT_PATH}",
         content=body,
         headers={
-            "Host": urlsplit(PUBLIC_ORIGIN).netloc,
+            "Host": urlsplit(origin).netloc,
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",

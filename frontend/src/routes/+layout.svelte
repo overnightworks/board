@@ -10,5 +10,6 @@
 <style>
     :global(body) {
         margin: 0;
+        font-family: var(--font-body);
     }
 </style>

@@ -27,6 +27,7 @@ from tests.support.card import (
     card,
     pictured_card,
 )
+from tests.support.issuer_in_browser import become
 from tests.support.people import seed_account, seed_card
 
 if TYPE_CHECKING:
@@ -110,18 +111,6 @@ def drawing_of(source: str) -> str:
     opener.add_handler(DataHandler())
     with opener.open(source) as drawing:
         return drawing.read().decode()
-
-
-def become(page: Page, state: str) -> None:
-    """Tells the page its visibility changed, as the browser does when its tab is hidden or shown: Chromium's headless
-    pages are always visible, and its lifecycle state drives freezing, which fires no `visibilitychange`."""
-    page.evaluate(
-        """state => {
-            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-            document.dispatchEvent(new Event("visibilitychange"));
-        }""",
-        state,
-    )
 
 
 @SIZES

@@ -226,6 +226,33 @@ def test_the_inviters_row_reads_what_the_book_holds(
     serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read, **everyone_agrees(VIEWER, OWNER))
 
 
+@pytest.mark.parametrize(
+    ("leaves", "calls_again"),
+    [
+        pytest.param(None, True, id="under-no-list-the-agent-may-be-called-again"),
+        pytest.param(the_owner_leaves, False, id="while-the-owner-is-away-it-may-not"),
+    ],
+)
+def test_an_ended_row_says_whether_a_press_would_call_the_agent_again(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    leaves: Callable[[ScratchDatabase], None] | None,
+    calls_again: bool,
+) -> None:
+    def read(centre: ServedCentre) -> None:
+        put_in_the_book(a_call_that_ended(VIEWER, JUST_NOW)(datetime.now(UTC)))
+        if leaves is not None:
+            leaves(migrated_database)
+
+        rows = centre.agents().json()["rows"]
+
+        assert [(row["state"], row["callsAgain"]) for row in rows] == [(ControlRowState.ENDED, calls_again)]
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, read)
+
+
 def test_a_read_writes_the_end_of_a_lapsed_invitation_as_no_answer_at_its_end_and_wakes_nobody(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
