@@ -73,8 +73,9 @@ ANOTHER_AGENT = "another-agent"
 ANOTHER_OWNER = "another-owner"
 EPOCH = 3
 ADMITTED = "SELECT agent_account_id, person_account_id FROM centre_admissions ORDER BY 1, 2"
-# Short enough that a test sees a changed list at once, long enough for a fetch over loopback to end within it.
-PAUSE = timedelta(milliseconds=250)
+# Short enough that a test soon sees a changed list. It also cuts a fetch, so it is long enough for one over loopback on
+# a loaded machine.
+PAUSE = timedelta(seconds=1)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
@@ -480,7 +481,7 @@ def another_issuer_past_the_end(sharing: PeopleSharing, often: ReadingOften) -> 
         pytest.param(another_issuer_past_the_end, ControlRefusal.TRY_AGAIN, id="another-issuer-past-the-end"),
     ],
 )
-def test_a_served_list_that_turns_invalid_ends_the_stay_at_the_next_centre_read(
+def test_a_present_persons_no_or_a_list_that_turns_invalid_ends_the_stay_at_the_next_centre_read(
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,

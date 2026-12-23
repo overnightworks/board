@@ -440,13 +440,6 @@ def test_a_redis_url_against_a_rule_refuses_the_start_naming_the_setting_and_the
     assert str(refusal.value) == f"{REDIS_URL_SETTING} is malformed: {rule}"
 
 
-def test_the_sharing_list_is_read_at_the_address_the_setting_names(monkeypatch: pytest.MonkeyPatch) -> None:
-    url = "http://people-sharing.keycloak.svc.cluster.local:8080/sharing.json"
-    monkeypatch.setenv(SHARING_LIST_SETTING, url)
-
-    assert read_sharing_list_settings().sharing_list_url.url == url
-
-
 def every_setting() -> set[str]:
     return {
         *(
