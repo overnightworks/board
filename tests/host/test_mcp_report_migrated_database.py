@@ -431,6 +431,37 @@ def test_the_owners_erase_waits_for_a_running_keeping_call_and_deletes_what_it_w
     assert rows_naming(migrated_database, AGENT_OWNER) == []
 
 
+@pytest.mark.parametrize(("tool", "arguments"), KEEPING_CALLS)
+def test_a_keeping_call_whose_stay_ends_before_its_write_writes_nothing(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    tool: str,
+    arguments: JsonObject,
+) -> None:
+    answers: list[ToolOutcome | Relayed[ToolOutcome] | RelayedCallRefusal] = []
+    seat_the_agent(migrated_database)
+
+    def call_while_the_stay_ends(port: int) -> None:
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        meta = meta_of_the_present(port, mcp_url, token)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with migrated_database.connect() as ending, ending.transaction():
+                # The guard still reads the seat: its end is not committed yet.
+                ending.execute("DELETE FROM centre_seats")
+                call = pool.submit(tool_called_by, port, mcp_url, token, tool, arguments, meta)
+                wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            answers.append(call.result(WAIT_SECONDS))
+
+    serve_on_loopback(build_directory, issuer, call_while_the_stay_ends, **everyone_agrees(LISTENER))
+
+    [answer] = answers
+    assert isinstance(answer, Relayed)
+    assert answer.answer.is_error, answer.answer.content
+    assert (migrated_database.rows(CARDS_HELD), reports_held(migrated_database)) == ([], [])
+
+
 def while_the_write_runs(database: ScratchDatabase, send_away: Callable[[], Response]) -> Response:
     """The answer to a send-away that meets a keeping write which commits while the send-away waits for it."""
     with ThreadPoolExecutor(max_workers=1) as pool:
