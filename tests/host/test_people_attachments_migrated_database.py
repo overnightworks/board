@@ -251,8 +251,9 @@ def test_a_bucket_that_fails_before_a_change_answers_its_status_and_changes_noth
         object_store=handing_out(store),
     )
 
+    after = held(stored), stored.rows(LIST_ATTACHMENTS)
     assert [answer.status_code for answer in answers] == [status]
-    assert (held(stored), stored.rows(LIST_ATTACHMENTS)) == before
+    assert after == before
     assert store.digests(person) == [digest]
 
 
