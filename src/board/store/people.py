@@ -1,10 +1,10 @@
 """What Board holds about a person, for webauth's people routes, which `WebAuth.install(..., people=)` mounts.
 
 webauth owns the routes, the caller check, the export's ZIP, both erasure bodies and the person's sessions; this module
-supplies the account, the cards that name the person, the files the bucket keeps of the person and their rows, and the
-centre's part through a `CentreHoldings`, as `webauth.ports.PersonHoldings`. webauth calls it on a worker thread,
-outside its own sign-in entry, so the erasure may take the sign-in lock itself. The bucket is listed and emptied only
-while no database transaction is open: an unreachable bucket can hold a call for over 20 seconds.
+supplies the account, the cards and the reports that name the person, the files the bucket keeps of the person and their
+rows, and the centre's part through a `CentreHoldings`, as `webauth.ports.PersonHoldings`. webauth calls it on a worker
+thread, outside its own sign-in entry, so the erasure may take the sign-in lock itself. The bucket is listed and emptied
+only while no database transaction is open: an unreachable bucket can hold a call for over 20 seconds.
 """
 
 from contextlib import contextmanager
@@ -28,8 +28,9 @@ from webauth.postgres import database_errors_as_store_errors
 
 from board.store.accounts import PostgresSubjectUserStore
 from board.store.attachments import attachments_of
-from board.store.cards import CardCount, cards_naming, count_cards_naming, delete_cards_naming
+from board.store.cards import NamingCount, cards_naming, count_naming, delete_naming, reports_naming
 from board.store.centre import PostgresCentreBook
+from board.store.schema import card_reports, cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 
     from board.store.accounts import AccountRecord
     from board.store.attachments import Attachment
-    from board.store.cards import HeldCard
+    from board.store.cards import HeldCard, HeldReport
     from board.store.object_store import ObjectStore, StoredObject
     from board.store.postgres import PostgresSignIn
 
@@ -49,6 +50,9 @@ ACCOUNT_KIND = "account"
 CARDS_DATA_KEY = "cards"
 CARD_KIND = "card"
 CARD_PEOPLE_KIND = "card_people"
+CARD_REPORTS_DATA_KEY = "card_reports"
+CARD_REPORT_KIND = "card_report"
+CARD_REPORT_PEOPLE_KIND = "card_report_people"
 ATTACHMENTS_DATA_KEY = "attachments"
 ATTACHMENT_KIND = "attachment"
 
@@ -69,19 +73,33 @@ class CentreHoldings(Protocol):
     def erasing(self, subject: str) -> AbstractContextManager[TakeOff]: ...
 
 
-def _counts(accounts: int, cards: CardCount, objects: int, centre: PersonCounts) -> PersonCounts:
-    """The account, the cards, the bucket's objects and then the centre's kinds, each in the order the people contract
-    lists them. A card another account asked is an object that account keeps and loses with the erasure."""
-    others = (OthersCount(CARD_KIND, cards.kept_by_others, OthersAction.DELETE),) if cards.kept_by_others else ()
+def _counts(accounts: int, held: Mapping[str, NamingCount], objects: int, centre: PersonCounts) -> PersonCounts:
+    """The account, the cards and the reports of `held` by their kind, the bucket's objects and then the centre's kinds,
+    each in the order the people contract lists them. A card or a report of another account is one that account keeps
+    and loses with the erasure."""
+    others = (
+        OthersCount(kind, count.kept_by_others, OthersAction.DELETE)
+        for kind, count in held.items()
+        if count.kept_by_others
+    )
     return PersonCounts(
         kinds=(
             KindCount(ACCOUNT_KIND, accounts),
-            KindCount(CARD_KIND, cards.named),
+            *(KindCount(kind, count.named) for kind, count in held.items()),
             KindCount(ATTACHMENT_KIND, objects),
             *centre.kinds,
         ),
         affects_others=(*others, *centre.affects_others),
     )
+
+
+def _roles(subject: str, held: HeldCard | HeldReport) -> dict[str, ExportValue]:
+    """The roles the subject has in a card or a report."""
+    return {
+        "as_asker": held.account_id == subject,
+        "as_listener": subject in held.listeners,
+        "as_concerned": subject in held.concerned,
+    }
 
 
 def _card_export(subject: str, card: HeldCard) -> dict[str, ExportValue]:
@@ -94,9 +112,16 @@ def _card_export(subject: str, card: HeldCard) -> dict[str, ExportValue]:
         "asked_on": card.asked_on.isoformat(),
         "received_at": card.received_at,
         "card": cast("Mapping[str, ExportValue]", card.card),
-        "as_asker": card.account_id == subject,
-        "as_listener": subject in card.listeners,
-        "as_concerned": subject in card.concerned,
+        **_roles(subject, card),
+    }
+
+
+def _report_export(subject: str, report: HeldReport) -> dict[str, ExportValue]:
+    """The subject's part of a report: when it came, what it could not cover and the roles the subject has in it."""
+    return {
+        "reported_at": report.reported_at,
+        "incomplete": cast("ExportValue", report.incomplete),
+        **_roles(subject, report),
     }
 
 
@@ -118,10 +143,10 @@ def _held_file(object_store: ObjectStore, subject: str, stored: StoredObject) ->
     )
 
 
-def _other_people(subject: str, cards: Sequence[HeldCard]) -> int:
-    """How many people other than the subject the cards name, the asking account included, each counted once per
-    card."""
-    return sum(len({card.account_id, *card.listeners, *card.concerned} - {subject}) for card in cards)
+def _other_people(subject: str, held: Sequence[HeldCard] | Sequence[HeldReport]) -> int:
+    """How many people other than the subject the cards or the reports name, the asking account included, each counted
+    once per card or report."""
+    return sum(len({each.account_id, *each.listeners, *each.concerned} - {subject}) for each in held)
 
 
 class PostgresPersonHoldings(PersonHoldings):
@@ -136,23 +161,29 @@ class PostgresPersonHoldings(PersonHoldings):
     @override
     def export(self, subject: str) -> HeldExport:
         with self._read(subject) as (connection, account):
-            cards = cards_naming(connection, subject)
+            held_cards = cards_naming(connection, subject)
+            reports = reports_naming(connection, subject)
             attachments = attachments_of(connection, subject)
             centre = self._centre.export(PostgresCentreBook(connection), subject)
         objects = self._object_store.listed(subject)
         data: dict[str, ExportValue] = {}
         if account is not None:
             data[ACCOUNT_DATA_KEY] = {"username": account.username, "role": account.role, "kind": account.kind.value}
-        if cards:
-            data[CARDS_DATA_KEY] = [_card_export(subject, card) for card in cards]
+        if held_cards:
+            data[CARDS_DATA_KEY] = [_card_export(subject, card) for card in held_cards]
+        if reports:
+            data[CARD_REPORTS_DATA_KEY] = [_report_export(subject, report) for report in reports]
         if attachments:
             data[ATTACHMENTS_DATA_KEY] = [_attachment_export(attachment) for attachment in attachments]
-        others = _other_people(subject, cards)
+        others = (
+            (CARD_PEOPLE_KIND, _other_people(subject, held_cards)),
+            (CARD_REPORT_PEOPLE_KIND, _other_people(subject, reports)),
+        )
         return HeldExport(
             data={**data, **centre.data},
             files=tuple(_held_file(self._object_store, subject, stored) for stored in objects),
             withheld=(
-                *((Withheld(CARD_PEOPLE_KIND, others, WithheldReason.OTHERS),) if others else ()),
+                *(Withheld(kind, count, WithheldReason.OTHERS) for kind, count in others if count),
                 *centre.withheld,
             ),
         )
@@ -161,9 +192,12 @@ class PostgresPersonHoldings(PersonHoldings):
     def census(self, subject: str) -> PersonCounts:
         with self._read(subject) as (connection, account):
             accounts = int(account is not None)
-            cards = count_cards_naming(connection, subject)
+            held = {
+                CARD_KIND: count_naming(connection, cards, subject),
+                CARD_REPORT_KIND: count_naming(connection, card_reports, subject),
+            }
             centre = self._centre.census(PostgresCentreBook(connection), subject)
-        return _counts(accounts, cards, len(self._object_store.listed(subject)), centre)
+        return _counts(accounts, held, len(self._object_store.listed(subject)), centre)
 
     @contextmanager
     @override
@@ -177,11 +211,11 @@ class PostgresPersonHoldings(PersonHoldings):
     @override
     def erase(self, subject: str) -> PersonCounts | ErasureIncomplete:
         """The person goes off the centre's book first, as one act of the book's frame that locks the entries it needs,
-        then the cards that name her, then the account, in the account's one sign-in entry, so every sign-in, logout and
-        token admission of every pod waits for the commit, and the cascade ends any session that arose meanwhile and
-        deletes her admissions and an agent account's own row and seat. The entry takes the sign-in lock before the
-        frame takes its row locks, and no transaction that holds a row lock ever waits for the sign-in lock. An account
-        that does not exist names nothing in the book, so it only counts.
+        then the cards that name her, then the reports, then the account, in the account's one sign-in entry, so every
+        sign-in, logout and token admission of every pod waits for the commit, and the cascade ends any session that
+        arose meanwhile and deletes her admissions and an agent account's own row and seat. The entry takes the sign-in
+        lock before the frame takes its row locks, and no transaction that holds a row lock ever waits for the sign-in
+        lock. An account that does not exist names nothing in the book, so it only counts.
 
         The bucket's objects go after the commit, which removed their rows with the account: a transaction that failed
         would otherwise leave rows whose bytes are gone, while the prefix keeps the files findable for a repeat."""
@@ -189,7 +223,10 @@ class PostgresPersonHoldings(PersonHoldings):
             account = accounts.get(subject)
             book = PostgresCentreBook(connection)
             centre = self._centre.census(book, subject) if account is None else take_off(book, account.kind)
-            removed = delete_cards_naming(connection, subject)
+            removed = {
+                CARD_KIND: delete_naming(connection, cards, subject),
+                CARD_REPORT_KIND: delete_naming(connection, card_reports, subject),
+            }
             removed_accounts = int(accounts.delete(subject))
         deletion = self._object_store.delete_all(subject)
         counts = _counts(removed_accounts, removed, deletion.deleted, centre)

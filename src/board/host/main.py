@@ -29,7 +29,7 @@ from board.host.mcp import start_refusal
 from board.host.sharing_list import served_sharing_list
 from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
-from board.store.cards import cards_listed_to, keep_card
+from board.store.cards import cards_listed_to, keep_card, keep_report
 from board.store.centre import accounts_with_a_live_session, open_centre_book
 from board.store.object_store import s3_object_store
 from board.store.people import PostgresPersonHoldings
@@ -108,6 +108,7 @@ def _outside_stores(
         web_auth=WebAuthStores(sign_in=transactions.sign_in_transaction, sessions=transactions.session_transaction),
         database_answers=DatabaseReadiness(engine),
         keep_card=partial(keep_card, engine),
+        keep_report=partial(keep_report, engine),
         cards_listed_to=partial(cards_listed_to, engine),
         person_holdings=partial(PostgresPersonHoldings, transactions, object_store),
         sweep_sessions=partial(delete_expired_sessions, engine),

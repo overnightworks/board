@@ -1,8 +1,9 @@
 """Board's tables as one `MetaData`: the accounts, the centre's seats, the people admitted to each seat's stay, the
-centre's book of calls, the cards asked at the centre, the files kept of an account, the release floor and webauth's
-session table. The migrations write the same tables out literally; the drift tests in `tests/store` compare their
-tables, columns, keys, key options and check constraints, and a webauth release that changes its table fails there. The
-accounts, seats, admissions, book, cards, attachments and release floor tables are Board's own."""
+centre's book of calls, the cards asked at the centre, the last report of each asking account, the files kept of an
+account, the release floor and webauth's session table. The migrations write the same tables out literally; the drift
+tests in `tests/store` compare their tables, columns, keys, key options and check constraints, and a webauth release
+that changes its table fails there. The accounts, seats, admissions, book, cards, card reports, attachments and release
+floor tables are Board's own."""
 
 from sqlalchemy import (
     BigInteger,
@@ -111,6 +112,20 @@ cards = Table(
     Column("received_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     # The agent account that asked; an account that keeps a card is not erased until the card is.
     Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="RESTRICT"), nullable=False),
+    # The ids of the people the turn's words reached and of every other person the request drew on.
+    Column("listeners", ARRAY(Text), nullable=False),
+    Column("concerned", ARRAY(Text), nullable=False),
+)
+
+# One row per account that asks cards: its last report of what still waits. A person's erase deletes and counts the rows
+# that name her first, so the cascade is the backstop.
+card_reports = Table(
+    "card_reports",
+    metadata,
+    Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
+    Column("reported_at", DateTime(timezone=True), nullable=False),
+    # What the report could not cover, as sent: a repository, or one item of it.
+    Column("incomplete", JSONB, nullable=False),
     # The ids of the people the turn's words reached and of every other person the request drew on.
     Column("listeners", ARRAY(Text), nullable=False),
     Column("concerned", ARRAY(Text), nullable=False),

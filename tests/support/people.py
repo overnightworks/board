@@ -136,8 +136,10 @@ def counted(
     sessions: int,
     accounts: int,
     cards: int = 0,
+    card_reports: int = 0,
     attachments: int = 0,
     kept_by_others: int = 0,
+    reports_kept_by_others: int = 0,
     admissions: int = 0,
     ended_calls: int = 0,
     book_entries: int = 0,
@@ -151,6 +153,7 @@ def counted(
         {"kind": kind, "count": count, "action": action}
         for kind, count, action in (
             ("card", kept_by_others, "delete"),
+            ("card_report", reports_kept_by_others, "delete"),
             ("invitation", invitations, "end"),
             ("stay", stays, "end"),
         )
@@ -167,6 +170,7 @@ def counted(
                 ("session", sessions),
                 ("account", accounts),
                 ("card", cards),
+                ("card_report", card_reports),
                 ("attachment", attachments),
                 ("admission", admissions),
                 ("ended_call", ended_calls),
@@ -249,15 +253,16 @@ def seed_card(
     listeners: Sequence[str] = (),
     concerned: Sequence[str] = (),
     kept: JsonObject | None = None,
+    repository: str = CARD_REPOSITORY,
 ) -> None:
-    """The card `kept` (by default `card()`) of the repository's item `item`, asked by the account `account_id`, naming
-    `listeners` and `concerned`; the item makes its key."""
+    """The card `kept` (by default `card()`) of `repository`'s item `item`, asked by the account `account_id`, naming
+    `listeners` and `concerned`; the item makes its hash."""
     with database.connect() as connection:
         connection.execute(
             "INSERT INTO cards (repository, item, card_hash, asked_by, asked_on, card, account_id, listeners,"
             " concerned) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
-                CARD_REPOSITORY,
+                repository,
                 item,
                 card_hash(item),
                 ASKED_BY,
@@ -268,6 +273,32 @@ def seed_card(
                 list(concerned),
             ],
         )
+
+
+def seed_report(
+    database: ScratchDatabase,
+    account_id: str,
+    *,
+    listeners: Sequence[str] = (),
+    concerned: Sequence[str] = (),
+    incomplete: Sequence[JsonObject] = (),
+    reported_at: datetime | None = None,
+) -> None:
+    """The report of the account `account_id`, which could not cover `incomplete`, naming `listeners` and
+    `concerned`."""
+    with database.connect() as connection:
+        connection.execute(
+            "INSERT INTO card_reports (account_id, reported_at, incomplete, listeners, concerned)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            [account_id, reported_at or datetime.now(UTC), Jsonb(list(incomplete)), list(listeners), list(concerned)],
+        )
+
+
+def reports_held(database: ScratchDatabase) -> list[TupleRow]:
+    """The reports the database holds, as rows of their account, time, gaps, listeners and concerned."""
+    return database.rows(
+        "SELECT account_id, reported_at, incomplete, listeners, concerned FROM card_reports ORDER BY account_id"
+    )
 
 
 def seat_account(
