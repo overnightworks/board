@@ -112,6 +112,7 @@ class PostgresPersonHoldings(PersonHoldings):
         others = _other_people(subject, cards)
         return HeldExport(
             data={**data, **centre.data},
+            files=(),
             withheld=(
                 *((Withheld(CARD_PEOPLE_KIND, others, WithheldReason.OTHERS),) if others else ()),
                 *centre.withheld,

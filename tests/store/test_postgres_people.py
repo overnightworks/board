@@ -30,7 +30,7 @@ class HoldsNothingOnTheCentre(CentreHoldings):
 
     @override
     def export(self, book: PostgresCentreBook, subject: str) -> HeldExport:
-        return HeldExport(data={}, withheld=())
+        return HeldExport(data={}, files=(), withheld=())
 
     @override
     def census(self, book: PostgresCentreBook, subject: str) -> PersonCounts:
