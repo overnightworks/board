@@ -3,7 +3,7 @@
 import json
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -27,12 +27,15 @@ LIST_PATH = "/sharing.json"
 @dataclass
 class PeopleSharing:
     """What the service at `url` answers each fetch: `status`, and with a 200 the list of `issuer` that says yes for the
-    accounts `yes` and is valid for the whole margin. It answers 503 until the test serves a list."""
+    accounts `yes` and is valid for the whole margin from the service's time, which is `ahead` of the real one. It
+    answers 503 until the test serves a list, and counts its `answers`."""
 
     url: str
     status: HTTPStatus = HTTPStatus.SERVICE_UNAVAILABLE
     issuer: str = ISSUER_URL
     yes: tuple[str, ...] = ()
+    ahead: timedelta = timedelta(0)
+    answers: int = 0
 
     def serve(self, *yes: str) -> None:
         """Serves the list on which the accounts `yes` said yes."""
@@ -40,12 +43,13 @@ class PeopleSharing:
         self.status = HTTPStatus.OK
 
     async def answer(self, _request: Request) -> Response:
+        self.answers += 1
         if self.status is not HTTPStatus.OK:
             return Response(status_code=self.status)
         served = {
             "version": 1,
             "issuer": self.issuer,
-            "valid_until": (datetime.now(UTC) + SHARING_LIST_MARGIN).isoformat(),
+            "valid_until": (datetime.now(UTC) + self.ahead + SHARING_LIST_MARGIN).isoformat(),
             "agents": list(self.yes),
             "public": [],
             "agent_accounts": [],

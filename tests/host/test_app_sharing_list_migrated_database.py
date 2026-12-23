@@ -453,16 +453,23 @@ def a_present_persons_no(sharing: PeopleSharing, often: ReadingOften) -> None:
     wait_for(lambda: named_by(often.current()) == frozenset({OWNER}))
 
 
+def the_margin_passes(sharing: PeopleSharing, often: ReadingOften) -> None:
+    """Board's time and the service's move past the end of the held list, and the reader takes an answer given since:
+    a list it accepts would be valid again."""
+    often.ahead = sharing.ahead = SHARING_LIST_MARGIN
+    answered_before = sharing.answers
+    # The reader asks again only after it has taken the answer before.
+    wait_for(lambda: sharing.answers >= answered_before + 2)
+
+
 def an_answer_of_503_past_the_end(sharing: PeopleSharing, often: ReadingOften) -> None:
     sharing.status = HTTPStatus.SERVICE_UNAVAILABLE
-    often.ahead = SHARING_LIST_MARGIN
-    wait_for(lambda: often.current() is None)
+    the_margin_passes(sharing, often)
 
 
 def another_issuer_past_the_end(sharing: PeopleSharing, often: ReadingOften) -> None:
     sharing.issuer = f"{ISSUER_URL}-other"
-    often.ahead = SHARING_LIST_MARGIN
-    wait_for(lambda: often.current() is None)
+    the_margin_passes(sharing, often)
 
 
 @pytest.mark.parametrize(
