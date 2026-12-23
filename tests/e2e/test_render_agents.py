@@ -237,6 +237,21 @@ def test_a_tap_without_an_answer_asks_to_try_again_reads_again_and_the_next_visi
         expect(page.get_by_role("alert")).to_have_count(0)
 
 
+def test_the_next_tap_after_a_refused_one_shows_its_own_answer_without_the_refusal(centre: Centre) -> None:
+    centre.everyone_agrees(centre.viewer, centre.owner)
+    with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+        page.route("**/call", answering(500))
+        with page.expect_response(lambda answer: answer.url.endswith(CENTRE_AGENTS_PATH)):
+            centre.call_button(page).click()
+        expect(page.get_by_role("alert")).to_have_text(centre.word("agent.tryAgain"))
+        page.unroute("**/call")
+
+        centre.call_button(page).click()
+
+        expect(page.get_by_role("status")).to_have_text(centre.word("agent.calling"))
+        expect(page.get_by_role("alert")).to_have_count(0)
+
+
 @pytest.mark.parametrize("gesture", [pytest.param("click", id="tap"), pytest.param("dblclick", id="double-tap")])
 def test_an_agent_that_came_is_sent_away_by_one_press(centre: Centre, gesture: str) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
