@@ -1,8 +1,0 @@
-claim_id = "9f6ac5b6a8bd47c19adc5474860e3984"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "b6626223b5ac9a6bc30c68970abb7f071ad72b81"
-branch = "claude/issue-256-s2a-1-the-people-export-and-erase-cover"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "scripts/test_stores.sh", "src/board/config/settings.py", "src/board/host/main.py", "src/board/store/attachments.py", "src/board/store/migrations/versions/0009_attachments.py", "src/board/store/object_store.py", "src/board/store/people.py", "src/board/store/schema.py", "tests/config/test_settings.py", "tests/conftest.py", "tests/host/test_main.py", "tests/host/test_main_migrated_database.py", "tests/host/test_people_attachments_migrated_database.py", "tests/host/test_people_migrated_database.py", "tests/store/test_attachments.py", "tests/store/test_object_store.py", "tests/store/test_postgres_people.py", "tests/support/object_store.py", "tests/support/people.py", "tests/support/sign_in.py", "uv.lock"]
-opened_commit = "c3120177d37bb7d9cb5356099cb88c4b8a81e5d5"
-whole_reason = "Export, dry run and erase over the bucket are one people contract, and the settings, the adapter and the table exist only for them."
