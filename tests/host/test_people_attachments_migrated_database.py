@@ -342,10 +342,6 @@ def test_no_database_transaction_is_open_while_the_bucket_is_listed_or_emptied(
     assert seen[-1] == (0, 0)
 
 
-def every_call(client: TestClient, subject: str, token: str) -> list[Response]:
-    return [ask(client, subject, token), erase(client, subject, token, dry_run=True), erase(client, subject, token)]
-
-
 @pytest.mark.parametrize("reachable", [True, False], ids=["a-bucket-that-answers", "an-unreachable-bucket"])
 def test_no_log_line_names_a_key_a_prefix_the_endpoint_or_the_credential(
     stored: ScratchDatabase,
@@ -371,7 +367,7 @@ def test_no_log_line_names_a_key_a_prefix_the_endpoint_or_the_credential(
     asked(
         build_directory,
         issuer,
-        lambda client: answers.extend(every_call(client, person, token)),
+        lambda client: answers.extend(export_dry_run_and_erasure(client, person, token)),
         object_store=s3_object_store,
     )
 
