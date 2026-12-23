@@ -63,8 +63,10 @@ def test_an_outage_is_waited_out(failure: Exception) -> None:
     ],
 )
 def test_any_other_failure_ends_the_messenger_with_a_line_that_names_its_code(failure: Exception, code: str) -> None:
+    outage = Outage()
+
     with pytest.raises(MessengerEndedError, match=code):
-        Outage().next_wait([failure])
+        outage.next_wait([failure])
 
 
 def test_the_waits_grow_to_at_most_thirty_seconds_and_start_short_again_after_the_outage() -> None:
@@ -97,8 +99,11 @@ def test_the_log_names_the_code_when_the_waiting_starts_and_when_it_changes_and_
 
 
 def test_of_several_failures_one_that_ends_the_messenger_decides() -> None:
+    outage = Outage()
+    failures = [NO_ANSWER, StatusFailure(HTTPStatus.FORBIDDEN)]
+
     with pytest.raises(MessengerEndedError, match="http_403"):
-        Outage().next_wait([NO_ANSWER, StatusFailure(HTTPStatus.FORBIDDEN)])
+        outage.next_wait(failures)
 
 
 def test_of_several_outages_the_first_names_the_code() -> None:
