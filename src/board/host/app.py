@@ -41,21 +41,23 @@ if TYPE_CHECKING:
     from board.web.ask import KeepsCard
     from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
     from board.web.pages import Pages
+    from board.web.report import KeepsReport
 
 
 @dataclass(frozen=True)
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
-    answer, the card keeper, the read of the cards that name a person as a listener, the holdings of a person (made over
-    what the centre holds about her), the sweep of expired sessions, the place store and the leases it keeps, the
-    accounts that hold a live session at a time under a session lifetime, the list of who shares places with agents,
-    and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
+    answer, the card keeper, the report keeper, the read of the cards that name a person as a listener, the holdings of
+    a person (made over what the centre holds about her), the sweep of expired sessions, the place store and the leases
+    it keeps, the accounts that hold a live session at a time under a session lifetime, the list of who shares places
+    with agents, and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
     `require_schema` raises `StartRefusedError` for a store whose schema this image may not run on."""
 
     require_schema: Callable[[], None]
     web_auth: WebAuthStores
     database_answers: Callable[[], Awaitable[bool]]
     keep_card: KeepsCard[bool]
+    keep_report: KeepsReport[int]
     cards_listed_to: Callable[[str], Sequence[ListedCard]]
     person_holdings: Callable[[CentreHoldings], PersonHoldings]
     sweep_sessions: Sweep
@@ -101,6 +103,7 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
         sign_in.settings,
         sign_in.realm,
         stores.keep_card,
+        stores.keep_report,
         stores.places,
         now,
         present,

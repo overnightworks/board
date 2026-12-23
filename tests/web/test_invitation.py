@@ -118,7 +118,7 @@ def served_centre(
         yield call
 
 
-def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
+def test_an_agent_finds_the_accept_and_decline_tools_beside_ask_and_the_report(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
     served = composed_app(build_directory, issuer)
@@ -126,7 +126,12 @@ def test_an_agent_finds_the_accept_and_decline_tools_beside_ask(
     with bound_loopback_socket() as listener, serving_on_loopback(served.app, listener):
         declared: tuple[ToolDeclaration, ...] = tools_declared_to(listener.getsockname()[1], mcp_url, token)
 
-    assert {tool.name for tool in declared} == {"ask", ACCEPT_INVITATION_TOOL, DECLINE_INVITATION_TOOL}
+    assert {tool.name for tool in declared} == {
+        "ask",
+        "report_waiting",
+        ACCEPT_INVITATION_TOOL,
+        DECLINE_INVITATION_TOOL,
+    }
 
 
 @pytest.mark.parametrize(

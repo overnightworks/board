@@ -3,7 +3,7 @@ owner, name and keep days and the people admitted to the stay, read for the wind
 control's rows, which accounts hold a live session, and each agent account's epoch with the invitation or ended call it
 holds. A seat and the admissions to its stay are written and removed only in the book's transaction, for an agent whose
 entry the same transaction locked, and read after that lock. A person's erase reads which agents' rows name her, with
-no lock."""
+no lock. A write that must not outlast a stay holds the seat of its agent until it commits."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -49,6 +49,16 @@ def accounts_with_a_live_session(engine: Engine, now: datetime, lifetime: Sessio
                 select(sessions.c.account_id).distinct().where(live_session_clause(sessions, now, lifetime))
             ).scalars()
         )
+
+
+def hold_seat(connection: Connection, agent: str) -> None:
+    """Holds the seat of the agent account `agent` until the transaction of `connection` ends: whoever ends the stay
+    waits for that transaction. Without a seat the transaction fails."""
+    connection.execute(
+        select(centre_seats.c.account_id)
+        .where(centre_seats.c.account_id == agent)
+        .with_for_update(read=True, key_share=True)
+    ).one()
 
 
 def _entry_of(row: Row[tuple[object, ...]]) -> BookEntry:

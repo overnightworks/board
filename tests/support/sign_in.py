@@ -337,6 +337,10 @@ def keeps_no_card(**_card: object) -> bool:
     return False
 
 
+def keeps_no_report(**_report: object) -> int:
+    return 0
+
+
 def lists_no_card(_listener: str) -> list[ListedCard]:
     return []
 
@@ -378,6 +382,7 @@ def composed_app(
         web_auth=single_process_stores(),
         database_answers=database_answers,
         keep_card=keeps_no_card,
+        keep_report=keeps_no_report,
         cards_listed_to=lists_no_card,
         person_holdings=lambda _centre: HoldsNobody(),
         sweep_sessions=sweeps_nothing,

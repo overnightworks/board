@@ -35,8 +35,10 @@ from tests.support.people import (
     held,
     people_token,
     read_export,
+    reports_held,
     seed_account,
     seed_card,
+    seed_report,
 )
 from tests.support.serve import serve_and_run
 from tests.support.sign_in import (
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from agents.turn import JsonObject
     from fastapi.testclient import TestClient
     from httpx2 import Response
     from webauth.testing import FakeIssuer
@@ -130,29 +133,45 @@ def test_an_erasure_counts_in_a_dry_run_removes_the_account_and_every_session_an
     )
 
 
+# What the seeded report could not cover: a whole repository and one item of another.
+GAPS: list[JsonObject] = [{"repository": "owner/b"}, {"repository": CARD_REPOSITORY, "item": 4}]
+
+
 @pytest.fixture
 def with_cards(stored: ScratchDatabase) -> ScratchDatabase:
     """The agent account `AGENT`, which asked three cards: one naming the person as a listener and the bystander, one
-    naming the person as concerned, and one naming the bystander alone."""
+    naming the person as concerned, and one naming the bystander alone, and reported what it could not cover, naming the
+    person as a listener and the bystander as concerned."""
     seed_account(stored, AGENT, kind=AccountKind.AGENT)
     seed_card(stored, AGENT, item=1, listeners=[PERSON, BYSTANDER])
     seed_card(stored, AGENT, item=2, concerned=[PERSON])
     seed_card(stored, AGENT, item=3, listeners=[BYSTANDER])
+    seed_report(stored, AGENT, listeners=[PERSON], concerned=[BYSTANDER], incomplete=GAPS)
     return stored
 
 
-def test_an_erasure_deletes_every_card_naming_the_person_counts_it_and_a_second_dry_run_reads_zero(
+def test_an_erasure_deletes_every_card_and_report_naming_the_person_counts_them_and_a_second_dry_run_reads_zero(
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
     before, answers, held_after_the_dry_run = erased_after_a_dry_run(with_cards, build_directory, issuer, PERSON)
 
+    erased = partial(
+        counted,
+        PERSON,
+        sessions=2,
+        accounts=1,
+        cards=2,
+        kept_by_others=2,
+        card_reports=1,
+        reports_kept_by_others=1,
+    )
     assert [(answer.status_code, answer.json()) for answer in answers] == [
-        (200, counted(PERSON, dry_run=True, sessions=2, accounts=1, cards=2, kept_by_others=2)),
-        (200, counted(PERSON, dry_run=False, sessions=2, accounts=1, cards=2, kept_by_others=2)),
+        (200, erased(dry_run=True)),
+        (200, erased(dry_run=False)),
         (200, counted(PERSON, dry_run=True, sessions=0, accounts=0)),
     ]
     assert held_after_the_dry_run == before
-    assert held(with_cards)[2] == [(3, AGENT)]
+    assert (held(with_cards)[2], reports_held(with_cards)) == ([(3, AGENT)], [])
 
 
 def test_an_erasure_of_an_agent_account_deletes_every_card_it_asked_and_then_the_account(
@@ -160,17 +179,23 @@ def test_an_erasure_of_an_agent_account_deletes_every_card_it_asked_and_then_the
 ) -> None:
     before, answers, held_after_the_dry_run = erased_after_a_dry_run(with_cards, build_directory, issuer, AGENT)
 
+    erased = partial(counted, AGENT, sessions=0, accounts=1, cards=3, card_reports=1)
     assert [(answer.status_code, answer.json()) for answer in answers] == [
-        (200, counted(AGENT, dry_run=True, sessions=0, accounts=1, cards=3)),
-        (200, counted(AGENT, dry_run=False, sessions=0, accounts=1, cards=3)),
+        (200, erased(dry_run=True)),
+        (200, erased(dry_run=False)),
         (200, counted(AGENT, dry_run=True, sessions=0, accounts=0)),
     ]
     assert held_after_the_dry_run == before
-    assert held(with_cards)[2] == []
+    assert (held(with_cards)[2], reports_held(with_cards)) == ([], [])
     assert AGENT not in [account_id for account_id, *_ in held(with_cards)[0]]
 
 
-def test_an_export_lists_the_cards_naming_the_person_and_withholds_the_other_people_they_name(
+def reports_listed(data: dict[str, list[dict[str, object]]]) -> list[dict[str, object]]:
+    """The reports an export lists, without the time each was made at."""
+    return [{key: value for key, value in report.items() if key != "reported_at"} for report in data["card_reports"]]
+
+
+def test_an_export_lists_the_cards_and_reports_naming_the_person_and_withholds_the_other_people_they_name(
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
     answers: list[Response] = []
@@ -184,14 +209,15 @@ def test_an_export_lists_the_cards_naming_the_person_and_withholds_the_other_peo
         (1, True, False, False),
         (2, False, True, False),
     ]
-    assert {"kind": "card_people", "count": 3, "reason": "others"} in cast(
-        "list[dict[str, object]]", document["withheld"]
-    )
+    assert reports_listed(data) == [{"incomplete": GAPS, "as_asker": False, "as_listener": True, "as_concerned": False}]
+    withheld = cast("list[dict[str, object]]", document["withheld"])
+    assert {"kind": "card_people", "count": 3, "reason": "others"} in withheld
+    assert {"kind": "card_report_people", "count": 2, "reason": "others"} in withheld
     assert BYSTANDER not in text
     assert AGENT not in text
 
 
-def test_an_export_of_an_account_lists_every_card_it_asked_as_sent_and_withholds_the_people_they_name(
+def test_an_export_of_an_account_lists_its_report_and_every_card_it_asked_and_withholds_the_people_they_name(
     with_cards: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
 ) -> None:
     answers: list[Response] = []
@@ -217,9 +243,10 @@ def test_an_export_of_an_account_lists_every_card_it_asked_as_sent_and_withholds
         "as_listener": False,
         "as_concerned": False,
     }
-    assert {"kind": "card_people", "count": 4, "reason": "others"} in cast(
-        "list[dict[str, object]]", document["withheld"]
-    )
+    assert reports_listed(data) == [{"incomplete": GAPS, "as_asker": True, "as_listener": False, "as_concerned": False}]
+    withheld = cast("list[dict[str, object]]", document["withheld"])
+    assert {"kind": "card_people", "count": 4, "reason": "others"} in withheld
+    assert {"kind": "card_report_people", "count": 2, "reason": "others"} in withheld
     assert PERSON not in text
     assert BYSTANDER not in text
 
