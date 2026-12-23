@@ -37,6 +37,8 @@ _RULE_ERROR_TYPE = "setting_rule"
 REALM_PREFIX = "REALM_"
 # boto3 reads its own settings under these names.
 AWS_PREFIX = "AWS_"
+# The rule boto3 holds a bucket's name to, when a call names it.
+_BUCKET_NAME = r"^[A-Za-z0-9._-]{1,255}$"
 # The rule boto3 holds a region to: one host label that is not all digits.
 _REGION = re.compile(r"(?![0-9]+$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
 
@@ -238,7 +240,7 @@ class BucketSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
-    s3_bucket: str
+    s3_bucket: str = Field(pattern=_BUCKET_NAME)
 
 
 class AwsSettings(BaseSettings):

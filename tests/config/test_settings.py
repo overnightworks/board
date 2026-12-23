@@ -307,31 +307,38 @@ def test_an_endpoint_that_is_an_origin_is_taken(monkeypatch: pytest.MonkeyPatch,
 
 
 @pytest.mark.parametrize(
-    ("setting", "value"),
+    ("read", "setting", "value"),
     [
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}/", id="an-endpoint-with-a-trailing-slash"),
-        pytest.param(ENDPOINT_SETTING, f"s3://{SENTINEL}", id="an-endpoint-of-another-scheme"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL} x", id="an-endpoint-whose-host-holds-a-space"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}_x:3900", id="an-endpoint-whose-host-is-no-name"),
-        pytest.param(ENDPOINT_SETTING, "http://:3900", id="an-endpoint-without-a-host"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}@objects:3900", id="an-endpoint-with-a-user"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:port", id="an-endpoint-with-a-port-that-is-no-number"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:99999", id="an-endpoint-with-a-port-out-of-range"),
-        pytest.param(ENDPOINT_SETTING, f"http://{SENTINEL}:", id="an-endpoint-with-an-empty-port"),
-        pytest.param(REGION_SETTING, f"{SENTINEL} x", id="a-region-with-a-space"),
-        pytest.param(REGION_SETTING, f"{SENTINEL}.x", id="a-region-of-two-labels"),
-        pytest.param(REGION_SETTING, "12", id="a-region-of-digits"),
-        pytest.param(CREDENTIALS_FILE_SETTING, f"{SENTINEL}/credentials", id="a-relative-credentials-path"),
+        *(
+            pytest.param(read_aws_settings, setting, value, id=case)
+            for case, setting, value in (
+                ("an-endpoint-with-a-trailing-slash", ENDPOINT_SETTING, f"http://{SENTINEL}/"),
+                ("an-endpoint-of-another-scheme", ENDPOINT_SETTING, f"s3://{SENTINEL}"),
+                ("an-endpoint-whose-host-holds-a-space", ENDPOINT_SETTING, f"http://{SENTINEL} x"),
+                ("an-endpoint-whose-host-is-no-name", ENDPOINT_SETTING, f"http://{SENTINEL}_x:3900"),
+                ("an-endpoint-without-a-host", ENDPOINT_SETTING, "http://:3900"),
+                ("an-endpoint-with-a-user", ENDPOINT_SETTING, f"http://{SENTINEL}@objects:3900"),
+                ("an-endpoint-with-a-port-that-is-no-number", ENDPOINT_SETTING, f"http://{SENTINEL}:port"),
+                ("an-endpoint-with-a-port-out-of-range", ENDPOINT_SETTING, f"http://{SENTINEL}:99999"),
+                ("an-endpoint-with-an-empty-port", ENDPOINT_SETTING, f"http://{SENTINEL}:"),
+                ("a-region-with-a-space", REGION_SETTING, f"{SENTINEL} x"),
+                ("a-region-of-two-labels", REGION_SETTING, f"{SENTINEL}.x"),
+                ("a-region-of-digits", REGION_SETTING, "12"),
+                ("a-relative-credentials-path", CREDENTIALS_FILE_SETTING, f"{SENTINEL}/credentials"),
+            )
+        ),
+        pytest.param(read_bucket_settings, BUCKET_SETTING, f"{SENTINEL} x", id="a-bucket-with-a-space"),
+        pytest.param(read_bucket_settings, BUCKET_SETTING, f"{SENTINEL}/x", id="a-bucket-with-a-path"),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
 def test_a_malformed_bucket_setting_refuses_the_start_naming_it(
-    monkeypatch: pytest.MonkeyPatch, setting: str, value: str
+    monkeypatch: pytest.MonkeyPatch, read: Callable[[], object], setting: str, value: str
 ) -> None:
     monkeypatch.setenv(setting, value)
 
     with pytest.raises(StartRefusedError) as refusal:
-        read_aws_settings()
+        read()
 
     assert str(refusal.value) == f"{setting} is malformed"
 
