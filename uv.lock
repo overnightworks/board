@@ -590,8 +590,8 @@ source = { git = "https://github.com/overnightworks/aco?tag=v11.2.0#cbff8226e39f
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.115.0"
-source = { git = "https://github.com/overnightworks/agents?tag=v0.115.0#1626d5d6b06070432db77418f3aa6a1b3aaf43d9" }
+version = "0.117.0"
+source = { git = "https://github.com/overnightworks/agents?tag=v0.117.0#608b7993c476ce791352d58168b6e96528b01898" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -667,9 +667,9 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.45" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?tag=v11.2.0" },
-    { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.115.0" },
+    { name = "overnightworks-agents", extras = ["mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.117.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
-    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.21.0" },
+    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.62.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
@@ -684,8 +684,8 @@ dev = [
     { name = "coverage", specifier = ">=7.10" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "import-linter", specifier = ">=2.3" },
-    { name = "overnightworks-agents", extras = ["conformance", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.115.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.54.0" },
+    { name = "overnightworks-agents", extras = ["conformance", "mcp-client"], git = "https://github.com/overnightworks/agents?tag=v0.117.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.54.1" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-playwright", specifier = ">=0.10.0" },
@@ -698,8 +698,8 @@ dev = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.54.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.54.0#61c1b9dc71e2d639376ff6f01abdb5ef62b8c73e" }
+version = "0.54.1"
+source = { git = "https://github.com/overnightworks/design?tag=v0.54.1#25d0b4190bd9f78f6c107ce9d183678370185281" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -717,8 +717,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.21.0"
-source = { git = "https://github.com/overnightworks/tandem?tag=v0.21.0#be5979a29dcaea51b860617534b3c6aacce01166" }
+version = "0.22.0"
+source = { git = "https://github.com/overnightworks/tandem?tag=v0.22.0#4760936b767e383274887eb157fbfb3f2ba6c456" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },
