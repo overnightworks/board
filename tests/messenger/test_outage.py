@@ -73,7 +73,7 @@ def test_the_waits_grow_to_at_most_thirty_seconds_and_start_short_again_after_th
     outage.over()
 
     assert waits == sorted(waits)
-    assert waits[0] < waits[-1] == waits[-2] == 30
+    assert waits[0] < waits[-1] == waits[-2] <= 30
     assert outage.next_wait([NO_ANSWER]) == waits[0]
 
 

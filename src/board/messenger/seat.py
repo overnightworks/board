@@ -46,8 +46,10 @@ class Seat:
     def observed(self, *, seated: bool) -> None:
         if self._seated is None:
             logger.info("messenger.started", extra={"seated": seated})
-        elif seated != self._seated:
-            logger.info("messenger.seated" if seated else "messenger.stay_lost")
+        elif seated and not self._seated:
+            logger.info("messenger.seated")
+        elif self._seated and not seated:
+            logger.info("messenger.stay_lost")
         self._seated = seated
 
 
