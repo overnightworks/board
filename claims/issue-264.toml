@@ -1,7 +1,0 @@
-claim_id = "6ab415426df8426ca24ae75021b16d95"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "8236d03972526a7682ec4c9198d228dce247696c"
-branch = "claude/issue-264-audited-tests-tidied"
-scope = ["tests/e2e/test_render_decisions.py", "tests/host/test_app.py", "tests/host/test_sign_in.py"]
-opened_commit = "9c096147fb51a4e7c71ad431b3dc38f8cf3b274c"
