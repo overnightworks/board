@@ -227,6 +227,33 @@ def test_it_waits_out_a_board_that_cannot_serve_and_goes_on_in_the_seat_board_ke
     )
 
 
+def test_a_token_board_refuses_is_dropped_and_minted_anew_after_a_wait(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    endpoint: TokenEndpoint,
+) -> None:
+    endpoint.claims = {"aud": "https://elsewhere.test/mcp"}
+
+    def refuse_then_admit(centre: ServedCentre) -> None:
+        wait = HeldWait()
+        with captured("board-messenger") as lines, keeping_its_seat(centre.port, mcp_url, wait=wait):
+            arrived(lines, "messenger.waiting")
+            endpoint.claims = {}
+            wait.seconds()
+            arrived(lines, "messenger.resumed")
+
+        assert told(lines) == [
+            ("messenger.waiting", "http_401"),
+            ("messenger.started", False),
+            ("messenger.resumed", None),
+        ]
+        assert len(endpoint.granted) == 2
+
+    serve_the_centre(migrated_database, build_directory, issuer, mcp_url, refuse_then_admit)
+
+
 def test_a_board_that_refuses_the_account_ends_it(
     migrated_database: ScratchDatabase,
     build_directory: Path,
