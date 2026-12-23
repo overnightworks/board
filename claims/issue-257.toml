@@ -1,8 +1,0 @@
-claim_id = "47501924088640e4bad41e868b889b1d"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "7e75f484c874fc6e92b15482b740927d21798aac"
-branch = "dependabot/uv/fleet-ea6cfd8d97"
-scope = [".github/dependabot.yml", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml", "frontend/src/lib/api", "frontend/src/lib/words", "pyproject.toml", "src/board/host/mcp.py", "src/board/web/words.py", "uv.lock"]
-opened_commit = "53564ffc0f551b2b9411dedb80f8a4dfc4dd8389"
-whole_reason = "One pull request moves the fleet pins, and the wire files are generated from them."
