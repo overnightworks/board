@@ -237,18 +237,23 @@ def test_a_tap_without_an_answer_asks_to_try_again_reads_again_and_the_next_visi
         expect(page.get_by_role("alert")).to_have_count(0)
 
 
-def test_an_agent_that_came_is_sent_away_by_a_tap(centre: Centre) -> None:
+@pytest.mark.parametrize("gesture", [pytest.param("click", id="tap"), pytest.param("dblclick", id="double-tap")])
+def test_an_agent_that_came_is_sent_away_by_one_press(centre: Centre, gesture: str) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         centre.call_button(page).click()
         expect(page.get_by_role("status")).to_be_visible()
         centre.answer_the_call(ACCEPT_INVITATION_TOOL)
         become(page, "visible")
+        expect(centre.send_away_button(page)).to_be_visible()
+        presses: list[str] = []
+        page.on("request", lambda request: presses.append(request.url) if request.method == "POST" else None)
 
-        centre.send_away_button(page).click()
+        getattr(centre.send_away_button(page), gesture)()
 
         expect(centre.call_button(page)).to_be_visible()
         expect(centre.send_away_button(page)).to_have_count(0)
+        assert len(presses) == 1
 
 
 def test_a_declined_call_shows_its_outcome_and_then_the_call_key(centre: Centre) -> None:

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { AgentControl, Marked, type AgentControlProps } from "overnightworks-design";
+    import { SvelteSet } from "svelte/reactivity";
     import { invalidate } from "$app/navigation";
     import type { PageProps } from "./$types";
     import { CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH } from "#lib/api/paths.ts";
@@ -11,10 +12,15 @@
     // A press's own answer takes the place of what was read, until the next read.
     let control = $derived(data.control);
     let refusal: AgentControlProps["refusal"] = $state();
+    // A second press of a row whose first has no answer yet would be refused, though the first worked.
+    const unanswered = new SvelteSet<string>();
 
     async function press(path: typeof CENTRE_AGENT_CALL_PATH | typeof CENTRE_AGENT_SEND_AWAY_PATH, key: string) {
+        if (unanswered.has(key)) return;
+        unanswered.add(key);
         refusal = undefined;
         const pressed = await pressRefusable(fetch, path, key).catch(() => undefined);
+        unanswered.delete(key);
         if (pressed?.status === 200) {
             control = pressed.body;
         } else if (isSeatRefusal(pressed?.body.refusal)) {
