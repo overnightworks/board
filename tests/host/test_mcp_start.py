@@ -1,6 +1,6 @@
 """The start composes `/mcp` from the realm's names, over https or http on loopback, or refuses the one that webauth
 refuses; it follows the place store from the start and refuses a start the store refuses, and the liveness path answers
-503 once the front or the lease service is dead."""
+503 once the front, the lease service or the list reader is dead."""
 
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -15,15 +15,16 @@ from fastapi.testclient import TestClient
 from board.config.secret_files import StartRefusedError
 from board.config.settings import MCP_SCOPE_SETTING, PUBLIC_ORIGIN_SETTING, REDIS_URL_SETTING
 from board.host.mcp import build_mcp
-from board.web.calling import no_sharing_list
 from board.web.health import HEALTH_PATH, LIVE_PATH
 from tests.support.mcp import METADATA_PATH
 from tests.support.sign_in import (
     LOCAL_ORIGIN,
+    HandedInList,
     RefusingPlaceStore,
     StoppingLeaseStore,
     composed_app,
     keeps_no_card,
+    no_list,
     nobody_is_present,
     on_a_book_that_holds_no_call,
     sign_in_configuration,
@@ -65,7 +66,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
             InMemoryPlaceStore(),
             the_time,
             nobody_is_present,
-            no_sharing_list,
+            HandedInList(no_list),
             on_a_book_that_holds_no_call,
         )
 
@@ -108,20 +109,42 @@ def the_lease_service_has_stopped(_client: TestClient, _store: InMemoryPlaceStor
     """The store's service of lapses ends as soon as the app starts it."""
 
 
+def the_list_reader_has_stopped(_client: TestClient, _store: InMemoryPlaceStore) -> None:
+    """The source of the sharing list is dead from the start."""
+
+
 @pytest.mark.parametrize(
-    ("store", "stopped"),
+    ("store", "sharing_list", "stopped"),
     [
-        pytest.param(InMemoryPlaceStore(), the_subscription_fails_for_good, id="the-subscription-failed-for-good"),
-        pytest.param(StoppingLeaseStore(), the_lease_service_has_stopped, id="the-lease-lapse-service-stopped"),
+        pytest.param(
+            InMemoryPlaceStore(),
+            HandedInList(no_list),
+            the_subscription_fails_for_good,
+            id="the-subscription-failed-for-good",
+        ),
+        pytest.param(
+            StoppingLeaseStore(),
+            HandedInList(no_list),
+            the_lease_service_has_stopped,
+            id="the-lease-lapse-service-stopped",
+        ),
+        pytest.param(
+            InMemoryPlaceStore(),
+            HandedInList(no_list, dead=True),
+            the_list_reader_has_stopped,
+            id="the-sharing-list-reader-stopped",
+        ),
     ],
 )
-def test_the_live_path_answers_503_once_the_front_or_the_lease_service_is_dead_and_the_health_path_stays(
+def test_the_live_path_answers_503_once_the_front_a_lapse_service_or_the_list_reader_is_dead_and_the_health_path_stays(
     build_directory: Path,
     issuer: FakeIssuer,
     store: InMemoryPlaceStore,
+    sharing_list: HandedInList,
     stopped: Callable[[TestClient, InMemoryPlaceStore], None],
 ) -> None:
-    with TestClient(composed_app(build_directory, issuer, place_store=store).app) as client:
+    app = composed_app(build_directory, issuer, place_store=store, sharing_list=sharing_list).app
+    with TestClient(app) as client:
         stopped(client, store)
         wait_for(lambda: client.get(LIVE_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE)
 

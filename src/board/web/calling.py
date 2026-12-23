@@ -12,8 +12,10 @@ under the row locks of the listed and the seated agents it ends the stays that m
 the press over the seats that remain, and writes what changed in one transaction that reads the seats after the locks,
 then wakes the agents whose standing or window changed; a send-away ends the stay in that transaction. While an agent
 sits, a person is present only once admitted to its stay, which her first act on a list that knows her yes does, and a
-person who is not known yes is refused every route, press or read, with `not-known-yes`. The readers of those facts
-are the app's, installed on it by `install_calling`."""
+person who is not known yes is refused every route, press or read, with `not-known-yes`. Before the first valid list
+of who shares places with agents a read and a call are refused try-again, and a send-away takes effect for its agent
+alone, answered with no row and nobody who sits. The readers of those facts are the app's, installed on it by
+`install_calling`."""
 
 import logging
 from dataclasses import dataclass
@@ -55,11 +57,13 @@ from board.web.centre import (
     SEAT_ALWAYS_FREE,
     TOLD_FOR,
     CentreActs,
+    FirstList,
     admission_of,
     close,
     end_stay,
     new_token,
     owner_at,
+    present_of,
     settle_locked,
     wake_changed,
 )
@@ -116,7 +120,8 @@ class SeatedAgent(BaseModel):
 
 
 class CentreAgentsAnswer(BaseModel):
-    """What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits."""
+    """What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits; the rows
+    and who sits are empty after a send-away before the first list of who shares places with agents."""
 
     shown: bool
     full: bool
@@ -152,11 +157,6 @@ class _Pressed:
 
     kind: Press
     key: str
-
-
-def no_sharing_list() -> None:
-    """The list source that answers no list: Board reads none yet, so a person's row an offer would otherwise show
-    stays available, and a press answers try-again."""
 
 
 @dataclass(frozen=True)
@@ -243,9 +243,11 @@ def _call_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mappi
     )
 
 
-def _seated_facts(reads: _Reads, present: frozenset[str], agent: str, seats: Mapping[str, Seat]) -> SeatedFacts:
+def _seated_facts(reads: _Reads, agent: str, seats: Mapping[str, Seat]) -> SeatedFacts:
+    """What a send-away of the seated `agent` is judged on: the person is present in its own stay, which on a valid list
+    is being present in every one, since the frame admitted her to all of them."""
     return SeatedFacts(
-        viewer_present=reads.viewer.sub in present,
+        viewer_present=reads.viewer.sub in present_of(reads.snapshot.live, seats[agent]),
         viewer=reads.viewer.sub,
         viewer_groups=reads.viewer_groups,
         owner=_owner_of(reads, agent, seats),
@@ -263,7 +265,7 @@ def _facts(
         for agent in reads.members
         if agent in locked and agent not in seats
     }
-    return called | {agent: _seated_facts(reads, present, agent, seats) for agent in seats}
+    return called | {agent: _seated_facts(reads, agent, seats) for agent in seats}
 
 
 def _call(reads: _Reads, settled: Settled, target: str) -> tuple[Mapping[str, BookEntry], ControlRefusal | None]:
@@ -374,15 +376,34 @@ def _control(readers: CallingReaders, reads: _Reads, pressing: _Pressing) -> Cen
     )
 
 
+def _control_showing_no_seat(reads: _Reads) -> CentreAgentsAnswer:
+    """The control after a send-away that no list has judged the other seats of: no row and nobody who sits. Whoever's
+    send-away worked was present."""
+    view = control_view(
+        [],
+        viewer_present=True,
+        viewer_groups=reads.viewer_groups,
+        place_right=NO_PLACE_RIGHT,
+        seat_free=SEAT_ALWAYS_FREE,
+    )
+    return CentreAgentsAnswer(shown=view.shown, full=view.full, rows=[], seated=[])
+
+
 async def _answer(
     readers: CallingReaders, viewer: Principal, *, viewer_groups: frozenset[str], pressed: _Pressed | None
 ) -> CentreAgentsAnswer | ControlRefusal | SeatRefusal:
     """The control after settling the book, with the person's press on the agent whose row key it names when there is
-    one; the reason the person or the press is refused instead of the control."""
+    one; the reason the person or the press is refused instead of the control. While the list is awaited only a
+    send-away acts."""
     reads = await _reads(readers, viewer, viewer_groups=viewer_groups)
+    awaited = reads.snapshot.sharing_list is FirstList.AWAITED
+    if awaited and (pressed is None or pressed.kind is not Press.SEND_AWAY):
+        return ControlRefusal.TRY_AGAIN
     pressing = await readers.centre.on_the_book(lambda book: _act(book, reads, pressed, readers.row_key))
     await wake_changed(readers.centre.wake, readers.centre.issuer, pressing.change, reads.snapshot)
-    return _control(readers, reads, pressing) if pressing.refusal is None else pressing.refusal
+    if pressing.refusal is not None:
+        return pressing.refusal
+    return _control_showing_no_seat(reads) if awaited else _control(readers, reads, pressing)
 
 
 def _refused(refusal: ControlRefusal | SeatRefusal) -> JSONResponse:
@@ -431,8 +452,9 @@ async def centre_agents(
     readers: Annotated[CallingReaders, Depends(calling_readers)],
 ) -> CentreAgentsAnswer | JSONResponse:
     """The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to
-    its stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409
-    try-again; a session the issuer no longer refreshes, or that ended, answers 401."""
+    its stay, after the book of calls settles. A group read the issuer cannot serve, a store that fails, and a list of
+    who shares places with agents that has not come since the start, answer 409 try-again; a session the issuer no
+    longer refreshes, or that ended, answers 401."""
     return await _answered(request, user, readers, pressed=None)
 
 
@@ -446,7 +468,8 @@ async def call_centre_agent(
     """The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after
     it. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row
     lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening or seated agent
-    has, and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers."""
+    has, and every other reason `agents.calling` gives; try-again also for a failed read and before that first list, as
+    `GET` answers."""
     return await _answered(request, user, readers, pressed=_Pressed(Press.CALL, key))
 
 
@@ -461,7 +484,9 @@ async def send_centre_agent_away(
     agent's seat is removed and its epoch raised in one transaction under the agent's row lock, and its standing is
     woken, exactly when agents' offer to the person is the here row for it. A refused send-away answers 409 with the
     control's reason: not-allowed for a person who may not send it away, agent-unavailable for a key no listening or
-    seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers."""
+    seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers. Before the
+    first list of who shares places with agents it takes effect all the same, for this agent alone, and is answered
+    with no row and nobody who sits."""
     return await _answered(request, user, readers, pressed=_Pressed(Press.SEND_AWAY, key))
 
 
