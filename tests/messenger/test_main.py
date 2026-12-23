@@ -12,7 +12,7 @@ import pytest
 from board.config.settings import MESSENGER_PREFIX, setting_name
 from board.messenger.main import main
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
-from tests.support.messenger import TokenEndpoint, messenger_environment, token_endpoint
+from tests.support.messenger import TokenEndpoint, messenger_environment, never_waits, token_endpoint
 from tests.support.sign_in import new_secret
 
 if TYPE_CHECKING:
@@ -61,10 +61,6 @@ def ends_with_one_line() -> Generator[list[str]]:
         yield lines
     assert isinstance(ended.value.code, str)
     lines.extend(ended.value.code.split("\n"))
-
-
-async def never_waits(seconds: float) -> None:
-    raise AssertionError(f"the messenger waited {seconds} seconds")
 
 
 def the_line_main_ends_with() -> str:

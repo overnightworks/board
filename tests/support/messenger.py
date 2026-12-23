@@ -1,6 +1,8 @@
 """What `board-messenger` meets in a test: a stand-in for the realm's token endpoint, which grants the tokens the
-issuer that runs in the test signs, and the environment that points the messenger at it."""
+issuer that runs in the test signs, the environment that points the messenger at it and the waits of its loop."""
 
+import asyncio
+import queue
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -15,6 +17,7 @@ from tests.support.access_token import TOKEN_LIFETIME_SECONDS
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token
 from tests.support.sign_in import MCP_SCOPE
+from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
@@ -65,6 +68,29 @@ def token_endpoint(issuer: FakeIssuer, audience: str, client_secret: str) -> Gen
     with bound_loopback_socket() as listener, serving_on_loopback(app, listener):
         endpoint.url = f"http://{LOOPBACK_HOST}:{listener.getsockname()[1]}{TOKEN_PATH}"
         yield endpoint
+
+
+async def never_waits(seconds: float) -> None:
+    """The wait of a messenger that has no outage to wait out."""
+    raise AssertionError(f"the messenger waited {seconds} seconds")
+
+
+class HeldWait:
+    """The messenger's wait, held: the test takes each wait's seconds and then lets it end."""
+
+    def __init__(self) -> None:
+        self._asked: queue.Queue[tuple[float, asyncio.AbstractEventLoop, asyncio.Event]] = queue.Queue()
+
+    async def __call__(self, seconds: float) -> None:
+        released = asyncio.Event()
+        self._asked.put((seconds, asyncio.get_running_loop(), released))
+        await released.wait()
+
+    def seconds(self) -> float:
+        """The seconds of the next wait, once the messenger starts it; the wait ends."""
+        seconds, loop, released = self._asked.get(timeout=WAIT_SECONDS)
+        loop.call_soon_threadsafe(released.set)
+        return seconds
 
 
 def messenger_environment(origin: str, endpoint: TokenEndpoint, directory: Path) -> dict[str, str]:
