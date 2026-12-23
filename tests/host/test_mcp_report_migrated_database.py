@@ -206,6 +206,10 @@ def test_a_later_report_replaces_the_one_board_kept(
     assert before <= reported_at
 
 
+def cards_and_reports_held(database: ScratchDatabase) -> tuple[object, object]:
+    return database.rows(CARDS_HELD), reports_held(database)
+
+
 def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[object, object]:
     """The agent's card and its earlier report, the agent seated when `seated`, as the store then holds them."""
     if seated:
@@ -214,7 +218,7 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         seed_account(database, AGENT_SUBJECT, kind=AccountKind.AGENT)
     seed_card(database, AGENT_SUBJECT, item=1)
     seed_report(database, AGENT_SUBJECT, listeners=[LISTENER])
-    return database.rows(CARDS_HELD), reports_held(database)
+    return cards_and_reports_held(database)
 
 
 @pytest.mark.parametrize(
@@ -286,7 +290,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
     serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
 
     assert answers == [refusal]
-    assert (migrated_database.rows(CARDS_HELD), reports_held(migrated_database)) == held_before
+    assert cards_and_reports_held(migrated_database) == held_before
 
 
 def a_waiting_card(**changes: str | int | None) -> list[JsonObject]:
