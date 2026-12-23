@@ -18,6 +18,7 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     CLIENT_ID_SETTING,
+    CREDENTIALS_FILE_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_SCOPE_SETTING,
@@ -36,7 +37,9 @@ from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.centre import Seat
 from board.web.calling import no_sharing_list
+from tests.support.object_store import in_memory_object_store
 from tests.support.readiness import the_database_answers
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
@@ -71,6 +74,10 @@ LOCAL_ORIGIN = "http://127.0.0.1:8000"
 # What the refusal tests put where a password or a secret value would stand; no line may repeat it.
 SENTINEL = "sentinel-value"
 REDIS_URL = "redis://redis.test:6379/0"
+BUCKET = "board-bucket"
+# A bucket nothing reaches: a test that serves a real one sets the run's Garage over these.
+ENDPOINT = "http://objects.test:3900"
+REGION = "garage"
 # The pod network, whose proxy names the client.
 TRUSTED_PROXIES = "10.42.0.0/16"
 
@@ -86,11 +93,16 @@ def new_secret() -> str:
 def serve_environment(
     directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
 ) -> dict[str, str]:
-    """The environment `board serve` reads beyond the database, with the two secrets in files of `directory`."""
+    """The environment `board serve` reads beyond the database, with the two secrets and the bucket's key in files of
+    `directory`."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
     client_secret_file.write_text(client_secret + "\n")
+    credentials_file = directory / "object-store-credentials"
+    credentials_file.write_text(
+        f"[default]\naws_access_key_id = {new_secret()}\naws_secret_access_key = {new_secret()}\n"
+    )
     return {
         OIDC_ISSUER_SETTING: issuer_url,
         PUBLIC_ORIGIN_SETTING: public_origin,
@@ -105,6 +117,10 @@ def serve_environment(
         MCP_SCOPE_SETTING: MCP_SCOPE,
         setting_name("agent_group", REALM_PREFIX): AGENT_GROUP,
         MCP_CLIENT_ID_SETTING: MCP_CLIENT_ID,
+        BUCKET_SETTING: BUCKET,
+        ENDPOINT_SETTING: ENDPOINT,
+        REGION_SETTING: REGION,
+        CREDENTIALS_FILE_SETTING: str(credentials_file),
     }
 
 
@@ -162,9 +178,13 @@ def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
 
 
 def outside_arguments(issuer: FakeIssuer) -> dict[str, Any]:
-    """What `main` takes from outside the process: its calls to the issuer and a place store that keeps its state in
-    the process."""
-    return {**issuer_arguments(issuer), "place_store": in_memory_place_store}
+    """What `main` takes from outside the process: its calls to the issuer, a place store and a bucket that keep their
+    state in the process."""
+    return {
+        **issuer_arguments(issuer),
+        "place_store": in_memory_place_store,
+        "object_store": in_memory_object_store,
+    }
 
 
 def sign_in_configuration(issuer: FakeIssuer) -> SignInConfiguration:

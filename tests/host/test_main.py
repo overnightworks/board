@@ -7,11 +7,15 @@ from webauth.page_shell import PageBuildError
 
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
+    AWS_PREFIX,
+    CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     ENVIRONMENT_PREFIX,
     HOST_SETTING,
     REALM_PREFIX,
+    AwsSettings,
+    BucketSettings,
     DatabaseSettings,
     RealmSettings,
     RedisSettings,
@@ -20,7 +24,7 @@ from board.config.settings import (
 )
 from board.host.main import main, serve, server_config
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
-from tests.support.settings import required_setting_names
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, required_setting_names
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,14 +60,23 @@ def test_unset_database_settings_end_the_start_with_a_line_for_each(
 
 
 def test_unset_serve_settings_end_the_start_with_a_line_for_each(
-    unreachable_database_url: str, build_directory: Path, capsys: pytest.CaptureFixture[str]
+    unreachable_database_url: str,
+    build_directory: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The run that provides a bucket sets these.
+    for name in (BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, CREDENTIALS_FILE_SETTING):
+        monkeypatch.delenv(name, raising=False)
+
     lines = refusal_of("serve", build_directory, capsys)
 
     assert lines == [
         *missing_lines(SignInSettings),
         *missing_lines(RealmSettings, REALM_PREFIX),
         *missing_lines(RedisSettings),
+        *missing_lines(BucketSettings),
+        *missing_lines(AwsSettings, AWS_PREFIX),
     ]
 
 
@@ -108,6 +121,54 @@ def test_a_database_that_does_not_answer_ends_the_start_naming_the_setting_and_n
         "the database does not answer or refuses the login;"
         f" check {DATABASE_URL_SETTING} and {DATABASE_PASSWORD_FILE_SETTING}"
     ]
+
+
+@pytest.mark.parametrize(
+    ("content", "refusal"),
+    [
+        pytest.param(None, "names a file that cannot be read", id="no-file"),
+        pytest.param("", "names an empty file", id="an-empty-file"),
+        pytest.param("aws_access_key_id = a\n", "names a file that holds no key", id="without-a-section"),
+        pytest.param("[default]\naws_access_key_id = a\n", "names a file that holds no key", id="half-a-key"),
+        pytest.param(
+            "[default]\naws_access_key_id =\naws_secret_access_key =\n",
+            "names a file that holds no key",
+            id="a-key-with-no-values",
+        ),
+        pytest.param(
+            "[default]\naws_access_key_id = a\naws_secret_access_key =\n",
+            "names a file that holds no key",
+            id="a-key-id-with-an-empty-secret",
+        ),
+        pytest.param(
+            "[other]\naws_access_key_id = a\naws_secret_access_key = b\n",
+            "names a file that holds no key",
+            id="a-key-outside-the-default-section",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("sign_in_settings")
+def test_a_credentials_file_without_a_key_ends_the_start_naming_the_setting(
+    unreachable_database_url: str,
+    build_directory: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    content: str | None,
+    refusal: str,
+) -> None:
+    credentials = tmp_path / "credentials"
+    if content is not None:
+        credentials.write_text(content)
+    monkeypatch.setenv(CREDENTIALS_FILE_SETTING, str(credentials))
+    # boto3 looks for a key elsewhere before it gives up; none of those places is this test's.
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "no-config"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+
+    lines = refusal_of("serve", build_directory, capsys)
+
+    assert lines == [f"{CREDENTIALS_FILE_SETTING} {refusal}"]
 
 
 @pytest.mark.usefixtures("sign_in_settings")

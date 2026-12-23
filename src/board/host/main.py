@@ -29,6 +29,7 @@ from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.cards import cards_listed_to, keep_card
 from board.store.centre import accounts_with_a_live_session, open_centre_book
+from board.store.object_store import s3_object_store
 from board.store.people import PostgresPersonHoldings
 from board.store.postgres import (
     DatabaseReadiness,
@@ -51,7 +52,8 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from sqlalchemy import Engine
 
-    from board.config.settings import DatabaseSettings, RedisSettings
+    from board.config.settings import DatabaseSettings, ObjectStoreSettings, RedisSettings
+    from board.store.object_store import ObjectStore
 
 SERVE_COMMAND = "serve"
 MIGRATE_COMMAND = "migrate"
@@ -91,10 +93,13 @@ def command_line_parser() -> argparse.ArgumentParser:
 
 
 def _outside_stores(
-    engine: Engine, place_store: AgentPlaceStore, sharing_list: Callable[[], SharingList | None]
+    engine: Engine,
+    place_store: AgentPlaceStore,
+    object_store: ObjectStore,
+    sharing_list: Callable[[], SharingList | None],
 ) -> AppStores:
-    """What the app keeps outside the process: Postgres through `engine`, the place store and the list of who shares
-    places with agents."""
+    """What the app keeps outside the process: Postgres through `engine`, the place store, the bucket of people's files
+    and the list of who shares places with agents."""
     transactions = PostgresSignIn(engine, LoggingAuditSink())
     return AppStores(
         require_schema=partial(require_schema, engine),
@@ -102,7 +107,7 @@ def _outside_stores(
         database_answers=DatabaseReadiness(engine),
         keep_card=partial(keep_card, engine),
         cards_listed_to=partial(cards_listed_to, engine),
-        person_holdings=partial(PostgresPersonHoldings, transactions),
+        person_holdings=partial(PostgresPersonHoldings, transactions, object_store),
         sweep_sessions=partial(delete_expired_sessions, engine),
         places=place_store,
         live_accounts=partial(accounts_with_a_live_session, engine),
@@ -115,6 +120,7 @@ def serve_on_migrated_database(
     settings: DatabaseSettings,
     sign_in: SignInConfiguration,
     place_store: AgentPlaceStore,
+    object_store: ObjectStore,
     sharing_list: Callable[[], SharingList | None],
     build_directory: Path,
     *,
@@ -126,7 +132,7 @@ def serve_on_migrated_database(
     sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
     front follows `place_store` from the app's start, and a person's call is judged on `sharing_list`."""
     with database_engine(settings) as engine:
-        stores = _outside_stores(engine, place_store, sharing_list)
+        stores = _outside_stores(engine, place_store, object_store, sharing_list)
         run_server(create_app(sign_in, build_directory, stores), host=host, port=port)
 
 
@@ -143,6 +149,7 @@ def main(
     build_directory: Path = BUILD_DIRECTORY,
     issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
     place_store: Callable[[RedisSettings], AgentPlaceStore] = redis_place_store,
+    object_store: Callable[[ObjectStoreSettings], ObjectStore] = s3_object_store,
     sharing_list: Callable[[], SharingList | None] = no_sharing_list,
 ) -> None:
     parser = command_line_parser()
@@ -159,6 +166,7 @@ def main(
                 settings,
                 SignInConfiguration(serve_settings.sign_in, serve_settings.realm, issuer_calls),
                 place_store(serve_settings.redis),
+                object_store(serve_settings.object_store),
                 sharing_list,
                 build_directory,
                 host=host,
