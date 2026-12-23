@@ -175,13 +175,11 @@ def test_a_bucket_that_is_down_stops_no_start_and_changes_neither_health_path(
     monkeypatch.setenv(ENDPOINT_SETTING, f"http://{LOOPBACK_HOST}:{free_port()}")
     answered: list[int] = []
 
-    def ask_the_app(app: FastAPI, **_options: Any) -> None:
+    def ask_the_app(app: FastAPI) -> None:
         with TestClient(app) as client:
             answered.extend(client.get(path).status_code for path in ("/health", "/health/live"))
 
-    arguments = outside_arguments(issuer)
-    arguments["object_store"] = s3_object_store
-    main(["serve"], run_server=ask_the_app, build_directory=build_directory, **arguments)
+    serve_and_run(build_directory, issuer, ask_the_app, object_store=s3_object_store)
 
     assert answered == [HTTPStatus.OK, HTTPStatus.OK]
 
