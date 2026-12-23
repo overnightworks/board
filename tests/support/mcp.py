@@ -130,18 +130,35 @@ def window_read_by(port: int, url: str, token: str, place: PlaceRef) -> PlaceWin
     return asyncio.run(read())
 
 
+def meta_of_the_present(port: int, url: str, token: str, listeners: tuple[str, ...] = (LISTENER,)) -> CallMeta:
+    """The meta of a call whose turn reached `listeners`, told the present the member of `token` reads in its window."""
+    window = window_read_by(port, url, token, CENTRE)
+    assert window is not None
+    return people_meta(told_present=window.present or (), listeners=listeners)
+
+
+def tool_relayed(
+    issuer: FakeIssuer,
+    mcp_url: str,
+    port: int,
+    name: str,
+    arguments: JsonObject,
+    meta: CallMeta | None = None,
+) -> Relayed[ToolOutcome]:
+    """The answer to the agent's call of tool `name` with the people of `meta`, told the present its window reads, which
+    the front relayed."""
+    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+    told = meta or meta_of_the_present(port, mcp_url, token)
+    answer = tool_called_by(port, mcp_url, token, name, arguments, told)
+    assert isinstance(answer, Relayed)
+    return answer
+
+
 def card_asked(
     issuer: FakeIssuer, mcp_url: str, port: int, arguments: JsonObject | None = None, meta: CallMeta | None = None
 ) -> Relayed[ToolOutcome]:
-    """The answer to the agent's ask of `arguments` with the people of `meta`, told the present its window reads, which
-    the front relayed."""
-    token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
-    window = window_read_by(port, mcp_url, token, CENTRE)
-    assert window is not None
-    told = meta or people_meta(told_present=window.present or ())
-    answer = tool_called_by(port, mcp_url, token, "ask", arguments or ask_arguments(), told)
-    assert isinstance(answer, Relayed)
-    return answer
+    """The answer to the agent's ask of `arguments`, relayed as `tool_relayed` relays it."""
+    return tool_relayed(issuer, mcp_url, port, "ask", arguments or ask_arguments(), meta)
 
 
 def written_of(answer: Relayed[ToolOutcome]) -> bool:

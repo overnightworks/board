@@ -25,7 +25,7 @@ from agents.turn import Principal
 
 from board.config.settings import REDIS_URL_SETTING
 from board.host.main import main, serve
-from board.web.ask import NO_CALL_META_TEXT
+from board.web.ask import no_call_meta_text
 from board.web.centre import CENTRE
 from tests.support.calling import everyone_agrees
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
@@ -340,7 +340,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
             RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT,
             id="a-persons-token",
         ),
-        pytest.param(True, None, None, ToolOutcome(NO_CALL_META_TEXT, is_error=True), id="no-call-meta"),
+        pytest.param(True, None, None, ToolOutcome(no_call_meta_text("ask"), is_error=True), id="no-call-meta"),
     ],
 )
 def test_a_refused_ask_keeps_no_card(

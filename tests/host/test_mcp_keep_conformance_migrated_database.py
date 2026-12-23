@@ -1,9 +1,9 @@
 """Agents' scenarios for a keeping call, run against Board's own `/mcp` composed by `board serve` over a migrated
-database: the agent keeps a card through a real accept and ask, and the people erase of the opener, the bystander and
-the agent's account each deletes it. The owner of the agent holds a live session and is never erased, so the seat that
-names it stays. The opener is not the owner: the scenarios expect every holder that is not erased to count what it
-counted before the keep, which cannot hold for an owner, whose own erase ends her agent's stay and whose admission to
-that stay goes with the agent's erase."""
+database: the agent keeps a card through a real accept and ask, and its report through a real accept and report, and the
+people erase of the opener, the bystander and the agent's account each deletes what was kept. The owner of the agent
+holds a live session and is never erased, so the seat that names it stays. The opener is not the owner: the scenarios
+expect every holder that is not erased to count what it counted before the keep, which cannot hold for an owner, whose
+own erase ends her agent's stay and whose admission to that stay goes with the agent's erase."""
 
 import queue
 import threading
@@ -19,7 +19,7 @@ from pydantic import SecretStr
 
 from board.web.centre import CENTRE
 from tests.support.calling import a_list_of, an_open_call, put_in_the_book
-from tests.support.card import ask_arguments
+from tests.support.card import ask_arguments, report_arguments
 from tests.support.mcp import AGENT_OWNER, AGENT_SUBJECT, resource_token
 from tests.support.people import erase, people_token, seed_account
 from tests.support.serve import serve_and_run
@@ -79,8 +79,15 @@ class BoardKeepHost(KeepHost):
     the book and the agent's real accept, and the people erase through the route the app mounts."""
 
     def __init__(
-        self, app: FastAPI, portal: BlockingPortal, issuer: FakeIssuer, mcp_url: str, database: ScratchDatabase
+        self,
+        app: FastAPI,
+        portal: BlockingPortal,
+        issuer: FakeIssuer,
+        mcp_url: str,
+        database: ScratchDatabase,
+        keeping: ToolCall,
     ) -> None:
+        self._keeping = keeping
         self._app = app
         self._portal = portal
         self._issuer = issuer
@@ -125,7 +132,7 @@ class BoardKeepHost(KeepHost):
 
     @override
     def keep_call(self, place: PlaceRef) -> ToolCall:
-        return ToolCall("ask", ask_arguments())
+        return self._keeping
 
     @override
     def erase(self, person: Principal, *, dry_run: bool) -> Erased:
@@ -148,8 +155,12 @@ class BoardKeepHost(KeepHost):
         return CENTRE
 
 
-@pytest.fixture
+@pytest.fixture(
+    params=[ToolCall("ask", ask_arguments()), ToolCall("report_waiting", report_arguments())],
+    ids=lambda keeping: keeping.name,
+)
 def keep_host(
+    request: pytest.FixtureRequest,
     migrated_database: ScratchDatabase,
     build_directory: Path,
     issuer: FakeIssuer,
@@ -160,7 +171,7 @@ def keep_host(
         start_blocking_portal() as portal,
         portal.wrap_async_context_manager(app.router.lifespan_context(app)),
     ):
-        yield BoardKeepHost(app, portal, issuer, mcp_url, migrated_database)
+        yield BoardKeepHost(app, portal, issuer, mcp_url, migrated_database, request.param)
 
 
 class TestBoardKeeps(KeepScenarios):

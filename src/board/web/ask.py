@@ -1,11 +1,22 @@
-"""The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once. The card's
-arguments, rules, defects and hash are aco's (`aco.card_contract`); this module is the one place Board imports aco, so
-the card's schema and the letters of its options, which the Decisions read types its answer by, come from here."""
+"""The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once; and `keeping_tool`,
+what every tool that keeps something at the centre shares with it. The card's arguments, rules, defects and hash are
+aco's (`aco.card_contract`); this module is the one place Board imports aco, so the card's schema, the numbers an item
+may have and the letters of its options, which the Decisions read types its answer by, come from here."""
 
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
-from aco.card_contract import AskAnswer, AskArguments, CardContractError, ask_arguments_schema, card_hash, card_schema
+from aco.card_contract import (
+    MAXIMUM_ITEM,
+    MINIMUM_ITEM,
+    AskAnswer,
+    AskArguments,
+    CardContractError,
+    ask_arguments_schema,
+    card_hash,
+    card_schema,
+)
 from aco.expectation_grammar import OPTION_LETTERS
 from agents.mcp_server import PersonRequest, PersonTool
 from agents.mcp_server.route_call import tell_answer_parties
@@ -15,7 +26,7 @@ from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome
 from board.web.centre import CENTRE
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
     from datetime import date
 
     from agents.turn import JsonObject
@@ -23,17 +34,26 @@ if TYPE_CHECKING:
 __all__ = [
     "ASK",
     "DESCRIPTION",
-    "NO_CALL_META_TEXT",
+    "MAXIMUM_ITEM",
+    "MINIMUM_ITEM",
     "OPTION_LETTERS",
     "PLACE_ARGUMENT",
+    "KeepingCall",
     "KeepsCard",
     "ask_tool",
     "card_schema",
+    "keeping_tool",
+    "no_call_meta_text",
 ]
+
+
+def no_call_meta_text(tool: str) -> str:
+    """What `tool` answers a call without the meta that says whom its words reached and drew on."""
+    return f"{tool} needs the call's meta with its listeners and concerned"
+
 
 ASK = "ask"
 PLACE_ARGUMENT = "place"
-NO_CALL_META_TEXT = "ask needs the call's meta with its listeners and concerned"
 DESCRIPTION = (
     "Ask the centre a decision card for an item of a repository. It answers the card's hash and whether the card was "
     "new; the same card asked again is kept once."
@@ -59,9 +79,19 @@ class KeepsCard[Answer](Protocol):
     ) -> Answer: ...
 
 
-def _parameters() -> dict[str, object]:
-    """aco's arguments of an ask, and the centre as the place they are asked at."""
-    schema = ask_arguments_schema()
+@dataclass(frozen=True)
+class KeepingCall:
+    """A relayed call that keeps something: the asking account, the tool's arguments without the place and the ids of
+    the people its turn reached (listeners) and drew on (concerned)."""
+
+    account_id: str
+    arguments: JsonObject
+    listeners: Sequence[str]
+    concerned: Sequence[str]
+
+
+def _at_the_centre(schema: Mapping[str, object]) -> dict[str, object]:
+    """The arguments of `schema`, and the centre as the place they are sent to."""
     properties = cast("dict[str, object]", schema["properties"])
     required = cast("list[str]", schema["required"])
     return {
@@ -71,16 +101,53 @@ def _parameters() -> dict[str, object]:
     }
 
 
+def keeping_tool(
+    name: str,
+    description: str,
+    arguments_schema: Mapping[str, object],
+    keep: Callable[[KeepingCall], Awaitable[ToolOutcome]],
+) -> PersonTool:
+    """A tool at the centre that keeps what its call sends, whose arguments are the place and those of
+    `arguments_schema`. `keep` answers a call that carries its meta; a call without it, which the guard lets through,
+    is refused."""
+
+    async def answer(request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
+        if request.call is None:
+            return ToolOutcome(no_call_meta_text(name), is_error=True)
+        # The answer shows no person, which a runner reads as told and not as unknown.
+        tell_answer_parties(request.scope, AnswerParties(audience=(), present=()))
+        return await keep(
+            KeepingCall(
+                account_id=request.caller.principal.sub,
+                arguments={key: value for key, value in arguments.items() if key != PLACE_ARGUMENT},
+                listeners=[person.sub for person in request.call.listeners or ()],
+                concerned=[person.sub for person in request.call.concerned or ()],
+            )
+        )
+
+    return PersonTool(
+        ToolDeclaration(
+            name=name,
+            description=description,
+            parameters=_at_the_centre(arguments_schema),
+            facts=ToolFacts(
+                kind=ToolKind.AT_PLACE,
+                place_argument=PLACE_ARGUMENT,
+                place_kind=CENTRE.kind,
+                keeps=True,
+                publishes=False,
+            ),
+        ),
+        answer,
+    )
+
+
 def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
     """The tool that keeps an ask's card through `keep`."""
 
-    async def ask(request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
-        if request.call is None:
-            return ToolOutcome(NO_CALL_META_TEXT, is_error=True)
-        # The answer shows no person, which a runner reads as told and not as unknown.
-        tell_answer_parties(request.scope, AnswerParties(audience=(), present=()))
+    async def ask(call: KeepingCall) -> ToolOutcome:
         try:
-            asked = AskArguments.from_json({name: value for name, value in arguments.items() if name != PLACE_ARGUMENT})
+            asked = AskArguments.from_json(call.arguments)
         except CardContractError as refusal:
             return ToolOutcome(str(refusal), is_error=True)
         hash_of_card = card_hash(asked.card)
@@ -91,24 +158,10 @@ def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
             asked_by=asked.asked_by,
             asked_on=asked.asked_on,
             card=asked.card,
-            account_id=request.caller.principal.sub,
-            listeners=[person.sub for person in request.call.listeners or ()],
-            concerned=[person.sub for person in request.call.concerned or ()],
+            account_id=call.account_id,
+            listeners=call.listeners,
+            concerned=call.concerned,
         )
         return ToolOutcome(json.dumps(AskAnswer(card_hash=hash_of_card, written=written).to_json()), is_error=False)
 
-    return PersonTool(
-        ToolDeclaration(
-            name=ASK,
-            description=DESCRIPTION,
-            parameters=_parameters(),
-            facts=ToolFacts(
-                kind=ToolKind.AT_PLACE,
-                place_argument=PLACE_ARGUMENT,
-                place_kind=CENTRE.kind,
-                keeps=True,
-                publishes=False,
-            ),
-        ),
-        ask,
-    )
+    return keeping_tool(ASK, DESCRIPTION, ask_arguments_schema(), ask)

@@ -1,10 +1,13 @@
-"""The arguments of an ask the way an agent sends them to the centre: a card that aco's contract accepts."""
+"""The arguments of an agent's keeping calls the way it sends them to the centre: an ask of a card that aco's contract
+accepts, and a report of the cards that still wait."""
 
 from typing import TYPE_CHECKING, cast
 
 from board.web.centre import CENTRE
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from agents.turn import JsonObject
     from pydantic import JsonValue
 
@@ -60,6 +63,15 @@ def ask_arguments(**changes: JsonValue) -> JsonObject:
         "asked_on": ASKED_ON,
         "card": card(),
     }
+    return {**arguments, **changes}
+
+
+def report_arguments(
+    waiting: Sequence[JsonObject] = (), incomplete: Sequence[JsonObject] = (), **changes: JsonValue
+) -> JsonObject:
+    """The arguments of a report at the centre that names the cards of `waiting` and the gaps of `incomplete`, with
+    `changes` replacing members."""
+    arguments: JsonObject = {"place": CENTRE.id, "waiting": list(waiting), "incomplete": list(incomplete)}
     return {**arguments, **changes}
 
 
