@@ -7,7 +7,7 @@
 - `make install`: the Python dependencies; run it once.
 - `make lint`: ruff, pyright, the import contract and the catalog check; the static check to run locally.
 - `uv run pytest -n 4 <test paths or -k selection>`: the named tests that need no store, with `PYTHONPATH=src`; the full suite runs in CI.
-- `scripts/test_stores.sh uv run pytest -n 4 <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres and Redis the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres and a Redis service.
+- `scripts/test_stores.sh uv run pytest -n 4 <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres, Redis and Garage the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres and a Redis service and platform's Garage.
 - `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.
 - `scripts/test_stores.sh probe-run uv run pytest tests/e2e`: the render pass in Chromium over a migrated database; run `make frontend` first and install Playwright's Chromium once. It runs in CI.
 - `cd frontend && pnpm check && pnpm lint`: svelte-check and the frontend linter; `pnpm exec vitest run <file>...` runs named Vitest files.

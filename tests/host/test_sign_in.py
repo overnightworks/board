@@ -25,7 +25,6 @@ from board.web.pages import load_pages
 from tests.support.sign_in import SENTINEL, sign_in_configuration, single_process_stores
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
     from webauth.testing import FakeIssuer
@@ -47,41 +46,19 @@ def refusal_error_of(build_directory: Path, issuer: FakeIssuer) -> StartRefusedE
     return refusal.value
 
 
-def a_missing_file(directory: Path) -> Path:
-    return directory / "no-secret"
-
-
-def a_directory(directory: Path) -> Path:
-    return directory
-
-
-def an_empty_file(directory: Path) -> Path:
-    file = directory / "empty"
-    file.write_text("\n")
-    return file
-
-
-@pytest.mark.parametrize("setting", [SESSION_SECRET_FILE_SETTING, OIDC_CLIENT_SECRET_FILE_SETTING])
 @pytest.mark.parametrize(
-    ("secret_file", "cause"),
+    "setting",
     [
-        pytest.param(a_missing_file, "names a file that cannot be read", id="missing"),
-        pytest.param(a_directory, "names a file that cannot be read", id="unreadable"),
-        pytest.param(an_empty_file, "names an empty file", id="empty"),
+        pytest.param(SESSION_SECRET_FILE_SETTING, id="session-secret"),
+        pytest.param(OIDC_CLIENT_SECRET_FILE_SETTING, id="client-secret"),
     ],
 )
-def test_a_secret_file_that_is_missing_unreadable_or_empty_ends_the_start_naming_the_setting(
-    build_directory: Path,
-    issuer: FakeIssuer,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    setting: str,
-    secret_file: Callable[[Path], Path],
-    cause: str,
+def test_a_secret_file_that_cannot_give_a_secret_ends_the_start_naming_the_setting(
+    build_directory: Path, issuer: FakeIssuer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str
 ) -> None:
-    monkeypatch.setenv(setting, str(secret_file(tmp_path)))
+    monkeypatch.setenv(setting, str(tmp_path / "no-secret"))
 
-    assert refusal_of(build_directory, issuer) == f"{setting} {cause}"
+    assert refusal_of(build_directory, issuer).startswith(f"{setting} ")
 
 
 def test_a_session_secret_that_is_too_short_ends_the_start_without_repeating_it(

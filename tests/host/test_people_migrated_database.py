@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import pytest
-from fastapi.testclient import TestClient
 from webauth.ports import AccountKind
 
 from board.config.settings import (
@@ -28,9 +27,11 @@ from tests.support.people import (
     REFRESH_TOKEN,
     Held,
     ask,
+    asked,
     card_hash,
     counted,
     erase,
+    export_dry_run_and_erasure,
     held,
     people_token,
     read_export,
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
     from httpx2 import Response
     from webauth.testing import FakeIssuer
 
@@ -67,18 +68,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.usefixtures("logging_restored", "sign_in_settings", "people_client"),
 ]
-
-
-def asked(
-    build_directory: Path, issuer: FakeIssuer, body: Callable[[TestClient], None], origin: str = PUBLIC_ORIGIN
-) -> None:
-    """`board serve` over the environment, with `body` asking its running app through a client of `origin`."""
-
-    def ask_the_app(app: FastAPI) -> None:
-        with TestClient(app, base_url=origin, follow_redirects=False) as client:
-            body(client)
-
-    serve_and_run(build_directory, issuer, ask_the_app)
 
 
 def signed_in_admin(client: TestClient, issuer: FakeIssuer, stored: ScratchDatabase) -> Held:
@@ -266,12 +255,11 @@ def test_an_unknown_subject_exports_nothing_counts_zero_and_creates_no_account(
     before = held(stored)
     answers: list[Response] = []
 
-    def asking(client: TestClient) -> None:
-        answers.extend(
-            [ask(client, UNKNOWN, token), erase(client, UNKNOWN, token, dry_run=True), erase(client, UNKNOWN, token)]
-        )
-
-    asked(build_directory, issuer, asking)
+    asked(
+        build_directory,
+        issuer,
+        lambda client: answers.extend(export_dry_run_and_erasure(client, UNKNOWN, token)),
+    )
 
     exported, dry_run, erased = answers
     assert read_export(exported.content)[2]["data"] == {}
@@ -311,12 +299,11 @@ def test_a_refused_call_answers_its_status_and_leaves_the_store_untouched(
     before = held(stored)
     answers: list[Response] = []
 
-    def asking(client: TestClient) -> None:
-        answers.extend(
-            [ask(client, PERSON, token), erase(client, PERSON, token, dry_run=True), erase(client, PERSON, token)]
-        )
-
-    asked(build_directory, issuer, asking)
+    asked(
+        build_directory,
+        issuer,
+        lambda client: answers.extend(export_dry_run_and_erasure(client, PERSON, token)),
+    )
 
     assert [answer.status_code for answer in answers] == [status] * 3
     assert held(stored) == before
