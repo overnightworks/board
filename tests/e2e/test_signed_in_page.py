@@ -128,10 +128,16 @@ def test_a_switch_of_view_after_the_session_ended_goes_to_sign_in_and_back_to_th
     assert len(person.authorization_urls) == signed_in + 1
 
 
-@VIEWS
-@pytest.mark.parametrize("status", [pytest.param(500, id="an-error"), pytest.param(409, id="a-refusal-to-try-again")])
+@pytest.mark.parametrize(
+    ("address", "current", "status"),
+    [
+        pytest.param("/", "decisions.title", 500, id="decisions-an-error"),
+        pytest.param("/agents", "agents.title", 500, id="agents-an-error"),
+        pytest.param("/agents", "agents.title", 409, id="agents-a-refusal-to-try-again"),
+    ],
+)
 def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brings_the_view_back(
-    home: Page, board: RunningBoard, language: Language, address: str, current: Key, other: Key, status: int
+    home: Page, board: RunningBoard, language: Language, address: str, current: Key, status: int
 ) -> None:
     home.goto(f"{board.origin}{address}")
     gap = home.get_by_text(text(language, "agents.gap" if address == "/agents" else "decisions.gap"))

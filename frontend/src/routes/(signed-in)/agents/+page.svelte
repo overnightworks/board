@@ -13,7 +13,7 @@
     // A press's own answer takes the place of what was read, until the next read.
     let control = $derived(data.control);
     let refusal: AgentControlProps["refusal"] = $state();
-    // A second press of a row whose first has no answer yet would be refused, though the first worked.
+    // A row takes no second press until its first is answered: a second send-away would be refused, though the first worked.
     const unanswered = new SvelteSet<string>();
 
     async function press(path: typeof CENTRE_AGENT_CALL_PATH | typeof CENTRE_AGENT_SEND_AWAY_PATH, key: string) {
