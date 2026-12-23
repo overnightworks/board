@@ -350,7 +350,7 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     [answer] = answers
     assert answer.answer.is_error
     assert f"{named} (" in answer.answer.content
-    assert (migrated_database.rows(CARDS_HELD), reports_held(migrated_database)) == held_before
+    assert cards_and_reports_held(migrated_database) == held_before
 
 
 KEEPING_CALLS = [
@@ -478,7 +478,7 @@ def test_a_keeping_call_whose_stay_ends_before_its_write_writes_nothing(
     [answer] = answers
     assert isinstance(answer, Relayed)
     assert answer.answer.is_error, answer.answer.content
-    assert (migrated_database.rows(CARDS_HELD), reports_held(migrated_database)) == ([], [])
+    assert cards_and_reports_held(migrated_database) == ([], [])
 
 
 def while_the_write_runs(database: ScratchDatabase, send_away: Callable[[], Response]) -> Response:
