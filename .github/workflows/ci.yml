@@ -343,7 +343,8 @@ jobs:
           status=$?
           set -e
           test "${status}" -ne 0
-          for setting in BOARD_OIDC_ISSUER REALM_CLIENT_ID BOARD_REDIS_URL BOARD_S3_BUCKET AWS_ENDPOINT_URL_S3; do
+          for setting in BOARD_OIDC_ISSUER REALM_CLIENT_ID BOARD_REDIS_URL BOARD_S3_BUCKET AWS_ENDPOINT_URL_S3 \
+            BOARD_SHARING_LIST_URL; do
             grep --fixed-strings --line-regexp "${setting} is missing" "${RUNNER_TEMP}/refusal"
           done
 

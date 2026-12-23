@@ -28,6 +28,7 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `BOARD_DATABASE_URL` | The Postgres, as `postgresql://<user>@<host>:<port>/<database>`; it carries no password and no query parameter. |
 | `BOARD_DATABASE_PASSWORD_FILE` | The absolute path of the file that holds the database user's password. |
 | `BOARD_REDIS_URL` | The Redis that holds the front's listens and its wake channel, as `redis://<host>:<port>/<database>` or `rediss://`; the host is required, the port and the database number are optional, and it carries no user, no password, no query and no fragment. `board serve` refuses a start where the Redis does not confirm the front's subscription. |
+| `BOARD_SHARING_LIST_URL` | The list of who shares places with agents, which platform's people-sharing serves, as `http://<host>:<port>/<path>`, with no user, query or fragment; https is refused, since no setting names a certificate authority. A list that does not answer stops no start and changes neither health path. |
 | `BOARD_S3_BUCKET` | The bucket that keeps people's files, addressed by path. A bucket that is down stops no start and does not change `/health`; only the people routes notice it. |
 | `AWS_ENDPOINT_URL_S3` | The S3 endpoint, as `http://<host>:<port>` or over `https`, with no path and no IPv6 zone. |
 | `AWS_DEFAULT_REGION` | The endpoint's region. |

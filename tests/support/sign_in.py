@@ -37,9 +37,10 @@ from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.centre import Seat
 from board.web.calling import no_sharing_list
+from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.object_store import in_memory_object_store
 from tests.support.readiness import the_database_answers
-from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, SHARING_LIST_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
@@ -94,7 +95,7 @@ def serve_environment(
     directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
 ) -> dict[str, str]:
     """The environment `board serve` reads beyond the database, with the two secrets and the bucket's key in files of
-    `directory`."""
+    `directory`. The sharing list's address is a loopback port nobody listens on, so no test asks one outside."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
@@ -121,6 +122,7 @@ def serve_environment(
         ENDPOINT_SETTING: ENDPOINT,
         REGION_SETTING: REGION,
         CREDENTIALS_FILE_SETTING: str(credentials_file),
+        SHARING_LIST_SETTING: f"http://{LOOPBACK_HOST}:{free_port()}/sharing.json",
     }
 
 

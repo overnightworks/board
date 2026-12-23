@@ -19,6 +19,7 @@ from board.config.settings import (
     DatabaseSettings,
     RealmSettings,
     RedisSettings,
+    SharingListSettings,
     SignInSettings,
     read_listen_settings,
 )
@@ -77,6 +78,7 @@ def test_unset_serve_settings_end_the_start_with_a_line_for_each(
         *missing_lines(RedisSettings),
         *missing_lines(BucketSettings),
         *missing_lines(AwsSettings, AWS_PREFIX),
+        *missing_lines(SharingListSettings),
     ]
 
 
