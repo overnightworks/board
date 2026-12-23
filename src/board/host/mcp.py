@@ -156,9 +156,9 @@ def build_mcp(
     """The mount for the realm's names. The front keeps a card through `keep_card` and a report through `keep_report`,
     each on a worker thread, follows the listens and wakes of `place_store` and keeps its agents' leases there; `now` is
     the app's clock, `present` tells who holds a live session, `sharing_list` is the source of who shares places with
-    agents and `on_the_book` runs an act on the book of calls and seats, which the front's standing and the answers to an
-    invitation settle and whose changes wake the listens of `place_store`. Raises `StartRefusedError` naming the setting
-    webauth refuses."""
+    agents and `on_the_book` runs an act on the book of calls and seats, which the front's standing and the answers to
+    an invitation settle and whose changes wake the listens of `place_store`. Raises `StartRefusedError` naming the
+    setting webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
