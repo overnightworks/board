@@ -2,7 +2,7 @@
 and the account's place, the account row's address, and the words of a read that failed. One person signs in once, and
 both languages reuse that session."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
 from design.testing import STANDARD_SIZES
@@ -26,6 +26,17 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 PHONE, DESKTOP = STANDARD_SIZES
+
+
+class DevToolsSession(Protocol):
+    """The part of Playwright's DevTools session a test calls, whose own signature leaves the parameters untyped."""
+
+    def send(self, method: str, params: dict[str, object]) -> object: ...
+
+
+def set_data_saving(browser_tools: DevToolsSession, *, saves_data: bool) -> None:
+    """Puts the page of the session into the browser's data saving, or out of it."""
+    browser_tools.send("Emulation.setDataSaverOverride", {"dataSaverEnabled": saves_data})
 
 
 @pytest.fixture(scope="module")
@@ -97,6 +108,7 @@ def test_a_view_is_left_for_the_other_by_its_entry(home: Page, board: RunningBoa
     expect(home.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
 
 
+@pytest.mark.parametrize("saves_data", [pytest.param(False, id="as-ever"), pytest.param(True, id="saving-data")])
 @pytest.mark.parametrize(
     ("address", "entry", "target"),
     [
@@ -112,8 +124,10 @@ def test_a_switch_of_view_after_the_session_ended_goes_to_sign_in_and_back_to_th
     address: str,
     entry: Key,
     target: str,
+    saves_data: bool,
 ) -> None:
     page = context.new_page()
+    set_data_saving(context.new_cdp_session(page), saves_data=saves_data)
     page.goto(f"{board.origin}{address}")
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     page.wait_for_load_state("networkidle")

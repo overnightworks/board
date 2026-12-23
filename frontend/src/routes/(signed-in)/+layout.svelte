@@ -1,7 +1,7 @@
 <script lang="ts">
     import { AccountMenu, type ThemeChoice } from "overnightworks-design";
     import { onMount, type Snippet } from "svelte";
-    import { invalidate } from "$app/navigation";
+    import { invalidate, preloadCode } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import type { LayoutProps } from "./$types";
@@ -18,6 +18,10 @@
     onMount(() => {
         themeChoice = storedThemeChoice();
         applyThemeChoice(themeChoice);
+        // Every view's code loads while the session stands: the sign-in gate refuses it once the session ended. Called
+        // here, since SvelteKit ignores a preload attribute in a browser that saves data.
+        void preloadCode("/(signed-in)/agents");
+        void preloadCode("/(signed-in)");
     });
 
     function chooseTheme(choice: ThemeChoice): void {
@@ -61,8 +65,7 @@
         </svg>
         <b class="wordmark">{data.words["brand.name"]}</b>
     </div>
-    <!-- Every view's code loads while the session stands: the sign-in gate refuses it once the session ended. -->
-    <nav class="views" aria-label={data.words["nav.views"]} data-sveltekit-preload-code="eager">
+    <nav class="views" aria-label={data.words["nav.views"]}>
         <a class="view" href={resolve("/(signed-in)/agents")} aria-current={current("/(signed-in)/agents")}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="tree">
                 <rect x="9" y="3" width="6" height="5" rx="1.3" />
