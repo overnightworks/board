@@ -8,14 +8,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from board.config.settings import (
-    BUCKET_SETTING,
     CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     DEFAULT_LISTEN_HOST,
-    ENDPOINT_SETTING,
     HOST_SETTING,
-    REGION_SETTING,
 )
 from board.host.main import DEFAULT_PORT, main
 from board.store.object_store import s3_object_store
@@ -24,6 +21,7 @@ from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.migrations import upgrade_database
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
 from tests.support.sign_in import outside_arguments
 from tests.support.waiting import wait_for
 

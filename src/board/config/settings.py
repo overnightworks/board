@@ -270,9 +270,6 @@ LOGIN_GROUP_SETTING = _setting_of(RealmSettings, "login_group")
 ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
 MCP_SCOPE_SETTING = _setting_of(RealmSettings, "mcp_scope")
 MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
-BUCKET_SETTING = _setting_of(BucketSettings, "s3_bucket")
-ENDPOINT_SETTING = _setting_of(AwsSettings, "endpoint_url_s3")
-REGION_SETTING = _setting_of(AwsSettings, "default_region")
 CREDENTIALS_FILE_SETTING = _setting_of(AwsSettings, "shared_credentials_file")
 
 

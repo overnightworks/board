@@ -124,6 +124,11 @@ def erase(
     )
 
 
+def export_dry_run_and_erasure(client: Client, subject: str, token: str | None) -> list[Response]:
+    """What both people routes answer about `subject`, asked in the order an erasure is prepared in."""
+    return [ask(client, subject, token), erase(client, subject, token, dry_run=True), erase(client, subject, token)]
+
+
 def counted(
     subject: str,
     *,

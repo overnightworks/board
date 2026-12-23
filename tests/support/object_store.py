@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING, override
 from boto3.session import Session
 from botocore.config import Config
 
-from board.config.settings import BUCKET_SETTING, CREDENTIALS_FILE_SETTING, ENDPOINT_SETTING, REGION_SETTING
+from board.config.settings import CREDENTIALS_FILE_SETTING
 from board.store.object_store import Deletion, ObjectStore, StoredObject
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
 from tests.support.store_url import store_url
 
 if TYPE_CHECKING:

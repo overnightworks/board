@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 from webauth.ports import StoreUnavailableError
 
-from board.config.settings import CREDENTIALS_FILE_SETTING, ENDPOINT_SETTING
+from board.config.settings import CREDENTIALS_FILE_SETTING
 from board.store.object_store import ObjectStoreError, s3_object_store
 from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.object_store import InMemoryObjectStore
@@ -22,6 +22,7 @@ from tests.support.people import (
     asked,
     counted,
     erase,
+    export_dry_run_and_erasure,
     held,
     people_token,
     read_export,
@@ -29,6 +30,7 @@ from tests.support.people import (
     seed_attachment,
     seed_card,
 )
+from tests.support.settings import ENDPOINT_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -191,14 +193,8 @@ def test_a_subject_without_an_account_is_exported_counted_and_erased_by_her_obje
     answers: list[Response] = []
 
     def asking(client: TestClient) -> None:
-        answers.extend(
-            [
-                ask(client, person, token),
-                erase(client, person, token, dry_run=True),
-                erase(client, person, token),
-                erase(client, person, token, dry_run=True),
-            ]
-        )
+        answers.extend(export_dry_run_and_erasure(client, person, token))
+        answers.append(erase(client, person, token, dry_run=True))
 
     asked(build_directory, issuer, asking, object_store=handing_out(store))
 

@@ -14,11 +14,12 @@ down_revision = "0008"
 def upgrade() -> None:
     op.create_table(
         "attachments",
-        sa.Column("account_id", sa.Text(), sa.ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("digest", sa.Text(), primary_key=True),
+        sa.Column("account_id", sa.Text(), sa.ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("digest", sa.Text(), nullable=False),
         sa.Column("media_type", sa.Text(), nullable=False),
         sa.Column("bytes", sa.BigInteger(), nullable=False),
         sa.Column("uploaded_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.PrimaryKeyConstraint("account_id", "digest"),
         sa.CheckConstraint("digest ~ '^[0-9a-f]{64}$'", name="attachments_digest_is_a_sha256"),
         sa.CheckConstraint("bytes > 0", name="attachments_bytes_is_positive"),
     )

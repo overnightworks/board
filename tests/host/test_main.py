@@ -8,15 +8,12 @@ from webauth.page_shell import PageBuildError
 from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     AWS_PREFIX,
-    BUCKET_SETTING,
     CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
-    ENDPOINT_SETTING,
     ENVIRONMENT_PREFIX,
     HOST_SETTING,
     REALM_PREFIX,
-    REGION_SETTING,
     AwsSettings,
     BucketSettings,
     DatabaseSettings,
@@ -27,7 +24,7 @@ from board.config.settings import (
 )
 from board.host.main import main, serve, server_config
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
-from tests.support.settings import required_setting_names
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, required_setting_names
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -10,13 +10,11 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
     AWS_PREFIX,
-    BUCKET_SETTING,
     CLIENT_ID_SETTING,
     CREDENTIALS_FILE_SETTING,
     DATABASE_PASSWORD_FILE_SETTING,
     DATABASE_URL_SETTING,
     DEFAULT_LISTEN_HOST,
-    ENDPOINT_SETTING,
     HOST_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
@@ -26,7 +24,6 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
     REDIS_URL_SETTING,
-    REGION_SETTING,
     SESSION_SECRET_FILE_SETTING,
     AwsSettings,
     BucketSettings,
@@ -45,7 +42,7 @@ from board.config.settings import (
     read_sign_in_settings,
     setting_name,
 )
-from tests.support.settings import required_setting_names
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, required_setting_names
 from tests.support.sign_in import (
     ADMIN_GROUP,
     AGENT_GROUP,

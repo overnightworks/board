@@ -31,6 +31,7 @@ from tests.support.people import (
     card_hash,
     counted,
     erase,
+    export_dry_run_and_erasure,
     held,
     people_token,
     read_export,
@@ -254,12 +255,11 @@ def test_an_unknown_subject_exports_nothing_counts_zero_and_creates_no_account(
     before = held(stored)
     answers: list[Response] = []
 
-    def asking(client: TestClient) -> None:
-        answers.extend(
-            [ask(client, UNKNOWN, token), erase(client, UNKNOWN, token, dry_run=True), erase(client, UNKNOWN, token)]
-        )
-
-    asked(build_directory, issuer, asking)
+    asked(
+        build_directory,
+        issuer,
+        lambda client: answers.extend(export_dry_run_and_erasure(client, UNKNOWN, token)),
+    )
 
     exported, dry_run, erased = answers
     assert read_export(exported.content)[2]["data"] == {}
@@ -299,12 +299,11 @@ def test_a_refused_call_answers_its_status_and_leaves_the_store_untouched(
     before = held(stored)
     answers: list[Response] = []
 
-    def asking(client: TestClient) -> None:
-        answers.extend(
-            [ask(client, PERSON, token), erase(client, PERSON, token, dry_run=True), erase(client, PERSON, token)]
-        )
-
-    asked(build_directory, issuer, asking)
+    asked(
+        build_directory,
+        issuer,
+        lambda client: answers.extend(export_dry_run_and_erasure(client, PERSON, token)),
+    )
 
     assert [answer.status_code for answer in answers] == [status] * 3
     assert held(stored) == before

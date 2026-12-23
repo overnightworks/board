@@ -17,10 +17,8 @@ from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from board.config.settings import (
     ADMIN_GROUP_SETTING,
-    BUCKET_SETTING,
     CLIENT_ID_SETTING,
     CREDENTIALS_FILE_SETTING,
-    ENDPOINT_SETTING,
     LOGIN_GROUP_SETTING,
     MCP_CLIENT_ID_SETTING,
     MCP_SCOPE_SETTING,
@@ -29,7 +27,6 @@ from board.config.settings import (
     PUBLIC_ORIGIN_SETTING,
     REALM_PREFIX,
     REDIS_URL_SETTING,
-    REGION_SETTING,
     SESSION_SECRET_FILE_SETTING,
     read_realm_settings,
     read_sign_in_settings,
@@ -42,6 +39,7 @@ from board.store.centre import Seat
 from board.web.calling import no_sharing_list
 from tests.support.object_store import in_memory_object_store
 from tests.support.readiness import the_database_answers
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
