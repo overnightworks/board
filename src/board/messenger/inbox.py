@@ -99,7 +99,7 @@ class _Listing(_Answered):
 
 def _environment() -> dict[str, str]:
     """This process's environment without the messenger's own settings, which name its account's secret."""
-    return {name: value for name, value in os.environ.items() if not name.startswith(MESSENGER_PREFIX)}
+    return {name: value for name, value in os.environ.items() if not name.upper().startswith(MESSENGER_PREFIX)}
 
 
 @contextmanager

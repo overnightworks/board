@@ -48,6 +48,7 @@ def test_it_starts_aco_in_no_checkout_without_the_messengers_settings_and_calls_
     stand_in: AcoStandIn, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(f"{MESSENGER_PREFIX}CLIENT_SECRET_FILE", str(tmp_path / "secret"))
+    monkeypatch.setenv(f"{MESSENGER_PREFIX}CLIENT_SECRET_FILE".lower(), str(tmp_path / "secret"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     stand_in.answers(THE_INBOX)
 
@@ -58,7 +59,7 @@ def test_it_starts_aco_in_no_checkout_without_the_messengers_settings_and_calls_
     [start] = stand_in.starts()
     assert start["cwd"] == "/"
     assert start["env"]["XDG_CONFIG_HOME"] == str(tmp_path / "config")
-    assert [name for name in start["env"] if name.startswith(MESSENGER_PREFIX)] == []
+    assert [name for name in start["env"] if name.upper().startswith(MESSENGER_PREFIX)] == []
     sent = [(message["method"], message.get("params", {})) for message in stand_in.received()]
     assert [method for method, _ in sent[:3]] == ["initialize", "notifications/initialized", "tools/call"]
     assert (sent[2][1]["name"], sent[2][1].get("arguments", {})) == ("read_inbox", {})
