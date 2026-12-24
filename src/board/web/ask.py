@@ -1,7 +1,8 @@
 """The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once; and `keeping_tool`,
 what every tool that keeps something at the centre shares with it. The card's arguments, rules, defects and hash are
-aco's (`aco.card_contract`); this module is the one place Board imports aco, so the card's schema, the numbers an item
-may have and the letters of its options, which the Decisions read types its answer by, come from here."""
+aco's (`aco.card_contract`), and a caller may send that hash to have the card kept only under it; this module is the
+one place Board imports aco, so the card's schema, the numbers an item may have and the letters of its options, which
+the Decisions read types its answer by, come from here."""
 
 import json
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from agents.member import AnswerParties
 from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome, tool_parameters
 from agents.turn import StrictModel
 
-from board.tool_contract import ASK, PLACE_ARGUMENT
+from board.tool_contract import ASK, CARD_HASH_ARGUMENT, CARD_HASH_DIFFERS, PLACE_ARGUMENT
 from board.web.centre import CENTRE, CentreId
 
 if TYPE_CHECKING:
@@ -55,7 +56,9 @@ def no_call_meta_text(tool: str) -> str:
 
 DESCRIPTION = (
     "Ask the centre a decision card for an item of a repository. It answers the card's hash and whether the card was "
-    "new; the same card asked again is kept once."
+    "new; the same card asked again is kept once. "
+    f"Send `{CARD_HASH_ARGUMENT}` only if you hold the hash aco printed for this card; the centre then keeps the card "
+    "only under that hash."
 )
 
 
@@ -95,14 +98,17 @@ class AtTheCentre(StrictModel):
     place: CentreId
 
 
+def _properties_of(schema: Mapping[str, object]) -> dict[str, object]:
+    return cast("dict[str, object]", schema["properties"])
+
+
 def _at_the_centre(schema: Mapping[str, object]) -> dict[str, object]:
     """The arguments of `schema`, and the centre as the place they are sent to."""
     place = tool_parameters(AtTheCentre)
-    properties = cast("dict[str, object]", schema["properties"])
     required = cast("list[str]", schema["required"])
     return {
         **schema,
-        "properties": {**cast("dict[str, object]", place["properties"]), **properties},
+        "properties": {**_properties_of(place), **_properties_of(schema)},
         "required": [*cast("list[str]", place["required"]), *required],
     }
 
@@ -154,11 +160,15 @@ def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
     """The tool that keeps an ask's card through `keep`."""
 
     async def ask(call: KeepingCall) -> ToolOutcome:
+        of_aco = {key: value for key, value in call.arguments.items() if key != CARD_HASH_ARGUMENT}
         try:
-            asked = AskArguments.from_json(call.arguments)
+            asked = AskArguments.from_json(of_aco)
         except CardContractError as refusal:
             return ToolOutcome(str(refusal), is_error=True)
         hash_of_card = card_hash(asked.card)
+        # A sent null or a value that is no string differs too; only a call without the argument is not compared.
+        if call.arguments.get(CARD_HASH_ARGUMENT, hash_of_card) != hash_of_card:
+            return ToolOutcome(CARD_HASH_DIFFERS, is_error=True)
         written = await keep(
             repository=asked.repository,
             item=asked.item,
@@ -172,4 +182,6 @@ def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
         )
         return ToolOutcome(json.dumps(AskAnswer(card_hash=hash_of_card, written=written).to_json()), is_error=False)
 
-    return keeping_tool(ASK, DESCRIPTION, ask_arguments_schema(), ask)
+    schema = ask_arguments_schema()
+    properties = {**_properties_of(schema), CARD_HASH_ARGUMENT: {"type": "string"}}
+    return keeping_tool(ASK, DESCRIPTION, {**schema, "properties": properties}, ask)

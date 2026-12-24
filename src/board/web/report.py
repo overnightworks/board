@@ -66,7 +66,7 @@ class NotCovered(StrictModel):
 
 
 class ReportArguments(StrictModel):
-    """The arguments of a report without its place."""
+    """The arguments of a report."""
 
     waiting: Annotated[tuple[WaitingCard, ...], _AT_MOST]
     incomplete: Annotated[tuple[NotCovered, ...], _AT_MOST]
