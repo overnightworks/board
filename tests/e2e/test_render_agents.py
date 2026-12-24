@@ -24,6 +24,7 @@ from playwright.sync_api import expect
 from board.web.account import ACCOUNT_PATH
 from board.web.calling import CENTRE_AGENTS_PATH
 from board.web.centre import CENTRE, FirstList
+from board.web.decisions import CARDS_PATH
 from board.web.words import SOURCE_LANGUAGE, WORDS, text
 from tests.support.calling import (
     AGENT_NAME,
@@ -54,11 +55,13 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-# The ruled pause between a read that settled and the next, and the deadline of a read without an answer.
+# The pause between a read that settled and the next, and the deadline of a read without an answer.
 READ_AGAIN_MILLISECONDS = 5_000
 READ_DEADLINE_MILLISECONDS = 30_000
 # Past the kit's four seconds for which an ended row shows its outcome.
 PAST_THE_OUTCOME_MILLISECONDS = 4_500
+# Past the frame, at most 100 ms, that SvelteKit lets the browser paint before it navigates.
+FRAME_MILLISECONDS = 100
 SECOND_AGENT_NAME = "Dvorak"
 
 
@@ -747,6 +750,28 @@ def test_a_click_on_the_views_entry_brings_the_view_back_over_its_error_words(ce
         expect(loaded(page)).to_be_attached()
         expect(agents_entry(centre, page)).to_be_visible()
         assert account_reads == []
+
+
+def test_a_click_on_the_shown_views_entry_while_a_switch_loads_drops_the_switch(centre: Centre) -> None:
+    centre.everyone_agrees(centre.viewer, centre.owner)
+    with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+        held = HeldRequests(page, f"**{CARDS_PATH}")
+        views = page.get_by_role("navigation", name=text(centre.language, "nav.views"))
+        views.get_by_role("link", name=text(centre.language, "decisions.title")).click()
+        # SvelteKit starts a navigation a frame after its click.
+        move_the_clock(page, FRAME_MILLISECONDS)
+        held.wait_for()
+
+        agents_entry(centre, page).click()
+        move_the_clock(page, FRAME_MILLISECONDS)
+        every_request_is_collected(page)
+        with page.expect_request_finished(lambda request: request.url.endswith(CARDS_PATH)):
+            held.routes[0].continue_()
+        move_the_clock(page, FRAME_MILLISECONDS)
+        every_request_is_collected(page)
+
+        expect(page.get_by_role("heading", level=1)).to_have_text(text(centre.language, "agents.title"))
+        assert page.url == f"{centre.board.origin}/agents"
 
 
 @pytest.mark.parametrize("answered", [pytest.param(True, id="a-failed-read"), pytest.param(False, id="no-answer")])

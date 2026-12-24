@@ -3,7 +3,7 @@
     import { onMount, type Snippet } from "svelte";
     import { afterNavigate, invalidate, preloadCode } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { page } from "$app/state";
+    import { navigating, page } from "$app/state";
     import type { LayoutProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
     import { LOGOUT_PATH } from "#lib/api/paths.ts";
@@ -72,11 +72,12 @@
     });
 
     // A click on the entry of the view shown reads that view alone. SvelteKit would read the account too, and an outage
-    // would then take the rail and this loop with it.
+    // would then take the rail and this loop with it. While a switch loads, the click is SvelteKit's, which drops the
+    // switch.
     function readInPlace(view: View): (event: MouseEvent) => void {
         return (event) => {
             const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-            if (opensElsewhere || current(view) === undefined) return;
+            if (opensElsewhere || navigating.to || current(view) === undefined) return;
             event.preventDefault();
             void readNow();
         };

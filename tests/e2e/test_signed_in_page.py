@@ -182,16 +182,25 @@ def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brin
     expect(home.get_by_role("alert")).to_have_count(0)
 
 
+@pytest.mark.parametrize(
+    "opened", [pytest.param("/", id="opened-directly"), pytest.param("/agents", id="switched-to-from-agents")]
+)
 def test_the_decisions_view_reads_nothing_by_the_clock(
-    sessions: SignedInSessions, board: RunningBoard, language: Language
+    sessions: SignedInSessions, board: RunningBoard, language: Language, opened: str
 ) -> None:
     # A clock stands for its whole context, so this test has one of its own.
     with sessions.context("subject-signed-in-page", language) as context:
         page = context.new_page()
         paused_clock(page)
-        page.goto(board.origin)
+        page.goto(f"{board.origin}{opened}")
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         page.wait_for_load_state("networkidle")
+        if opened != "/":
+            page.get_by_role("link", name=text(language, "decisions.title")).click()
+            # SvelteKit starts a navigation a frame, at most 100 ms, after its click.
+            page.clock.fast_forward(100)
+            expect(page.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+            page.wait_for_load_state("networkidle")
         asked: list[str] = []
         page.on("request", lambda request: asked.append(request.url))
 
