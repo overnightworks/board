@@ -122,9 +122,7 @@ def _require_redis_url_without_credentials(url: str) -> str:
 
 
 def _require_ip_address_or_host_name(host: str) -> str:
-    # A client reads a name that ends in digits as an IPv4 address, so only `ip_address` decides on such a value.
-    ends_in_digits = host.rpartition(".")[2].isdigit()
-    if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT and not ends_in_digits:
+    if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT:
         return host
     try:
         ip_address(host)
@@ -154,6 +152,16 @@ def _require_dialable_origin(origin: str) -> str:
     return origin
 
 
+def _require_client_host(url: str) -> str:
+    """A host the messenger's clients can dial: they read a name that ends in digits as an IPv4 address."""
+    host = urlsplit(url).hostname or ""
+    if host.rpartition(".")[2].isdigit():
+        ip_address(host)
+    else:
+        _require_ip_address_or_host_name(host)
+    return url
+
+
 def _require_region(region: str) -> str:
     if not _REGION.fullmatch(region):
         raise ValueError("must be a region name")
@@ -179,6 +187,9 @@ Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
 DialableOrigin = Annotated[Origin, AfterValidator(_require_dialable_origin)]
 Region = Annotated[str, AfterValidator(_require_region)]
+MessengerOrigin = Annotated[DialableOrigin, AfterValidator(_require_client_host)]
+# Checked before pydantic parses it, which rewrites a host's spelling.
+TokenEndpoint = Annotated[AnyHttpUrl, BeforeValidator(_require_client_host)]
 # NoDecode, because pydantic-settings counts a model or a dataclass as complex and would JSON-decode the value first.
 SharingAddress = Annotated[SharingSource, NoDecode, BeforeValidator(_sharing_source)]
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
@@ -281,9 +292,9 @@ class MessengerSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=MESSENGER_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
     # Where Board is reached; its `/mcp` lies under it.
-    origin: DialableOrigin
+    origin: MessengerOrigin
     # The realm's token endpoint and the agent account's client there.
-    token_endpoint: AnyHttpUrl
+    token_endpoint: TokenEndpoint
     client_id: str = Field(min_length=1)
     scope: str = Field(min_length=1)
     client_secret_file: AbsolutePath = Field(repr=False)
