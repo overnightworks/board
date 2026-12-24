@@ -18,9 +18,10 @@ from board.messenger.account import seconds_since_boot
 from board.messenger.inbox import Inbox, Stopped, inbox_of, read_inbox
 from board.messenger.sweep import keep_reporting
 from board.tool_contract import ASK, MOST_ENTRIES, REPORT_WAITING
+from board.web.centre import FirstList
 from board.web.decisions import CARDS_PATH
 from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read
-from tests.support.calling import OWNER, everyone_agrees, signed_in
+from tests.support.calling import OWNER, a_list_of, everyone_agrees, serve_signed_in, signed_in
 from tests.support.card import ASKED_BY, card, card_line, card_line_of_a_newer_aco
 from tests.support.loopback import ToLoopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token, seat_the_agent
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
     from logline.testing import LogStream
     from webauth.testing import FakeIssuer
 
+    from board.web.centre import ListNow
     from tests.support.scratch_database import ScratchDatabase
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
@@ -116,6 +118,7 @@ class Board:
     calls: list[tuple[str, JsonObject, CallMeta]] = field(default_factory=lambda: [])
     windows: list[PlaceWindow | None] = field(default_factory=lambda: [])
     claims: list[dict[str, object]] = field(default_factory=lambda: [])
+    first_list_awaited: list[bool] = field(default_factory=lambda: [])
 
     def token(self) -> KeptToken:
         """The account's token; each grant takes the next of `claims`, and after them none."""
@@ -195,20 +198,22 @@ def serving(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> Callable[[Callable[[Board], None]], None]:
     """Runs a test's body against Board served with the agent seated in a stay that admits its owner, and a person who
-    signs in only where a test lets her."""
+    signs in only where a test lets her. While the test holds `first_list_awaited`, Board's front has no sharing list
+    yet and answers 503."""
     seed_account(migrated_database, NEWCOMER)
     seat_the_agent(migrated_database, admitted=(NEWCOMER,))
 
     def serve(body: Callable[[Board], None]) -> None:
-        def run(port: int) -> None:
-            with ExitStack() as stack:
-                people = {
-                    subject: stack.enter_context(signed_in(port, issuer, subject, (LOGIN_GROUP,)))
-                    for subject in (OWNER, SECOND)
-                }
-                body(Board(migrated_database, issuer, mcp_url, port, people))
+        awaited: list[bool] = []
+        agreed = a_list_of(OWNER, SECOND, NEWCOMER)
 
-        serve_on_loopback(build_directory, issuer, run, **everyone_agrees(OWNER, SECOND, NEWCOMER))
+        def run(port: int, people: dict[str, httpx2.Client]) -> None:
+            body(Board(migrated_database, issuer, mcp_url, port, people, first_list_awaited=awaited))
+
+        def list_now() -> ListNow:
+            return FirstList.AWAITED if awaited else agreed
+
+        serve_signed_in(build_directory, issuer, (OWNER, SECOND), run, sharing_list=list_now)
 
     return serve
 
@@ -421,15 +426,30 @@ def test_a_connection_cut_inside_an_ask_ends_the_sweep_and_the_next_one_reports(
     serving(body)
 
 
-def test_a_refused_token_is_dropped_and_the_next_sweep_reports(
-    serving: Callable[[Callable[[Board], None]], None],
+def brings_a_token_board_refuses(board: Board) -> None:
+    board.claims = [{"aud": "https://elsewhere.test/mcp"}]
+
+
+def has_no_sharing_list_yet(board: Board) -> None:
+    board.first_list_awaited.append(True)
+
+
+@pytest.mark.parametrize(
+    ("outage", "code"),
+    [
+        pytest.param(brings_a_token_board_refuses, "http_401", id="a-refused-token-is-dropped"),
+        pytest.param(has_no_sharing_list_yet, "http_503", id="a-board-that-is-not-ready"),
+    ],
+)
+def test_a_sweep_that_meets_an_outage_is_logged_and_the_next_one_reports(
+    serving: Callable[[Callable[[Board], None]], None], outage: Callable[[Board], None], code: str
 ) -> None:
     def body(board: Board) -> None:
-        board.claims = [{"aud": "https://elsewhere.test/mcp"}]
+        outage(board)
 
-        lines = board.sweep(THE_FIRST_INBOX, THE_FIRST_INBOX)
+        lines = board.sweep(THE_FIRST_INBOX, THE_FIRST_INBOX, between=lambda _seconds: board.first_list_awaited.clear())
 
-        assert sweep_stops(lines) == ["http_401"]
+        assert sweep_stops(lines) == [code]
         assert board.cards_shown() == ALL_THREE
 
     serving(body)

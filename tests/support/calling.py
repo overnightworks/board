@@ -48,7 +48,7 @@ from tests.support.mcp import (
     window_read_by,
 )
 from tests.support.people import seed_account
-from tests.support.serve import serve_and_run
+from tests.support.serve import serve_and_run, serve_on_loopback
 from tests.support.sign_in import ISSUER_URL, LOGIN_GROUP, PUBLIC_ORIGIN, member_claims, sign_in
 
 if TYPE_CHECKING:
@@ -284,6 +284,26 @@ def signed_in(
     with httpx2.Client(base_url=PUBLIC_ORIGIN, transport=ToLoopbackSync(port), follow_redirects=False) as client:
         sign_in(client, issuer, subject, member_claims(groups=groups))
         yield client
+
+
+def serve_signed_in(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    subjects: tuple[str, ...],
+    body: Callable[[int, dict[str, httpx2.Client]], None],
+    **outside: Any,
+) -> None:
+    """`board serve` over the environment on a loopback port while `body` runs with the port and, for each of
+    `subjects`, a client with that person signed in as a member of the login group."""
+
+    def run(port: int) -> None:
+        with ExitStack() as stack:
+            people = {
+                subject: stack.enter_context(signed_in(port, issuer, subject, (LOGIN_GROUP,))) for subject in subjects
+            }
+            body(port, people)
+
+    serve_on_loopback(build_directory, issuer, run, **outside)
 
 
 def serve_the_centre(
