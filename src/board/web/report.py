@@ -26,8 +26,8 @@ DESCRIPTION = (
     "Report to the centre every card of your account that still waits, by repository, item and hash, the repositories "
     "you read in full, each as owner/name, and what you could not cover: a repository, or one item of it. The centre "
     "removes your other cards of the repositories you read, keeps this report in place of your last one, adds to it "
-    "each repository you did not read of which it still holds a card that names this report's people, and answers how "
-    "many cards it removed."
+    "each repository you did not read of which it still holds a card of yours that names this report's people, and "
+    "answers how many cards it removed."
 )
 
 # Text that is not blank and holds no NUL character, which the store cannot keep.
