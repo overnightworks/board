@@ -31,7 +31,7 @@ from pydantic import SecretStr
 from board.messenger.inbox import Inbox, Line, Stopped
 from board.messenger.outage import MessengerEndedError
 from board.messenger.sweep import keep_reporting
-from board.tool_contract import ASK, REPORT_FRESH_FOR, REPORT_WAITING
+from board.tool_contract import ASK, CARD_HASH_DIFFERS, REPORT_FRESH_FOR, REPORT_WAITING
 from board.web.ask import ask_tool
 from board.web.centre import CENTRE
 from board.web.report import report_tool
@@ -304,21 +304,29 @@ def test_a_refusal_of_the_relayed_call_itself_ends_the_sweep_without_a_report(
 
 
 @pytest.mark.parametrize(
-    "content",
+    ("outcome", "code"),
     [
-        pytest.param("not JSON", id="no-json"),
-        pytest.param('{"card_hash": "abc"}', id="no-written"),
+        pytest.param(ToolOutcome("not JSON", is_error=False), "unusable", id="no-json-is-unusable"),
+        pytest.param(ToolOutcome('{"card_hash": "abc"}', is_error=False), "unusable", id="no-written-is-unusable"),
+        pytest.param(
+            ToolOutcome(json.dumps({"card_hash": "f" * 64, "written": True}), is_error=False),
+            "hash_differs",
+            id="kept-under-another-hash-is-hash-differs",
+        ),
+        pytest.param(
+            ToolOutcome(CARD_HASH_DIFFERS, is_error=True), "hash_differs", id="refused-for-its-hash-is-hash-differs"
+        ),
     ],
 )
-def test_an_ask_answered_with_no_card_hash_and_written_names_its_item_and_the_rest_is_reported(
-    sweeps: Sweeps, content: str
+def test_an_ask_board_does_not_confirm_names_its_item_and_the_rest_is_reported(
+    sweeps: Sweeps, outcome: ToolOutcome, code: str
 ) -> None:
     sent: list[JsonObject] = []
 
     def answer(name: str, arguments: JsonObject) -> Relayed[ToolOutcome] | RelayedCallRefusal:
         sent.append(arguments)
         if name == ASK and arguments["item"] == 7:
-            return Relayed(ToolOutcome(content, is_error=False), guarded=True)
+            return Relayed(outcome, guarded=True)
         return keeps_and_reports(name, arguments)
 
     sweeps.session.answer, sweeps.inbox = answer, TWO_LINES
@@ -328,7 +336,7 @@ def test_an_ask_answered_with_no_card_hash_and_written_names_its_item_and_the_re
     report = sent[-1]
     assert [card["item"] for card in cast("list[dict[str, object]]", report["waiting"])] == [8]
     assert report["incomplete"] == [{"repository": "owner/a", "item": 7}]
-    assert [line["code"] for line in lines.events("messenger.card_not_kept")] == ["unusable"]
+    assert [line["code"] for line in lines.events("messenger.card_not_kept")] == [code]
 
 
 def test_a_report_board_answers_with_a_tool_error_is_logged_by_code_alone_and_the_next_sweep_reports(
