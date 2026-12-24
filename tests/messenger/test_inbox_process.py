@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import sys
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,7 +16,7 @@ from board.config.settings import MESSENGER_PREFIX
 from board.messenger.inbox import Inbox, Stopped, read_inbox
 from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read, tool_result
 from tests.support.card import CARD_TEXT, card, card_line
-from tests.support.waiting import POLL_SECONDS, WAIT_SECONDS
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,13 +134,6 @@ def test_an_aco_that_answers_nothing_within_the_bound_is_ended(stand_in: AcoStan
     assert stand_in.left_processes() == []
 
 
-async def until(condition: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + WAIT_SECONDS
-    while not condition():
-        assert time.monotonic() < deadline, "the condition did not come about"
-        await asyncio.sleep(POLL_SECONDS)
-
-
 def test_a_cancel_while_an_aco_that_outlives_its_stdin_is_closed_ends_the_read_with_no_process_left(
     stand_in: AcoStandIn,
 ) -> None:
@@ -149,7 +141,7 @@ def test_a_cancel_while_an_aco_that_outlives_its_stdin_is_closed_ends_the_read_w
 
     async def cancelled_while_closing() -> None:
         reading = asyncio.create_task(read_inbox(seconds=WAIT_SECONDS))
-        await until(stand_in.stdin_ended)
+        await asyncio.to_thread(wait_for, stand_in.stdin_ended)
         reading.cancel()
         with pytest.raises(asyncio.CancelledError):
             await reading
