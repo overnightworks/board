@@ -1,8 +1,0 @@
-claim_id = "3ca77486f3154b688e859f1a80eaa170"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "9fe0da8574c929566da0fc68f861babe29d16aa0"
-branch = "claude/issue-90-3d-sharing-list"
-scope = [".github/workflows/ci.yml", "README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/words", "pyproject.toml", "src/board/config/settings.py", "src/board/host/app.py", "src/board/host/main.py", "src/board/host/mcp.py", "src/board/host/sharing_list.py", "src/board/web/calling.py", "src/board/web/centre.py", "src/board/web/words.py", "tests/config/test_settings.py", "tests/e2e/test_render_agents.py", "tests/host/test_app_sharing_list_migrated_database.py", "tests/host/test_main.py", "tests/host/test_mcp_start.py", "tests/support/mcp.py", "tests/support/serve.py", "tests/support/served_board.py", "tests/support/served_sharing_list.py", "tests/support/settings.py", "tests/support/sign_in.py", "uv.lock"]
-opened_commit = "f1b2555741c3756f6500e4684ca5ee6cc5438070"
-whole_reason = "The reader, the rule before its first list and the page that depends on it switch on together; half of it ends seats at every cold start."
