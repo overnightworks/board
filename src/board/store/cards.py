@@ -103,6 +103,30 @@ def keep_card(
         return connection.execute(statement).first() is not None
 
 
+def _held_outside(
+    connection: Connection,
+    account_id: str,
+    covered: Sequence[str],
+    listeners: Sequence[str],
+    concerned: Sequence[str],
+) -> Sequence[str]:
+    """The repositories outside `covered` of which the account holds a card that names all of `listeners` among its
+    listeners and all of `concerned` among its listeners and concerned, by name: only such a card may bring the name of
+    its repository to those people."""
+    statement = (
+        select(cards.c.repository)
+        .where(
+            cards.c.account_id == account_id,
+            cards.c.repository.not_in(covered),
+            cards.c.listeners.contains(list(listeners)),
+            (cards.c.listeners + cards.c.concerned).contains(list(concerned)),
+        )
+        .distinct()
+        .order_by(cards.c.repository)
+    )
+    return connection.execute(statement).scalars().all()
+
+
 def keep_report(
     engine: Engine,
     *,
@@ -134,27 +158,16 @@ def keep_report(
         )
         .returning(cards.c.card_hash)
     )
-    held_unread = (
-        select(cards.c.repository)
-        .where(
-            cards.c.account_id == account_id,
-            cards.c.repository.not_in([*read, *whole_repositories]),
-            # Only a card that names all the report's people may bring its repository's name to them.
-            cards.c.listeners.contains(list(listeners)),
-            (cards.c.listeners + cards.c.concerned).contains(list(concerned)),
-        )
-        .distinct()
-        .order_by(cards.c.repository)
-    )
     with database_errors_as_store_errors(), engine.begin() as connection:
         hold_seat(connection, account_id)
         removed = connection.execute(removal).all()
-        added = [(repository, None) for repository in connection.execute(held_unread).scalars()]
+        unread = _held_outside(connection, account_id, [*read, *whole_repositories], listeners, concerned)
+        entries = [*incomplete, *((repository, None) for repository in unread)]
         report = {
             "reported_at": reported_at,
             "incomplete": [
                 {"repository": repository} if item is None else {"repository": repository, "item": item}
-                for repository, item in [*incomplete, *added]
+                for repository, item in entries
             ],
             "listeners": list(listeners),
             "concerned": list(concerned),
