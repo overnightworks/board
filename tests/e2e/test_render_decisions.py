@@ -9,7 +9,7 @@ import itertools
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import DataHandler, OpenerDirector
 from uuid import uuid4
@@ -36,7 +36,7 @@ from tests.support.issuer_in_browser import become
 from tests.support.people import seed_account, seed_card, seed_report
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Iterator, Sequence
 
     from agents.turn import JsonObject
     from design.testing import Size
@@ -310,6 +310,13 @@ NOT_COVERED: tuple[JsonObject, ...] = ({"repository": "owner/personas"}, {"repos
 TIME_SHOWN = "TIME"
 
 
+class Gaps(TypedDict, total=False, closed=True):
+    """The values a sentence's gaps are filled with."""
+
+    time: str
+    names: str
+
+
 @dataclass(frozen=True)
 class Known:
     """What Board holds for one person, the report that names her and whether it holds a card for her, and `said`, the
@@ -319,7 +326,7 @@ class Known:
     report: Literal["none", "old", "fresh"]
     holds_card: bool
     not_covered: Sequence[JsonObject] = ()
-    gaps: Mapping[str, str] | None = None
+    gaps: Gaps | None = None
 
 
 def said_above_the_list(language: Language, known: Known, said: Key) -> re.Pattern[str]:
