@@ -121,7 +121,9 @@ def _require_redis_url_without_credentials(url: str) -> str:
 
 
 def _require_ip_address_or_host_name(host: str) -> str:
-    if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT:
+    # A client reads a name that ends in digits as an IPv4 address, so only `ip_address` decides on such a value.
+    ends_in_digits = host.rpartition(".")[2].isdigit()
+    if _HOST_NAME.fullmatch(host) and len(host) <= _HOST_NAME_LIMIT and not ends_in_digits:
         return host
     try:
         ip_address(host)

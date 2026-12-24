@@ -83,6 +83,7 @@ def the_line_main_ends_with() -> str:
         pytest.param(ORIGIN, "http://127.0.0.1:abc", f"{ORIGIN} is malformed", id="a-port-that-is-no-number"),
         pytest.param(ORIGIN, "http://127.0.0.1:99999", f"{ORIGIN} is malformed", id="a-port-out-of-range"),
         pytest.param(ORIGIN, "http://lo calhost:1", f"{ORIGIN} is malformed", id="a-space-in-the-host"),
+        pytest.param(ORIGIN, "http://1.2.3.999", f"{ORIGIN} is malformed", id="a-host-that-is-no-ipv4-address"),
         pytest.param(TOKEN_ENDPOINT, "the-realm", f"{TOKEN_ENDPOINT} is malformed", id="no-url"),
         pytest.param(SECRET_FILE, "centre-client.secret", f"{SECRET_FILE} is malformed", id="a-relative-path"),
     ],
