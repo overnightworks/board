@@ -1,8 +1,0 @@
-claim_id = "fc2bd7c5cab544c48cc2a582ee593665"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "9fe0da8574c929566da0fc68f861babe29d16aa0"
-branch = "claude/issue-274-messenger"
-scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "src/board/config/settings.py", "src/board/messenger", "tests/config/test_settings.py", "tests/messenger", "tests/support/messenger.py", "tests/support/stallable_proxy.py", "uv.lock"]
-opened_commit = "8c93f75e970a35363a0503983ee789450ecd12e3"
-whole_reason = "The command, its settings and its loop are one program; half of it cannot take a seat."
