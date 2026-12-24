@@ -206,8 +206,8 @@ async def keep_reporting(
     """Sweeps without end at Board's endpoint `url` as the account `client_id`, `read` answering the inbox; raises
     `MessengerEndedError` on a failure no wait mends."""
     while True:
-        started = clock()
         try:
+            started = clock()
             stopped = await _sweep(url, token, client_id, read=read, clock=clock, open_session=open_session)
         except MessengerEndedError, StartRefusedError:
             raise
