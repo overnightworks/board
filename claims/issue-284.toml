@@ -1,8 +1,0 @@
-claim_id = "78cbcde2176d4d8d8fec2d43ce85fe47"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "5688b52562818617779f47a45ee3f73e44b20324"
-branch = "claude/issue-284-end-listens-at-stop"
-scope = ["docs/ARCHITECTURE.md", "src/board/host", "tests/host", "tests/support"]
-opened_commit = "18460b0e54268eefc59b28b38774c90b34291b87"
-whole_reason = "The server, its composition and the test servers built on it change together."
