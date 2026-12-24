@@ -1,13 +1,14 @@
 """Board's `/mcp` composed by `board serve` over a migrated database: an admitted agent has an account of the kind
 agent afterwards, a seated account reads the centre's window, which serves present, and asks it a card, which the
-centre keeps once when the ask was told the whole present, and a refused caller or ask leaves the store as it was."""
+centre keeps once when the ask was told the whole present and, for an ask that carries a card hash, only under that
+hash, and a refused caller or ask leaves the store as it was."""
 
 import json
 from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from aco.card_contract import AskArguments, CardContractError, ask_arguments_schema
+from aco.card_contract import AskArguments, CardContractError, ask_arguments_schema, card_hash
 from agents.mcp_client.results import Relayed
 from agents.member import (
     STANDING_URI,
@@ -25,6 +26,7 @@ from agents.turn import Principal
 
 from board.config.settings import REDIS_URL_SETTING
 from board.host.main import main, serve
+from board.tool_contract import CARD_HASH_ARGUMENT, CARD_HASH_DIFFERS
 from board.web.ask import no_call_meta_text
 from board.web.centre import CENTRE
 from tests.support.calling import everyone_agrees
@@ -82,9 +84,11 @@ def test_an_agent_of_the_mcp_group_finds_the_ask_tool_and_has_one_account_of_the
         [ask] = [tool for tool in declared[0] if tool.name == "ask"]
         aco_arguments = ask_arguments_schema()
         declared_properties = cast("dict[str, object]", ask.parameters["properties"])
-        without_place = {name: schema for name, schema in declared_properties.items() if name != "place"}
-        assert "place" in declared_properties
-        assert without_place == aco_arguments["properties"]
+        own = {"place", CARD_HASH_ARGUMENT}
+        of_aco = {name: schema for name, schema in declared_properties.items() if name not in own}
+        assert own <= set(declared_properties)
+        assert of_aco == aco_arguments["properties"]
+        assert ask.parameters["properties"][CARD_HASH_ARGUMENT]["type"] == "string"
         assert ask.parameters["properties"]["place"]["const"] == CENTRE.id
         assert set(ask.parameters["required"]) == {"place", *cast("list[str]", aco_arguments["required"])}
         assert ask.parameters["additionalProperties"] == aco_arguments["additionalProperties"]
@@ -285,10 +289,10 @@ def test_the_same_card_again_answers_written_false_and_adds_no_row(
 
 
 def refusal_of(arguments: JsonObject) -> CardContractError:
-    """The refusal aco's contract raises for the `arguments` of an ask taken without their place."""
-    placeless = {name: value for name, value in arguments.items() if name != "place"}
+    """The refusal aco's contract raises for the `arguments` of an ask taken without the centre's own two."""
+    of_aco = {name: value for name, value in arguments.items() if name not in {"place", CARD_HASH_ARGUMENT}}
     with pytest.raises(CardContractError) as refused:
-        AskArguments.from_json(placeless)
+        AskArguments.from_json(of_aco)
     return refused.value
 
 
@@ -297,6 +301,10 @@ def refusal_of(arguments: JsonObject) -> CardContractError:
     [
         pytest.param({name: value for name, value in ask_arguments().items() if name != "asked_by"}, id="no-asked-by"),
         pytest.param(ask_arguments(card={**card(), "ruling": "A"}), id="a-card-with-a-ruling"),
+        pytest.param(
+            ask_arguments(card={**card(), "ruling": "A"}, card_hash="sha256:another"),
+            id="a-card-with-a-ruling-and-another-hash",
+        ),
     ],
 )
 def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no_card(
@@ -318,6 +326,63 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
     assert answer.answer.is_error
     assert answer.answer.content == str(refusal_of(arguments))
     assert migrated_database.rows(CARDS) == []
+
+
+def test_an_ask_with_its_cards_own_hash_is_kept_and_answers_it(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    own_hash = card_hash(card())
+    answers: list[Relayed[ToolOutcome]] = []
+
+    def ask(port: int) -> None:
+        answers.append(card_asked(issuer, mcp_url, port, ask_arguments(card_hash=own_hash)))
+
+    seat_the_agent(migrated_database)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+
+    [answer] = answers
+    assert written_of(answer)
+    assert json.loads(answer.answer.content)["card_hash"] == own_hash
+    assert [kept for (_, _, kept, *_) in migrated_database.rows(CARDS)] == [own_hash]
+
+
+@pytest.mark.parametrize(
+    "sent_hash",
+    [
+        pytest.param("sha256:another", id="another-hash"),
+        pytest.param(None, id="null"),
+        pytest.param(7, id="no-string"),
+    ],
+)
+@pytest.mark.parametrize(
+    "kept_before",
+    [pytest.param(False, id="into-an-empty-store"), pytest.param(True, id="against-the-card-already-kept")],
+)
+def test_an_ask_whose_card_hash_is_not_its_cards_is_refused_and_leaves_the_cards_as_they_were(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    *,
+    kept_before: bool,
+    sent_hash: str | int | None,
+) -> None:
+    cards_before: list[object] = []
+    answers: list[Relayed[ToolOutcome]] = []
+
+    def ask(port: int) -> None:
+        if kept_before:
+            assert written_of(card_asked(issuer, mcp_url, port))
+        cards_before.extend(migrated_database.rows(CARDS))
+        answers.append(card_asked(issuer, mcp_url, port, ask_arguments(card_hash=sent_hash)))
+
+    seat_the_agent(migrated_database)
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+
+    [answer] = answers
+    assert answer.answer == ToolOutcome(CARD_HASH_DIFFERS, is_error=True)
+    assert len(cards_before) == int(kept_before)
+    assert migrated_database.rows(CARDS) == cards_before
 
 
 @pytest.mark.parametrize(
