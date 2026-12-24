@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING, Final
 
 from agents.member_outcomes import (
     LISTEN_NOT_HONORED_CODE,
+    NETWORK_CODE,
+    CallFailure,
     StatusFailure,
     TokenStatusFailure,
     UnusableAnswer,
     jsonrpc_code,
-    status_code,
 )
 from mcp_types import INTERNAL_ERROR
 
@@ -53,16 +54,6 @@ def _is_waited_out(failure: Exception) -> bool:
             return True
 
 
-def _code_of(failure: Exception) -> str:
-    match failure:
-        case StatusFailure(status=status):
-            return status_code(status)
-        case UnusableAnswer(code=code):
-            return code
-        case _:
-            return "network"
-
-
 class Outage:
     """The waiting that runs, if one does: the code it logged last and how long the next wait is."""
 
@@ -74,10 +65,12 @@ class Outage:
         """The seconds to wait before the next try after a round that failed in `failures`; raises
         `MessengerEndedError` when one of them is no outage."""
         ending = next((failure for failure in failures if not _is_waited_out(failure)), None)
+        logged = ending or failures[0]
+        # The errors of a late answer are no `CallFailure` and have no code of their own.
+        code = logged.code if isinstance(logged, CallFailure) else NETWORK_CODE
         if ending is not None:
             peer = "the realm's token endpoint" if isinstance(ending, TokenStatusFailure) else "Board"
-            raise MessengerEndedError(f"a call to {peer} failed with {_code_of(ending)}, which no wait mends")
-        code = _code_of(failures[0])
+            raise MessengerEndedError(f"a call to {peer} failed with {code}, which no wait mends")
         if code != self._code:
             logger.warning("messenger.waiting", extra={"code": code})
             self._code = code
