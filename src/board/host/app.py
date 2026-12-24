@@ -47,10 +47,11 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
-    answer, the card keeper, the report keeper, the read of the cards that name a person as a listener, the holdings of
-    a person (made over what the centre holds about her), the sweep of expired sessions, the place store and the leases
-    it keeps, the accounts that hold a live session at a time under a session lifetime, the list of who shares places
-    with agents, and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
+    answer, the card keeper, the report keeper, the reads of the cards and of the reports that name a person as a
+    listener, the holdings of a person (made over what the centre holds about her), the sweep of expired sessions, the
+    place store and the leases it keeps, the accounts that hold a live session at a time under a session lifetime, the
+    list of who shares places with agents, and the centre's book of calls and seats, which `open_centre_book` opens as
+    one transaction.
     `require_schema` raises `StartRefusedError` for a store whose schema this image may not run on."""
 
     require_schema: Callable[[], None]
