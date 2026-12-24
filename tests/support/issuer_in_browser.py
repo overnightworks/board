@@ -4,6 +4,7 @@ server on loopback that answers the redirects the real issuer would send."""
 
 import json
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from ipaddress import ip_network
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
@@ -154,6 +155,14 @@ def become(page: Page, state: str) -> None:
         }""",
         state,
     )
+
+
+def paused_clock(page: Page) -> None:
+    """Puts `page` on a clock that stands until the test moves it, from before the page loads: no timer of the page
+    fires by surprise, and `performance.now()` stands with it."""
+    started = datetime.now(UTC)
+    page.clock.install(time=started)
+    page.clock.pause_at(started + timedelta(seconds=1))
 
 
 def answering(status: int, refusal: str | None = None) -> Callable[[BrowserRoute], None]:

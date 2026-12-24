@@ -1,14 +1,14 @@
 <script lang="ts">
     import { AccountMenu, type ThemeChoice } from "overnightworks-design";
     import { onMount, type Snippet } from "svelte";
-    import { invalidate, preloadCode } from "$app/navigation";
+    import { afterNavigate, invalidate, preloadCode } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import type { LayoutProps } from "./$types";
     import { applyThemeChoice, storedThemeChoice } from "#lib/theme.ts";
     import { LOGOUT_PATH } from "#lib/api/paths.ts";
     import { VIEW_TITLES, type View } from "./views.ts";
-    import { VIEW_DEPENDENCY } from "#lib/wire.ts";
+    import { leaveForSignIn, READ_AGAIN_MILLISECONDS, setReadNow, VIEW_DEPENDENCY } from "#lib/wire.ts";
 
     const { data, children }: LayoutProps & { children: Snippet } = $props();
 
@@ -32,10 +32,54 @@
         if (event.key === "Escape") menuOpen = false;
     }
 
-    // A view is read when it opens and again whenever the page becomes visible: no poll, no stream. Only the view's
-    // read runs again, so an outage leaves the account read, and with it the rail, as it was.
-    function readAgainWhenVisible(): void {
-        if (document.visibilityState === "visible") void invalidate(VIEW_DEPENDENCY);
+    // A view is read when it opens, again whenever the page becomes visible and, on Agents, a while after the last
+    // read settled. Only the view's read runs again, so an outage leaves the account read, and with it the rail, as it
+    // was. The loop lives here because a failed read replaces the view with its error words.
+    let newest = {};
+    let next: ReturnType<typeof setTimeout> | undefined;
+
+    function readLater(): void {
+        clearTimeout(next);
+        if (current("/(signed-in)/agents") === "page" && page.status !== 401) {
+            next = setTimeout(() => void readAgain(), READ_AGAIN_MILLISECONDS);
+        }
+    }
+
+    // Every repeated read runs here, and only the newest plans the next: SvelteKit drops the older of two reads.
+    async function readAgain(): Promise<void> {
+        if (document.visibilityState !== "visible") return;
+        const mine = (newest = {});
+        clearTimeout(next);
+        await invalidate(VIEW_DEPENDENCY);
+        if (mine === newest) readLater();
+    }
+
+    function leaveAnEndedSession(): void {
+        if (document.visibilityState === "visible" && page.status === 401) void leaveForSignIn();
+    }
+
+    // A read a person asked for: only then may an ended session sign in again.
+    async function readNow(): Promise<void> {
+        await readAgain();
+        leaveAnEndedSession();
+    }
+
+    setReadNow(readNow);
+
+    afterNavigate(() => {
+        leaveAnEndedSession();
+        readLater();
+    });
+
+    // A click on the entry of the view shown reads that view alone. SvelteKit would read the account too, and an outage
+    // would then take the rail and this loop with it.
+    function readInPlace(view: View): (event: MouseEvent) => void {
+        return (event) => {
+            const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+            if (opensElsewhere || current(view) === undefined) return;
+            event.preventDefault();
+            void readNow();
+        };
     }
 
     function current(view: View): "page" | undefined {
@@ -51,7 +95,7 @@
     <title>{data.words["home.title"]}</title>
 </svelte:head>
 <svelte:window onkeydown={closeOnEscape} onclick={closeOnOutsideClick} />
-<svelte:document onvisibilitychange={readAgainWhenVisible} />
+<svelte:document onvisibilitychange={() => void readNow()} />
 
 <aside class="rail" aria-label={data.words["brand.name"]}>
     <div class="brand">
@@ -65,7 +109,12 @@
         <b class="wordmark">{data.words["brand.name"]}</b>
     </div>
     <nav class="views" aria-label={data.words["nav.views"]}>
-        <a class="view" href={resolve("/(signed-in)/agents")} aria-current={current("/(signed-in)/agents")}>
+        <a
+            class="view"
+            href={resolve("/(signed-in)/agents")}
+            aria-current={current("/(signed-in)/agents")}
+            onclick={readInPlace("/(signed-in)/agents")}
+        >
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="tree">
                 <rect x="9" y="3" width="6" height="5" rx="1.3" />
                 <rect x="3" y="16" width="6" height="5" rx="1.3" />
@@ -74,7 +123,12 @@
             </svg>
             <span>{data.words[VIEW_TITLES["/(signed-in)/agents"]]}</span>
         </a>
-        <a class="view" href={resolve("/(signed-in)")} aria-current={current("/(signed-in)")}>
+        <a
+            class="view"
+            href={resolve("/(signed-in)")}
+            aria-current={current("/(signed-in)")}
+            onclick={readInPlace("/(signed-in)")}
+        >
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
                 <path class="note" d="M3.5 2.5h13a1 1 0 0 1 1 1V12l-5.5 5.5H3.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
                 <path class="mark" d="M7.8 7.2a2.2 2.2 0 1 1 3.2 2c-.6.3-1 .8-1 1.5M10 13.2v.1" />
