@@ -75,7 +75,8 @@ class Outage:
         `MessengerEndedError` when one of them is no outage."""
         ending = next((failure for failure in failures if not _is_waited_out(failure)), None)
         if ending is not None:
-            raise MessengerEndedError(f"a call failed with {_code_of(ending)}, which no wait mends")
+            peer = "the realm's token endpoint" if isinstance(ending, TokenStatusFailure) else "Board"
+            raise MessengerEndedError(f"a call to {peer} failed with {_code_of(ending)}, which no wait mends")
         code = _code_of(failures[0])
         if code != self._code:
             logger.warning("messenger.waiting", extra={"code": code})

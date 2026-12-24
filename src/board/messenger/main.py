@@ -2,6 +2,7 @@
 it cannot wait out ends it with one stderr line per cause and exit 1."""
 
 import asyncio
+import signal
 import sys
 from typing import TYPE_CHECKING, Never
 
@@ -32,6 +33,9 @@ def main(*, wait: Wait = asyncio.sleep, clock: Callable[[], float] = seconds_sin
         asyncio.run(_run(read_messenger_settings(), wait=wait, clock=clock))
     except (StartRefusedError, MessengerEndedError) as ended:
         sys.exit(str(ended))
+    except KeyboardInterrupt:
+        # Ctrl-C on a hand-run messenger is a stop, not a defect.
+        sys.exit(128 + signal.SIGINT)
 
 
 if __name__ == "__main__":

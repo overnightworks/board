@@ -24,6 +24,7 @@ from tests.support.messenger import MESSENGER_LOGGER, told
 pytestmark = pytest.mark.integration
 
 NO_ANSWER = Unreachable("the app did not answer")
+REALM = "the realm's token endpoint"
 
 
 @pytest.mark.parametrize(
@@ -50,22 +51,26 @@ def test_an_outage_is_waited_out(failure: Exception) -> None:
 
 
 @pytest.mark.parametrize(
-    ("failure", "code"),
+    ("failure", "peer", "code"),
     [
-        pytest.param(TokenStatusFailure(HTTPStatus.UNAUTHORIZED), "http_401", id="the-realm-refuses-the-client"),
-        pytest.param(TokenStatusFailure(HTTPStatus.BAD_REQUEST), "http_400", id="the-realm-refuses-the-grant"),
-        pytest.param(StatusFailure(HTTPStatus.BAD_REQUEST), "http_400", id="board-refuses-the-request"),
-        pytest.param(StatusFailure(HTTPStatus.FORBIDDEN), "http_403", id="board-refuses-the-account"),
-        pytest.param(UnusableAnswer(status_code(HTTPStatus.FOUND)), "http_302", id="a-redirect"),
-        pytest.param(UnusableAnswer(UNSUPPORTED_VERSION_CODE), "unsupported_version", id="no-shared-revision"),
-        pytest.param(UnusableAnswer(INVALID_ANSWER_CODE), "invalid_answer", id="an-unusable-answer"),
-        pytest.param(UnusableAnswer(jsonrpc_code(INVALID_PARAMS)), "jsonrpc_-32602", id="another-protocol-error"),
+        pytest.param(TokenStatusFailure(HTTPStatus.UNAUTHORIZED), REALM, "http_401", id="the-realm-refuses-the-client"),
+        pytest.param(TokenStatusFailure(HTTPStatus.BAD_REQUEST), REALM, "http_400", id="the-realm-refuses-the-grant"),
+        pytest.param(StatusFailure(HTTPStatus.BAD_REQUEST), "Board", "http_400", id="board-refuses-the-request"),
+        pytest.param(StatusFailure(HTTPStatus.FORBIDDEN), "Board", "http_403", id="board-refuses-the-account"),
+        pytest.param(UnusableAnswer(status_code(HTTPStatus.FOUND)), "Board", "http_302", id="a-redirect"),
+        pytest.param(UnusableAnswer(UNSUPPORTED_VERSION_CODE), "Board", "unsupported_version", id="no-shared-revision"),
+        pytest.param(UnusableAnswer(INVALID_ANSWER_CODE), "Board", "invalid_answer", id="an-unusable-answer"),
+        pytest.param(
+            UnusableAnswer(jsonrpc_code(INVALID_PARAMS)), "Board", "jsonrpc_-32602", id="another-protocol-error"
+        ),
     ],
 )
-def test_any_other_failure_ends_the_messenger_with_a_line_that_names_its_code(failure: Exception, code: str) -> None:
+def test_any_other_failure_ends_the_messenger_with_a_line_that_names_who_failed_and_how(
+    failure: Exception, peer: str, code: str
+) -> None:
     outage = Outage()
 
-    with pytest.raises(MessengerEndedError, match=code):
+    with pytest.raises(MessengerEndedError, match=f"to {peer} failed with {code}"):
         outage.next_wait([failure])
 
 

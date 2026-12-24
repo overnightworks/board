@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final
 
 from agents.http_client import policy_client
 from agents.mcp_client import KeptToken, claims_of, client_credentials_token
+from agents.member_outcomes import UnusableAnswer
 
 from board.config.secret_files import read_secret_file
 from board.config.settings import MESSENGER_SECRET_FILE_SETTING
@@ -32,14 +33,19 @@ def seconds_since_boot() -> float:
 
 async def _granted_token(client: httpx2.AsyncClient, settings: MessengerSettings) -> GrantedToken:
     """A token of the account, which names its owner. The secret is read for this one grant."""
-    granted = await client_credentials_token(
-        client,
-        str(settings.token_endpoint),
-        client_id=settings.client_id,
-        client_secret=read_secret_file(settings.client_secret_file, MESSENGER_SECRET_FILE_SETTING),
-        scope=settings.scope,
-    )
-    if claims_of(granted.value).owner is None:
+    try:
+        granted = await client_credentials_token(
+            client,
+            str(settings.token_endpoint),
+            client_id=settings.client_id,
+            client_secret=read_secret_file(settings.client_secret_file, MESSENGER_SECRET_FILE_SETTING),
+            scope=settings.scope,
+        )
+        owner = claims_of(granted.value).owner
+    except UnusableAnswer:
+        line = f"the realm's token endpoint granted no usable token for {settings.client_id}"
+        raise MessengerEndedError(line) from None
+    if owner is None:
         raise MessengerEndedError(f"the token of {settings.client_id} names no owner")
     return granted
 

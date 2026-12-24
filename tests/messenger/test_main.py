@@ -1,6 +1,7 @@
 """`board-messenger` from its settings to its first call: what ends it at once with one stderr line and exit 1, and
 how it keeps the token it mints from the secret file."""
 
+import signal
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -129,17 +130,22 @@ def test_an_unusable_secret_file_ends_it_before_any_grant(
 
 
 @pytest.mark.parametrize(
-    "owner",
-    [pytest.param(None, id="no-owner"), pytest.param("", id="an-empty-owner"), pytest.param(7, id="no-text")],
+    ("claims", "line"),
+    [
+        pytest.param({"agent_owner": None}, "names no owner", id="no-owner"),
+        pytest.param({"agent_owner": ""}, "names no owner", id="an-empty-owner"),
+        pytest.param({"agent_owner": 7}, "names no owner", id="an-owner-that-is-no-text"),
+        pytest.param({"agent_name": ""}, "the realm's token endpoint granted no usable token", id="a-malformed-token"),
+    ],
 )
-def test_a_token_that_names_no_owner_ends_it_before_any_call_to_board(
-    surroundings: Surroundings, owner: object
+def test_an_unusable_token_ends_it_before_any_call_to_board(
+    surroundings: Surroundings, claims: dict[str, object], line: str
 ) -> None:
-    surroundings.endpoint.claims = {"agent_owner": owner}
+    surroundings.endpoint.claims = claims
     surroundings.board.listen()
     surroundings.board.setblocking(False)
 
-    assert "names no owner" in the_line_main_ends_with()
+    assert line in the_line_main_ends_with()
     with pytest.raises(BlockingIOError):
         surroundings.board.accept()
 
@@ -150,6 +156,16 @@ def test_a_defect_leaves_it_as_a_crash_and_not_as_a_one_line_ending(surroundings
 
     with pytest.raises(RuntimeError, match="a defect"):
         main(wait=wait)
+
+
+def test_ctrl_c_ends_it_without_a_line(surroundings: Surroundings) -> None:
+    async def wait(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as ended:
+        main(wait=wait)
+
+    assert ended.value.code == 128 + signal.SIGINT
 
 
 def test_the_secret_file_is_read_at_each_mint_and_a_token_is_minted_anew_only_once_it_is_due(
