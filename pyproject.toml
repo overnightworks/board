@@ -194,10 +194,11 @@ type = "layers"
 containers = ["board"]
 # The host composes the app and starts the server; the web adapter serves the page
 # and the store keeps the Postgres and the Redis, and neither knows the other or anything above it.
-# The messenger is a program of its own beside the host. The settings and the secret files are the floor all of
-# them read. Nothing below the host imports it.
+# The messenger is a program of its own beside the host. The floor holds the settings and the secret files,
+# and beside them what a program that calls the tools shares with the web adapter. Nothing below the host
+# imports it.
 exhaustive = true
-layers = ["host | messenger", "web | store", "config"]
+layers = ["host | messenger", "web | store", "config | tool_contract"]
 
 # The layers alone would let the messenger import both.
 [[tool.importlinter.contracts]]
@@ -215,6 +216,13 @@ source_modules = ["board"]
 forbidden_modules = ["aco"]
 # The one allowed import: the ask tool reads aco's card contract.
 ignore_imports = ["board.web.ask -> aco"]
+
+[[tool.importlinter.contracts]]
+id = "tool-contract-imports-no-server"
+name = "What the tools' callers share imports no server framework and no aco"
+type = "forbidden"
+source_modules = ["board.tool_contract"]
+forbidden_modules = ["aco", "fastapi", "starlette"]
 
 [[tool.importlinter.contracts]]
 id = "redis-in-its-store"

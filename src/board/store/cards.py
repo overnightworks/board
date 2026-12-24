@@ -103,50 +103,80 @@ def keep_card(
         return connection.execute(statement).first() is not None
 
 
+def _held_outside(
+    connection: Connection,
+    account_id: str,
+    covered: Sequence[str],
+    listeners: Sequence[str],
+    concerned: Sequence[str],
+) -> Sequence[str]:
+    """The repositories outside `covered` of which the account holds a card that names all of `listeners` among its
+    listeners and all of `concerned` among its listeners and concerned, by name: only such a card may bring the name of
+    its repository to those people."""
+    statement = (
+        select(cards.c.repository)
+        .where(
+            cards.c.account_id == account_id,
+            cards.c.repository.not_in(covered),
+            cards.c.listeners.contains(list(listeners)),
+            (cards.c.listeners + cards.c.concerned).contains(list(concerned)),
+        )
+        .distinct()
+        .order_by(cards.c.repository)
+    )
+    return connection.execute(statement).scalars().all()
+
+
 def keep_report(
     engine: Engine,
     *,
     account_id: str,
     waiting: Sequence[tuple[str, int, str]],
     incomplete: Sequence[tuple[str, int | None]],
+    read: Sequence[str],
     listeners: Sequence[str],
     concerned: Sequence[str],
     reported_at: datetime,
 ) -> int:
-    """Removes the account's cards that `waiting` does not name by repository, item and hash, except those of a
-    repository (no item) or an item `incomplete` names, keeps the report in place of the account's earlier one, and
-    answers how many cards went, all in one transaction. An account without a seat changes nothing and fails. A database
-    that fails raises `StoreUnavailableError` or `SessionStoreError`."""
+    """Removes the account's cards of a repository of `read` that `waiting` does not name by repository, item and hash,
+    except those of a repository (no item) or an item `incomplete` names, keeps the report in place of the account's
+    earlier one, and answers how many cards went, all in one transaction. The kept report holds `incomplete` and then,
+    once each and by name, every other repository not in `read` of which the account still holds a card that names all
+    the report's people: every one of `listeners` among its listeners, every one of `concerned` among its listeners and
+    concerned. `read` itself is not kept. An account without a seat changes nothing and fails. A database that fails
+    raises `StoreUnavailableError` or `SessionStoreError`."""
     whole_repositories = [repository for repository, item in incomplete if item is None]
     single_items = [(repository, item) for repository, item in incomplete if item is not None]
     removal = (
         delete(cards)
         .where(
             cards.c.account_id == account_id,
+            cards.c.repository.in_(read),
             tuple_(cards.c.repository, cards.c.item, cards.c.card_hash).not_in(waiting),
             cards.c.repository.not_in(whole_repositories),
             tuple_(cards.c.repository, cards.c.item).not_in(single_items),
         )
         .returning(cards.c.card_hash)
     )
-    report = {
-        "reported_at": reported_at,
-        "incomplete": [
-            {"repository": repository} if item is None else {"repository": repository, "item": item}
-            for repository, item in incomplete
-        ],
-        "listeners": list(listeners),
-        "concerned": list(concerned),
-    }
-    replacement = (
-        insert(card_reports)
-        .values(account_id=account_id, **report)
-        .on_conflict_do_update(index_elements=[card_reports.c.account_id], set_=report)
-    )
     with database_errors_as_store_errors(), engine.begin() as connection:
         hold_seat(connection, account_id)
         removed = connection.execute(removal).all()
-        connection.execute(replacement)
+        unread = _held_outside(connection, account_id, [*read, *whole_repositories], listeners, concerned)
+        entries = [*incomplete, *((repository, None) for repository in unread)]
+        report = {
+            "reported_at": reported_at,
+            "incomplete": [
+                {"repository": repository} if item is None else {"repository": repository, "item": item}
+                for repository, item in entries
+            ],
+            "listeners": list(listeners),
+            "concerned": list(concerned),
+        }
+        connection.execute(
+            insert(card_reports)
+            .values(account_id=account_id, **report)
+            .on_conflict_do_update(index_elements=[card_reports.c.account_id], set_=report)
+        )
     return len(removed)
 
 

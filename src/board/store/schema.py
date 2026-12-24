@@ -124,7 +124,8 @@ card_reports = Table(
     metadata,
     Column("account_id", Text, ForeignKey(accounts.c.id, ondelete="CASCADE"), primary_key=True),
     Column("reported_at", DateTime(timezone=True), nullable=False),
-    # What the report could not cover, as sent: a repository, or one item of it.
+    # What the report could not cover, a repository or one item of it: the entries as sent, then each repository Board
+    # adds because the report did not read it and the account still holds a card of it that names the report's people.
     Column("incomplete", JSONB, nullable=False),
     # The ids of the people the turn's words reached and of every other person the request drew on.
     Column("listeners", ARRAY(Text), nullable=False),

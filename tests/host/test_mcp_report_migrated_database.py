@@ -5,16 +5,18 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 import pytest
+from aco.card_contract import MAXIMUM_ITEM, MINIMUM_ITEM
 from agents.mcp_client.results import Relayed
 from agents.member import RelayedCallRefusal
 from agents.member_outcomes import StatusFailure
 from agents.tools import ToolOutcome
 from webauth.ports import AccountKind
 
+from board.tool_contract import MOST_ENTRIES
 from board.web.ask import no_call_meta_text
 from tests.support.calling import (
     AGENT_NAME,
@@ -38,6 +40,7 @@ from tests.support.mcp import (
     seat_the_agent,
     tool_called_by,
     tool_relayed,
+    tools_declared_to,
 )
 from tests.support.people import (
     card_hash,
@@ -74,6 +77,8 @@ pytestmark = [
 ANOTHER_AGENT = "another-agent"
 PERSON_SUBJECT = "person-subject"
 ANOTHER_REPOSITORY = "owner/s"
+BOTH_REPOSITORIES = [CARD_REPOSITORY, ANOTHER_REPOSITORY]
+ANOTHER_LISTENER = "listener-clara"
 CARDS_HELD = "SELECT repository, item, account_id FROM cards ORDER BY repository, item"
 # The cards by the number a case names them with: the agent's two in one repository, another account's there, and the
 # agent's in another repository, whose item has the number of its first.
@@ -89,12 +94,32 @@ LEFT_OUT = object()  # The change that drops an argument from a report.
 HOLD_THE_SEAT_AS_A_KEEPING_WRITE = "SELECT account_id FROM centre_seats FOR KEY SHARE"
 
 
-def seed_the_four_cards(database: ScratchDatabase) -> None:
-    """The agent, seated, with its cards 1, 2 and 4, and another account with its card 3."""
+def seed_numbered_card(
+    database: ScratchDatabase,
+    number: int,
+    *,
+    listeners: tuple[str, ...] = (LISTENER,),
+    concerned: tuple[str, ...] = (CONCERNED,),
+) -> None:
+    """The card of `number`, naming `listeners` and `concerned`."""
+    repository, item, account_id = THE_FOUR_CARDS[number]
+    seed_card(database, account_id, item=item, repository=repository, listeners=listeners, concerned=concerned)
+
+
+def seed_the_four_cards(
+    database: ScratchDatabase,
+    *,
+    fourth_listeners: tuple[str, ...] = (LISTENER,),
+    fourth_concerned: tuple[str, ...] = (CONCERNED,),
+) -> None:
+    """The agent, seated, with its cards 1, 2 and 4, and another account with its card 3. Each card names the people
+    the calls send, the fourth `fourth_listeners` and `fourth_concerned`. The fourth is kept first, so the order the
+    cards were kept in is not the order of their repositories' names."""
     seat_the_agent(database)
     seed_account(database, ANOTHER_AGENT, kind=AccountKind.AGENT)
-    for repository, item, account_id in THE_FOUR_CARDS.values():
-        seed_card(database, account_id, item=item, repository=repository, listeners=[LISTENER])
+    seed_numbered_card(database, 4, listeners=fourth_listeners, concerned=fourth_concerned)
+    for number in (1, 2, 3):
+        seed_numbered_card(database, number)
 
 
 def waiting_for(*numbers: int) -> list[JsonObject]:
@@ -128,40 +153,114 @@ def a_report_sent(
 
 
 @pytest.mark.parametrize(
-    ("waiting", "incomplete", "left"),
+    ("read", "waiting", "incomplete", "left", "added"),
     [
-        pytest.param(waiting_for(1, 2, 4), [], [1, 2, 3, 4], id="naming-every-card-of-its-own-removes-none"),
-        pytest.param(waiting_for(1, 4), [], [1, 3, 4], id="removes-the-one-card-it-does-not-name"),
         pytest.param(
+            BOTH_REPOSITORIES,
+            waiting_for(1, 2, 4),
+            [],
+            [1, 2, 3, 4],
+            [],
+            id="naming-every-card-of-its-own-removes-none",
+        ),
+        pytest.param(
+            BOTH_REPOSITORIES, waiting_for(1, 4), [], [1, 3, 4], [], id="removes-the-one-card-it-does-not-name"
+        ),
+        pytest.param(
+            BOTH_REPOSITORIES,
             [{**waiting_for(1)[0], "card_hash": "sha256:changed"}, *waiting_for(2, 4)],
             [],
             [2, 3, 4],
+            [],
             id="removes-a-card-it-names-under-another-hash",
         ),
-        pytest.param([], [], [3], id="naming-nothing-removes-every-card-of-its-own-and-no-other-accounts"),
         pytest.param(
+            BOTH_REPOSITORIES,
+            [],
+            [],
+            [3],
+            [],
+            id="naming-nothing-removes-every-card-of-its-own-and-no-other-accounts",
+        ),
+        pytest.param(
+            BOTH_REPOSITORIES,
             [],
             [{"repository": ANOTHER_REPOSITORY}],
             [3, 4],
-            id="keeps-every-card-of-a-repository-it-could-not-cover",
+            [],
+            id="keeps-every-card-of-a-repository-it-read-and-could-not-cover-and-names-it-once",
         ),
         pytest.param(
+            BOTH_REPOSITORIES,
             [],
             [{"repository": CARD_REPOSITORY, "item": 1}],
             [1, 3],
+            [],
             id="keeps-the-card-of-an-item-it-could-not-cover",
         ),
         pytest.param(
+            BOTH_REPOSITORIES,
             waiting_for(1, 2, 4),
             [{"repository": CARD_REPOSITORY, "item": 9}],
             [1, 2, 3, 4],
+            [],
             id="keeps-a-gap-of-an-item-without-a-card",
         ),
         pytest.param(
+            BOTH_REPOSITORIES,
             [*waiting_for(1, 2, 4), {"repository": CARD_REPOSITORY, "item": 8, "card_hash": card_hash(8)}],
             [],
             [1, 2, 3, 4],
+            [],
             id="adds-no-card-it-names-that-board-does-not-hold",
+        ),
+        pytest.param(
+            [CARD_REPOSITORY],
+            waiting_for(1, 2),
+            [],
+            [1, 2, 3, 4],
+            [{"repository": ANOTHER_REPOSITORY}],
+            id="keeps-and-names-the-card-of-a-repository-it-did-not-read",
+        ),
+        pytest.param(
+            BOTH_REPOSITORIES,
+            waiting_for(1, 2),
+            [],
+            [1, 2, 3],
+            [],
+            id="removes-the-card-of-a-second-repository-it-read",
+        ),
+        pytest.param(
+            [],
+            [],
+            [],
+            [1, 2, 3, 4],
+            [{"repository": CARD_REPOSITORY}, {"repository": ANOTHER_REPOSITORY}],
+            id="having-read-nothing-removes-nothing-and-names-each-repository-once-by-name",
+        ),
+        pytest.param(
+            [CARD_REPOSITORY],
+            waiting_for(1, 2),
+            [{"repository": ANOTHER_REPOSITORY}],
+            [1, 2, 3, 4],
+            [],
+            id="adds-no-repository-it-already-names-whole",
+        ),
+        pytest.param(
+            [CARD_REPOSITORY],
+            waiting_for(1, 2),
+            [{"repository": ANOTHER_REPOSITORY, "item": 1}],
+            [1, 2, 3, 4],
+            [{"repository": ANOTHER_REPOSITORY}],
+            id="adds-a-repository-it-names-only-an-item-of-after-the-sent-entry",
+        ),
+        pytest.param(
+            [*BOTH_REPOSITORIES, "owner/t"],
+            waiting_for(1, 2, 4),
+            [],
+            [1, 2, 3, 4],
+            [],
+            id="adds-no-repository-it-read-that-board-holds-no-card-of",
         ),
     ],
 )
@@ -170,20 +269,129 @@ def test_a_report_removes_the_cards_of_its_account_that_it_does_not_name_and_kee
     build_directory: Path,
     issuer: FakeIssuer,
     mcp_url: str,
+    read: list[str],
     waiting: list[JsonObject],
     incomplete: list[JsonObject],
     left: list[int],
+    added: list[JsonObject],
 ) -> None:
     seed_the_four_cards(migrated_database)
     before = datetime.now(UTC)
 
-    removed = a_report_sent(build_directory, issuer, mcp_url, report_arguments(waiting, incomplete), (LISTENER,))
+    arguments = report_arguments(waiting, incomplete, read)
+
+    removed = a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
 
     assert removed == len(THE_FOUR_CARDS) - len(left)
     assert sorted(migrated_database.rows(CARDS_HELD)) == sorted(THE_FOUR_CARDS[number] for number in left)
     [(account_id, reported_at, *kept)] = reports_held(migrated_database)
-    assert (account_id, kept) == (AGENT_SUBJECT, [incomplete, [LISTENER], [CONCERNED]])
+    assert (account_id, kept) == (AGENT_SUBJECT, [[*incomplete, *added], [LISTENER], [CONCERNED]])
     assert before <= reported_at <= datetime.now(UTC)
+
+
+def test_a_report_neither_removes_nor_names_a_repository_that_only_another_account_holds_a_card_of(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seat_the_agent(migrated_database)
+    seed_account(migrated_database, ANOTHER_AGENT, kind=AccountKind.AGENT)
+    seed_numbered_card(migrated_database, 3)
+    seed_numbered_card(migrated_database, 4)
+    arguments = report_arguments(waiting_for(4), read=[ANOTHER_REPOSITORY])
+
+    removed = a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert removed == 0
+    assert sorted(migrated_database.rows(CARDS_HELD)) == sorted([THE_FOUR_CARDS[3], THE_FOUR_CARDS[4]])
+    [(_, _, incomplete, *_)] = reports_held(migrated_database)
+    assert incomplete == []
+
+
+@pytest.mark.parametrize(
+    ("card_listeners", "card_concerned", "added"),
+    [
+        pytest.param((LISTENER,), (CONCERNED,), [], id="a-listener-of-the-report-the-card-does-not-name"),
+        pytest.param(
+            (LISTENER,), (ANOTHER_LISTENER, CONCERNED), [], id="a-listener-of-the-report-the-card-only-concerns"
+        ),
+        pytest.param(
+            (LISTENER, ANOTHER_LISTENER), (), [], id="a-concerned-person-of-the-report-the-card-does-not-name"
+        ),
+        pytest.param(
+            (LISTENER, ANOTHER_LISTENER, CONCERNED),
+            (),
+            [{"repository": ANOTHER_REPOSITORY}],
+            id="a-concerned-person-of-the-report-the-card-lists-as-a-listener",
+        ),
+    ],
+)
+def test_a_report_names_a_repository_it_did_not_read_only_where_the_held_card_names_all_its_people(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    card_listeners: tuple[str, ...],
+    card_concerned: tuple[str, ...],
+    added: list[JsonObject],
+) -> None:
+    seed_the_four_cards(migrated_database, fourth_listeners=card_listeners, fourth_concerned=card_concerned)
+    arguments = report_arguments(waiting_for(1, 2), read=[CARD_REPOSITORY])
+
+    removed = a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER, ANOTHER_LISTENER))
+
+    assert removed == 0
+    assert sorted(migrated_database.rows(CARDS_HELD)) == sorted(THE_FOUR_CARDS.values())
+    [(_, _, incomplete, *_)] = reports_held(migrated_database)
+    assert incomplete == added
+
+
+def test_a_report_of_the_most_entries_in_every_list_is_kept_and_removes_the_card_it_leaves_out(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_the_four_cards(migrated_database)
+    others = range(MOST_ENTRIES - len(BOTH_REPOSITORIES))
+    read = [*BOTH_REPOSITORIES, *(f"owner/read-{number}" for number in others)]
+    waiting: list[JsonObject] = [
+        *waiting_for(1, 4),
+        *({"repository": CARD_REPOSITORY, "item": 100 + number, "card_hash": card_hash(number)} for number in others),
+    ]
+    # Whole repositories and single items in turn, which the removal binds in different ways.
+    incomplete: list[JsonObject] = [
+        {"repository": f"owner/gap-{number}", **({"item": number} if number % 2 else {})}
+        for number in range(MOST_ENTRIES)
+    ]
+    assert [len(entries) for entries in (read, waiting, incomplete)] == [MOST_ENTRIES] * 3
+
+    removed = a_report_sent(build_directory, issuer, mcp_url, report_arguments(waiting, incomplete, read), (LISTENER,))
+
+    assert removed == 1
+    assert sorted(migrated_database.rows(CARDS_HELD)) == sorted(THE_FOUR_CARDS[number] for number in (1, 3, 4))
+    [(_, _, kept, *_)] = reports_held(migrated_database)
+    assert kept == incomplete
+
+
+def test_the_endpoint_declares_the_place_and_three_bounded_lists_as_required_and_offers_no_null(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    declared: list[JsonObject] = []
+
+    def discover(port: int) -> None:
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        [report] = [tool for tool in tools_declared_to(port, mcp_url, token) if tool.name == "report_waiting"]
+        declared.append(report.parameters)
+
+    serve_on_loopback(build_directory, issuer, discover)
+
+    [parameters] = declared
+    lists = ("waiting", "incomplete", "read")
+    properties = cast("dict[str, JsonObject]", parameters["properties"])
+    assert set(cast("list[str]", parameters["required"])) == {"place", *lists}
+    assert [properties[name]["maxItems"] for name in lists] == [MOST_ENTRIES] * len(lists)
+    for name, item_is_required in (("waiting", True), ("incomplete", False)):
+        entry = cast("JsonObject", properties[name]["items"])
+        item = cast("dict[str, JsonObject]", entry["properties"])["item"]
+        assert (item["type"], item["minimum"], item["maximum"]) == ("integer", MINIMUM_ITEM, MAXIMUM_ITEM)
+        assert ("item" in cast("list[str]", entry["required"])) is item_is_required
+    assert "null" not in json.dumps(parameters)
 
 
 def test_a_later_report_replaces_the_one_board_kept(
@@ -225,23 +433,33 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
     ("seated", "token_claims", "arguments", "meta", "refusal"),
     [
         pytest.param(
-            False, None, report_arguments(), people_meta(), RelayedCallRefusal.NOT_HELD, id="an-account-without-a-seat"
+            False,
+            None,
+            report_arguments(read=[CARD_REPOSITORY]),
+            people_meta(),
+            RelayedCallRefusal.NOT_HELD,
+            id="an-account-without-a-seat",
         ),
         pytest.param(
             True,
             None,
-            report_arguments(place="elsewhere"),
+            report_arguments(read=[CARD_REPOSITORY], place="elsewhere"),
             people_meta(),
             RelayedCallRefusal.NOT_HELD,
             id="a-place-it-has-no-seat-at",
         ),
         pytest.param(
-            True, None, report_arguments(place=7), people_meta(), HTTPStatus.BAD_REQUEST, id="no-text-as-the-place"
+            True,
+            None,
+            report_arguments(read=[CARD_REPOSITORY], place=7),
+            people_meta(),
+            HTTPStatus.BAD_REQUEST,
+            id="no-text-as-the-place",
         ),
         pytest.param(
             True,
             None,
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             None,
             ToolOutcome(no_call_meta_text("report_waiting"), is_error=True),
             id="no-call-meta",
@@ -249,7 +467,7 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         pytest.param(
             True,
             {"sub": PERSON_SUBJECT, "azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP, MCP_GROUP]},
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             people_meta(),
             RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT,
             id="a-persons-token",
@@ -257,7 +475,7 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         pytest.param(
             True,
             None,
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             people_meta(told_present=()),
             RelayedCallRefusal.AUDIENCE_CHANGED,
             id="told-a-present-that-misses-someone",
@@ -326,6 +544,18 @@ def a_waiting_card(**changes: str | int | None) -> list[JsonObject]:
         pytest.param(
             {"waiting": a_waiting_card(repository="owner/a\x00")}, "waiting.0.repository", id="a-nul-character"
         ),
+        pytest.param({"read": LEFT_OUT}, "read", id="read-left-out"),
+        pytest.param({"read": "everything"}, "read", id="read-is-no-list"),
+        pytest.param({"read": [" "]}, "read.0", id="a-blank-repository-read"),
+        pytest.param({"read": [None]}, "read.0", id="a-null-repository-read"),
+        pytest.param({"read": ["owner/a\x00"]}, "read.0", id="a-nul-character-in-a-repository-read"),
+        pytest.param({"waiting": waiting_for(1) * (MOST_ENTRIES + 1)}, "waiting", id="more-cards-than-the-most"),
+        pytest.param(
+            {"incomplete": [{"repository": ANOTHER_REPOSITORY}] * (MOST_ENTRIES + 1)},
+            "incomplete",
+            id="more-gaps-than-the-most",
+        ),
+        pytest.param({"read": [CARD_REPOSITORY] * (MOST_ENTRIES + 1)}, "read", id="more-repositories-than-the-most"),
     ],
 )
 def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_keeps_no_report(
@@ -339,7 +569,7 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     answers: list[Relayed[ToolOutcome]] = []
     held_before = seeded_with_a_report(migrated_database, seated=True)
 
-    changed = {**report_arguments(), **changes}
+    changed = {**report_arguments(read=[CARD_REPOSITORY]), **changes}
     arguments = {name: value for name, value in changed.items() if value is not LEFT_OUT}
 
     def report(port: int) -> None:
@@ -350,12 +580,13 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     [answer] = answers
     assert answer.answer.is_error
     assert f"{named} (" in answer.answer.content
+    assert "owner/" not in answer.answer.content
     assert cards_and_reports_held(migrated_database) == held_before
 
 
 KEEPING_CALLS = [
     pytest.param("ask", ask_arguments(), id="ask"),
-    pytest.param("report_waiting", report_arguments(), id="report"),
+    pytest.param("report_waiting", report_arguments(read=[CARD_REPOSITORY]), id="report"),
 ]
 
 

@@ -23,6 +23,7 @@ from agents.mcp_server.route_call import tell_answer_parties
 from agents.member import AnswerParties
 from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome
 
+from board.tool_contract import ASK, PLACE_ARGUMENT
 from board.web.centre import CENTRE
 
 if TYPE_CHECKING:
@@ -32,12 +33,10 @@ if TYPE_CHECKING:
     from agents.turn import JsonObject
 
 __all__ = [
-    "ASK",
     "DESCRIPTION",
     "MAXIMUM_ITEM",
     "MINIMUM_ITEM",
     "OPTION_LETTERS",
-    "PLACE_ARGUMENT",
     "KeepingCall",
     "KeepsCard",
     "ask_tool",
@@ -52,8 +51,6 @@ def no_call_meta_text(tool: str) -> str:
     return f"{tool} needs the call's meta with its listeners and concerned"
 
 
-ASK = "ask"
-PLACE_ARGUMENT = "place"
 DESCRIPTION = (
     "Ask the centre a decision card for an item of a repository. It answers the card's hash and whether the card was "
     "new; the same card asked again is kept once."
