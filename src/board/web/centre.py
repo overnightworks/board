@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Protocol, override
+from typing import TYPE_CHECKING, Literal, Protocol, get_args, override
 
 from agents.calling import NO_BOOK_ENTRY, OwnerAt, after_send_away, expired, forget_told, owner_left, standing
 from agents.mcp_server import Caller, PlaceStoreError
@@ -47,7 +47,9 @@ if TYPE_CHECKING:
     from agents.member import MemberResourceRecord, Standing
     from agents.sharing import SharingList
 
-CENTRE = PlaceRef(kind="centre", id="centre")
+# The id a call names the centre by, as a type a record of its arguments can require.
+CentreId = Literal["centre"]
+CENTRE = PlaceRef(kind="centre", id=get_args(CentreId)[0])
 # How long the book keeps a call that ended without a seat, and with it the inviter's id, for the inviter's row. It
 # exceeds the span the page shows the outcome plus its poll interval, or the row drops the outcome early.
 TOLD_FOR = timedelta(seconds=60)

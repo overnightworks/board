@@ -6,14 +6,13 @@ token, never from an argument."""
 import json
 from typing import TYPE_CHECKING, Annotated, Protocol, cast
 
-from agents.mcp_server.route_call import ARGUMENTS_REFUSED_TEXT
 from agents.member import member_arguments
 from agents.tools import ToolOutcome, tool_parameters
 from agents.turn import StrictModel, UnicodeText
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, field_validator
 
 from board.tool_contract import MOST_ENTRIES, REPORT_WAITING, ReportAnswer
-from board.web.ask import MAXIMUM_ITEM, MINIMUM_ITEM, KeepingCall, keeping_tool
+from board.web.ask import MAXIMUM_ITEM, MINIMUM_ITEM, AtTheCentre, KeepingCall, keeping_tool
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -75,6 +74,10 @@ class ReportArguments(StrictModel):
     read: Annotated[tuple[_Named, ...], _AT_MOST]
 
 
+class _ReportCall(ReportArguments, AtTheCentre):
+    """The whole call of a report, as the front checks it."""
+
+
 class KeepsReport[Answer](Protocol):
     """Removes the account's cards of a repository of `read` that neither wait nor fall under what the report could not
     cover, an entry without an item being a whole repository, and keeps the report with the ids of its listeners and
@@ -94,20 +97,11 @@ class KeepsReport[Answer](Protocol):
     ) -> Answer: ...
 
 
-def _refused_text(refusal: ValidationError) -> str:
-    """Each failing argument by its path and the kind of its failure, and no value."""
-    failures = {f"{'.'.join(map(str, failure['loc']))} ({failure['type']})" for failure in refusal.errors()}
-    return f"{ARGUMENTS_REFUSED_TEXT}: {', '.join(sorted(failures))}"
-
-
 def report_tool(keep: KeepsReport[Awaitable[int]], now: Callable[[], datetime]) -> PersonTool:
     """The tool that keeps a report through `keep` at the time `now` tells."""
 
     async def report(call: KeepingCall) -> ToolOutcome:
-        try:
-            reported = member_arguments(ReportArguments, call.arguments)
-        except ValidationError as refusal:
-            return ToolOutcome(_refused_text(refusal), is_error=True)
+        reported = member_arguments(ReportArguments, call.arguments)
         removed = await keep(
             account_id=call.account_id,
             waiting=[(card.repository, card.item, card.card_hash) for card in reported.waiting],
@@ -119,4 +113,4 @@ def report_tool(keep: KeepsReport[Awaitable[int]], now: Callable[[], datetime]) 
         )
         return ToolOutcome(json.dumps(ReportAnswer(removed=removed).model_dump()), is_error=False)
 
-    return keeping_tool(REPORT_WAITING, DESCRIPTION, tool_parameters(ReportArguments), report)
+    return keeping_tool(REPORT_WAITING, DESCRIPTION, tool_parameters(ReportArguments), report, _ReportCall)
