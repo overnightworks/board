@@ -1,8 +1,0 @@
-claim_id = "a3f33c1a6ed84ee58405df2853f9f068"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "5688b52562818617779f47a45ee3f73e44b20324"
-branch = "claude/issue-279-a2-slice-1b-what-board-knows"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/words", "frontend/src/routes/(signed-in)/+page.svelte", "frontend/src/routes/(signed-in)/+page.ts", "src/board/host/app.py", "src/board/host/main.py", "src/board/store/cards.py", "src/board/tool_contract.py", "src/board/web/decisions.py", "src/board/web/words.py", "tests/e2e/test_render_decisions.py", "tests/e2e/test_render_languages.py", "tests/e2e/test_signed_in_page.py", "tests/host/test_app.py", "tests/host/test_app_cards_migrated_database.py", "tests/support/sign_in.py"]
-opened_commit = "a2bac7e84f3a940322385d7d9f6938455d9d872d"
-whole_reason = "The read and the sentences that depend on it switch on together; the read alone has no reader."
