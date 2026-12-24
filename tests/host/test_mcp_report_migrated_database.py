@@ -113,12 +113,13 @@ def seed_the_four_cards(
     fourth_concerned: tuple[str, ...] = (CONCERNED,),
 ) -> None:
     """The agent, seated, with its cards 1, 2 and 4, and another account with its card 3. Each card names the people
-    the calls send, the fourth `fourth_listeners` and `fourth_concerned`."""
+    the calls send, the fourth `fourth_listeners` and `fourth_concerned`. The fourth is kept first, so the order the
+    cards were kept in is not the order of their repositories' names."""
     seat_the_agent(database)
     seed_account(database, ANOTHER_AGENT, kind=AccountKind.AGENT)
+    seed_numbered_card(database, 4, listeners=fourth_listeners, concerned=fourth_concerned)
     for number in (1, 2, 3):
         seed_numbered_card(database, number)
-    seed_numbered_card(database, 4, listeners=fourth_listeners, concerned=fourth_concerned)
 
 
 def waiting_for(*numbers: int) -> list[JsonObject]:
