@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from board.web.account import ACCOUNT_PATH
 from board.web.words import text
 from tests.support.calling import a_person_leaves
-from tests.support.issuer_in_browser import answering, become
+from tests.support.issuer_in_browser import FRAME_MILLISECONDS, answering, become, paused_clock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -143,34 +143,70 @@ def test_a_switch_of_view_after_the_session_ended_goes_to_sign_in_and_back_to_th
 
 
 @pytest.mark.parametrize(
-    ("address", "current", "status"),
+    ("address", "current", "status", "loaded", "error_words"),
     [
-        pytest.param("/", "decisions.title", 500, id="decisions-an-error"),
-        pytest.param("/agents", "agents.title", 500, id="agents-an-error"),
-        pytest.param("/agents", "agents.title", 409, id="agents-a-refusal-to-try-again"),
+        pytest.param("/", "decisions.title", 500, "decisions.gap", "error.read", id="decisions-an-error"),
+        pytest.param("/agents", "agents.title", 500, "agents.none", "agents.unread", id="agents-an-error"),
+        pytest.param(
+            "/agents", "agents.title", 409, "agents.none", "agents.unread", id="agents-a-refusal-to-try-again"
+        ),
     ],
 )
 def test_a_failed_read_of_the_view_keeps_the_rail_and_the_next_visible_read_brings_the_view_back(
-    home: Page, board: RunningBoard, language: Language, address: str, current: Key, status: int
+    home: Page,
+    board: RunningBoard,
+    language: Language,
+    address: str,
+    current: Key,
+    status: int,
+    loaded: Key,
+    error_words: Key,
 ) -> None:
     home.goto(f"{board.origin}{address}")
-    gap = home.get_by_text(text(language, "agents.gap" if address == "/agents" else "decisions.gap"))
-    expect(gap).to_be_visible()
+    view = home.get_by_text(text(language, loaded))
+    expect(view).to_be_visible()
     home.route("**/api/**", answering(status, "try-again"))
 
     become(home, "visible")
 
-    expect(home.get_by_role("alert")).to_have_text(text(language, "error.read"))
+    expect(home.get_by_role("alert")).to_have_text(text(language, error_words))
     expect(home.get_by_role("heading", level=1)).to_have_text(text(language, current))
     expect(home.get_by_role("navigation", name=text(language, "nav.views"))).to_be_visible()
     expect(home.get_by_role("button", name="anna")).to_be_visible()
-    expect(gap).to_have_count(0)
+    expect(view).to_have_count(0)
 
     home.unroute("**/api/**")
     become(home, "visible")
 
-    expect(gap).to_be_visible()
+    expect(view).to_be_visible()
     expect(home.get_by_role("alert")).to_have_count(0)
+
+
+@pytest.mark.parametrize(
+    "opened", [pytest.param("/", id="opened-directly"), pytest.param("/agents", id="switched-to-from-agents")]
+)
+def test_the_decisions_view_reads_nothing_by_the_clock(
+    sessions: SignedInSessions, board: RunningBoard, language: Language, opened: str
+) -> None:
+    # A clock stands for its whole context, so this test has one of its own.
+    with sessions.context("subject-signed-in-page", language) as context:
+        page = context.new_page()
+        paused_clock(page)
+        page.goto(f"{board.origin}{opened}")
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        if opened != "/":
+            page.get_by_role("link", name=text(language, "decisions.title")).click()
+            page.clock.fast_forward(FRAME_MILLISECONDS)
+            expect(page.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
+            page.wait_for_load_state("networkidle")
+        asked: list[str] = []
+        page.on("request", lambda request: asked.append(request.url))
+
+        page.clock.fast_forward(60_000)
+        page.evaluate("() => fetch('/health').then(answer => answer.text())")
+
+        assert asked == [f"{board.origin}/health"]
 
 
 def test_on_a_phone_the_two_views_share_the_tab_bar_at_the_foot_equally_and_the_account_is_in_the_top_bar(

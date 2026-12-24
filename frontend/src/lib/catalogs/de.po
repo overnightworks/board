@@ -19,8 +19,12 @@ msgctxt "agents.title"
 msgid "Agenten"
 msgstr ""
 
-msgctxt "agents.gap"
-msgid "Wenn du einen Agenten gerufen hast, lade die Seite neu, um zu sehen, ob er da ist."
+msgctxt "agents.none"
+msgid "Gerade ist kein Agent hier, und keiner ist da, den du rufen kannst."
+msgstr ""
+
+msgctxt "agents.unread"
+msgid "Das konnte gerade nicht geladen werden. Board versucht es gleich noch einmal."
 msgstr ""
 
 msgctxt "agents.seated"

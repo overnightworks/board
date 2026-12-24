@@ -4,18 +4,19 @@ the call and the send-away themselves. Agents decides each agent's row and each 
 reason. Beside the rows the answer lists every agent that sits, with the days its runner keeps what it remembers, for
 whoever is admitted to the stay.
 
-A person's rows depend on facts that change under them: their group membership, which is read fresh from the issuer at
-each call (one refresh grant of their session), who is present, where an agent's owner is, which agents listen on their
-standing, which agents sit, and the book of calls. The control lists the agents that listen and the agents that sit,
-each seated one by the name its seat keeps. Every read and every press runs the centre's frame (`board.web.centre`):
-under the row locks of the listed and the seated agents it ends the stays that must end, settles the book and decides
-the press over the seats that remain, and writes what changed in one transaction that reads the seats after the locks,
-then wakes the agents whose standing or window changed; a send-away ends the stay in that transaction. While an agent
-sits, a person is present only once admitted to its stay, which her first act on a list that knows her yes does, and a
-person who is not known yes is refused every route, press or read, with `not-known-yes`. Before the first valid list
-of who shares places with agents a read and a call are refused try-again, and a send-away takes effect for its agent
-alone, answered with no row and nobody who sits. The readers of those facts are the app's, installed on it by
-`install_calling`."""
+A person's rows depend on facts that change under them: their group membership, who is present, where an agent's owner
+is, which agents listen on their standing, which agents sit, and the book of calls. The membership is read fresh from
+the issuer at each press (one refresh grant of their session) and judges it; a read of the control shows by the set held
+from an earlier read for at most five minutes (`board.web.held_groups`). The control lists the agents that listen and
+the agents that sit, each seated one by the name its seat keeps. Every read and every press runs the centre's frame
+(`board.web.centre`): under the row locks of the listed and the seated agents it ends the stays that must end, settles
+the book and decides the press over the seats that remain, and writes what changed in one transaction that reads the
+seats after the locks, then wakes the agents whose standing or window changed; a send-away ends the stay in that
+transaction. While an agent sits, a person is present only once admitted to its stay, which her first act on a list that
+knows her yes does, and a person who is not known yes is refused every route, press or read, with `not-known-yes`.
+Before the first valid list of who shares places with agents a read and a call are refused try-again, and a send-away
+takes effect for its agent alone, answered with no row and nobody who sits. The readers of those facts are the app's,
+installed on it by `install_calling`."""
 
 import logging
 from dataclasses import dataclass
@@ -75,9 +76,9 @@ if TYPE_CHECKING:
     from agents.calling import BookEntry, Offer
     from agents.member import MemberFacts
     from fastapi import FastAPI
-    from starlette.requests import HTTPConnection
 
     from board.web.centre import CentreBook, Change, Seat, Settled, Snapshot
+    from board.web.held_groups import HeldGroups
 
 CENTRE_AGENTS_PATH = f"{API_PREFIX}centre/agents"
 CENTRE_AGENT_CALL_PATH = f"{CENTRE_AGENTS_PATH}/{{key}}/call"
@@ -161,12 +162,12 @@ class _Pressed:
 
 @dataclass(frozen=True)
 class CallingReaders:
-    """What the route reads at each call, each of the app's stores: `groups_of` the group paths the issuer holds now for
-    the session of a connection, `listeners` the principals that listen on their standing, `member_facts` the owner and
-    name each holds beside its lease, `centre` what an act on the centre's book reads and runs, and `row_key` the
-    opaque key of an agent's account."""
+    """What the route reads at each call, each of the app's stores: `groups` the callers groups of a person, fresh from
+    the issuer or held from an earlier read, `listeners` the principals that listen on their standing, `member_facts`
+    the owner and name each holds beside its lease, `centre` what an act on the centre's book reads and runs, and
+    `row_key` the opaque key of an agent's account."""
 
-    groups_of: Callable[[HTTPConnection], Awaitable[frozenset[str] | AccessTokenRefusal]]
+    groups: HeldGroups
     listeners: Callable[[], Awaitable[frozenset[Principal]]]
     member_facts: Callable[[Collection[Principal]], Awaitable[Mapping[Principal, MemberFacts]]]
     centre: CentreActs
@@ -187,7 +188,7 @@ def calling_readers(request: Request) -> CallingReaders:
 class _Reads:
     """What a press or a read gets before its transaction: the snapshot of the time, the live accounts and the list,
     each listening agent by its account's id with the owner and name its lease carries, the issuer of every principal,
-    the person asking and the groups the issuer holds them in now."""
+    the person asking and the groups the read or the press goes by."""
 
     issuer: str
     snapshot: Snapshot
@@ -421,8 +422,10 @@ def _try_again(*, why: str) -> JSONResponse:
 async def _answered(
     request: Request, user: AuthenticatedUser, readers: CallingReaders, *, pressed: _Pressed | None
 ) -> CentreAgentsAnswer | JSONResponse:
+    # A press judges a right, so it never goes by a held set.
+    read_groups = readers.groups.shown if pressed is None else readers.groups.fresh
     try:
-        groups = await readers.groups_of(request)
+        groups = await read_groups(user.id, request)
         if isinstance(groups, AccessTokenRefusal):
             if groups.reason is AccessTokenRefusalReason.ISSUER_UNAVAILABLE:
                 return _try_again(why=groups.reason.value)

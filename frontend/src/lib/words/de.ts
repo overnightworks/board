@@ -7,7 +7,8 @@ export type Words = {
     readonly "brand.name": string;
     readonly "nav.views": string;
     readonly "agents.title": string;
-    readonly "agents.gap": string;
+    readonly "agents.none": string;
+    readonly "agents.unread": string;
     readonly "agents.seated": string;
     readonly "decisions.title": string;
     readonly "decisions.gap": string;
@@ -34,7 +35,8 @@ export const words: Words = {
     "brand.name": "HQ",
     "nav.views": "Ansichten",
     "agents.title": "Agenten",
-    "agents.gap": "Wenn du einen Agenten gerufen hast, lade die Seite neu, um zu sehen, ob er da ist.",
+    "agents.none": "Gerade ist kein Agent hier, und keiner ist da, den du rufen kannst.",
+    "agents.unread": "Das konnte gerade nicht geladen werden. Board versucht es gleich noch einmal.",
     "agents.seated": "Gerade hier",
     "decisions.title": "Entscheidungen",
     "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
