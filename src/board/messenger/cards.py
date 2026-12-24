@@ -13,10 +13,13 @@ if TYPE_CHECKING:
 
 _CARD: Final = "card"
 
+# An object of JSON, as a tool's schema and aco's line hold one.
+type _Object = Mapping[str, object]
+
 
 def _member(value: object, name: str) -> object:
     """The member `name` of `value`, `None` when `value` is no object or has none."""
-    return cast("Mapping[str, object]", value).get(name) if isinstance(value, dict) else None
+    return cast("_Object", value).get(name) if isinstance(value, dict) else None
 
 
 def declared_card(tools: Sequence[ToolDeclaration]) -> object:
@@ -34,8 +37,8 @@ def _cut(value: object, schema: object) -> object:
     """`value` without the members `schema` does not name."""
     properties = _member(schema, "properties")
     if isinstance(value, dict) and properties is not None:
-        named = cast("Mapping[str, object]", properties)
-        given = cast("Mapping[str, object]", value)
+        named = cast("_Object", properties)
+        given = cast("_Object", value)
         return {name: _cut(member, named[name]) for name, member in given.items() if name in named}
     items = _member(schema, "items")
     if isinstance(value, list) and items is not None:
