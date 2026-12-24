@@ -21,10 +21,11 @@ from aco.expectation_grammar import OPTION_LETTERS
 from agents.mcp_server import PersonRequest, PersonTool
 from agents.mcp_server.route_call import tell_answer_parties
 from agents.member import AnswerParties
-from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome
+from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome, tool_parameters
+from agents.turn import StrictModel
 
 from board.tool_contract import ASK, PLACE_ARGUMENT
-from board.web.centre import CENTRE
+from board.web.centre import CENTRE, CentreId
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -37,6 +38,7 @@ __all__ = [
     "MAXIMUM_ITEM",
     "MINIMUM_ITEM",
     "OPTION_LETTERS",
+    "AtTheCentre",
     "KeepingCall",
     "KeepsCard",
     "ask_tool",
@@ -87,14 +89,21 @@ class KeepingCall:
     concerned: Sequence[str]
 
 
+class AtTheCentre(StrictModel):
+    """The centre as the place a call is sent to."""
+
+    place: CentreId
+
+
 def _at_the_centre(schema: Mapping[str, object]) -> dict[str, object]:
     """The arguments of `schema`, and the centre as the place they are sent to."""
+    place = tool_parameters(AtTheCentre)
     properties = cast("dict[str, object]", schema["properties"])
     required = cast("list[str]", schema["required"])
     return {
         **schema,
-        "properties": {PLACE_ARGUMENT: {"type": "string", "const": CENTRE.id}, **properties},
-        "required": [PLACE_ARGUMENT, *required],
+        "properties": {**cast("dict[str, object]", place["properties"]), **properties},
+        "required": [*cast("list[str]", place["required"]), *required],
     }
 
 
@@ -103,10 +112,11 @@ def keeping_tool(
     description: str,
     arguments_schema: Mapping[str, object],
     keep: Callable[[KeepingCall], Awaitable[ToolOutcome]],
+    record: type[StrictModel] | None = None,
 ) -> PersonTool:
     """A tool at the centre that keeps what its call sends, whose arguments are the place and those of
-    `arguments_schema`. `keep` answers a call that carries its meta; a call without it, which the guard lets through,
-    is refused."""
+    `arguments_schema`. The front refuses a call that does not fit `record`, the record of the whole call, before the
+    guard. `keep` answers a call that carries its meta; a call without it, which the guard lets through, is refused."""
 
     async def answer(request: PersonRequest, arguments: JsonObject) -> ToolOutcome:
         if request.call is None:
@@ -136,6 +146,7 @@ def keeping_tool(
             ),
         ),
         answer,
+        arguments=record,
     )
 
 

@@ -12,7 +12,6 @@ import pytest
 from aco.card_contract import MAXIMUM_ITEM, MINIMUM_ITEM
 from agents.mcp_client.results import Relayed
 from agents.member import RelayedCallRefusal
-from agents.member_outcomes import StatusFailure
 from agents.tools import ToolOutcome
 from webauth.ports import AccountKind
 
@@ -443,22 +442,6 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         pytest.param(
             True,
             None,
-            report_arguments(read=[CARD_REPOSITORY], place="elsewhere"),
-            people_meta(),
-            RelayedCallRefusal.NOT_HELD,
-            id="a-place-it-has-no-seat-at",
-        ),
-        pytest.param(
-            True,
-            None,
-            report_arguments(read=[CARD_REPOSITORY], place=7),
-            people_meta(),
-            HTTPStatus.BAD_REQUEST,
-            id="no-text-as-the-place",
-        ),
-        pytest.param(
-            True,
-            None,
             report_arguments(read=[CARD_REPOSITORY]),
             None,
             ToolOutcome(no_call_meta_text("report_waiting"), is_error=True),
@@ -491,7 +474,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
     token_claims: dict[str, object] | None,
     arguments: JsonObject,
     meta: CallMeta | None,
-    refusal: RelayedCallRefusal | ToolOutcome | HTTPStatus,
+    refusal: RelayedCallRefusal | ToolOutcome,
 ) -> None:
     answers: list[object] = []
     held_before = seeded_with_a_report(migrated_database, seated=seated)
@@ -500,10 +483,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
 
     def report(port: int) -> None:
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT, token_claims)
-        try:
-            answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
-        except StatusFailure as failure:  # A place the front cannot read is answered as a protocol error.
-            answers.append(failure.status)
+        answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
 
     serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
 
@@ -518,7 +498,9 @@ def a_waiting_card(**changes: str | int | None) -> list[JsonObject]:
 @pytest.mark.parametrize(
     ("changes", "named"),
     [
-        pytest.param({"account": ANOTHER_AGENT}, "account", id="an-argument-that-names-an-account"),
+        pytest.param({"account": ANOTHER_AGENT}, "[key]", id="an-argument-that-names-an-account"),
+        pytest.param({"place": "elsewhere"}, "place", id="a-place-other-than-the-centre"),
+        pytest.param({"place": 7}, "place", id="no-text-as-the-place"),
         pytest.param({"waiting": LEFT_OUT}, "waiting", id="waiting-left-out"),
         pytest.param({"incomplete": LEFT_OUT}, "incomplete", id="incomplete-left-out"),
         pytest.param({"waiting": "everything"}, "waiting", id="waiting-is-no-list"),
@@ -580,7 +562,8 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     [answer] = answers
     assert answer.answer.is_error
     assert f"{named} (" in answer.answer.content
-    assert "owner/" not in answer.answer.content
+    for value in ("owner/", "elsewhere", ANOTHER_AGENT):
+        assert value not in answer.answer.content
     assert cards_and_reports_held(migrated_database) == held_before
 
 

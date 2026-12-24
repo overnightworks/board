@@ -4,10 +4,9 @@ the standing, answers it and follows the wakes. It takes every seat it is offere
 import logging
 from typing import TYPE_CHECKING, Never, Protocol
 
-from agents.mcp_client import open_member_session
-from agents.mcp_client.fold import LATE_ANSWER_ERRORS, leaves_of
+from agents.mcp_client import LATE_ANSWER_ERRORS, open_member_session
 from agents.member import AcceptInvitationArguments, StandingState
-from agents.member_outcomes import CallFailure
+from agents.member_outcomes import CallFailure, leaves_of
 
 from board.messenger.outage import Outage, is_refused_token
 
