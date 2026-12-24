@@ -78,7 +78,7 @@ async def _ask(
 ) -> JsonObject | str | Stopped:
     """The entry `line` adds to the report's waiting cards once Board keeps its card, else the code under which its item
     is not covered; `Stopped` when the relayed call itself was refused, which no further call of this sweep passes."""
-    arguments = ask_of(line.line, card=card, place=place, repository=line.repository, item=line.item)
+    arguments = ask_of(line.printed, card=card, place=place, repository=line.repository, item=line.item)
     if arguments is None:
         return "no_hash"
     try:

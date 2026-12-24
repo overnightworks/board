@@ -52,7 +52,7 @@ class Line:
 
     repository: str
     item: int
-    line: Mapping[str, object]
+    printed: Mapping[str, object]
 
 
 @dataclass(frozen=True)
