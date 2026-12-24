@@ -614,6 +614,42 @@ def test_a_session_the_issuer_no_longer_refreshes_is_sent_to_sign_in(
     assert answer.status_code == HTTPStatus.UNAUTHORIZED
 
 
+def the_issuer_ends_the_session(issuer: FakeIssuer) -> None:
+    issuer.end_sso_session()
+
+
+def the_issuer_goes_down(issuer: FakeIssuer) -> None:
+    issuer.token_endpoint_down = True
+
+
+@pytest.mark.parametrize("path", EACH_PRESS)
+@pytest.mark.parametrize(
+    ("failing", "status"),
+    [
+        pytest.param(the_issuer_ends_the_session, HTTPStatus.UNAUTHORIZED, id="the-session-is-no-longer-refreshed"),
+        pytest.param(the_issuer_goes_down, HTTPStatus.CONFLICT, id="the-issuer-cannot-serve-the-read"),
+    ],
+)
+def test_after_a_read_the_next_one_needs_no_issuer_and_a_press_asks_it_and_is_refused_by_its_failure(
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    failing: Callable[[FakeIssuer], None],
+    status: HTTPStatus,
+    path: str,
+) -> None:
+    scene = Scene(sharing_list=EVERYONE_AGREES)
+    with centre_of(build_directory, issuer, mcp_url, scene) as viewer:
+        first = viewer.get(CENTRE_AGENTS_PATH)
+        failing(issuer)
+
+        again = viewer.get(CENTRE_AGENTS_PATH)
+        answer = read_or_press(viewer, path)
+
+    assert (again.status_code, again.json()) == (HTTPStatus.OK, first.json())
+    assert answer.status_code == status
+
+
 def test_an_agents_row_key_is_stable_and_names_no_account(
     build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:

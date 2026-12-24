@@ -19,6 +19,7 @@ from webauth.ports import AccountKind
 from board.config.settings import read_database_settings
 from board.store.centre import PostgresCentreBook, open_centre_book
 from board.store.postgres import database_engine
+from board.web.calling import CENTRE_AGENTS_PATH
 from tests.support.calling import (
     AGENT_NAME,
     OWNER,
@@ -31,6 +32,7 @@ from tests.support.calling import (
     everyone_agrees,
     put_in_the_book,
     serve_the_centre,
+    signed_in,
     the_place_store,
 )
 from tests.support.loopback import ToLoopbackSync
@@ -46,7 +48,7 @@ from tests.support.people import (
     seed_account,
     seed_card,
 )
-from tests.support.sign_in import PUBLIC_ORIGIN
+from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN, member_claims
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -364,6 +366,38 @@ def test_an_erased_agent_whose_listen_is_still_open_is_not_listed_and_a_press_on
         assert erasing.centre.rows() == []
         answer = erasing.centre.press()
         assert (answer.status_code, answer.json()) == (HTTPStatus.CONFLICT, {"refusal": "agent-unavailable"})
+
+    served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
+
+
+def test_a_person_erased_and_signed_in_again_is_shown_by_the_groups_the_issuer_holds_then(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def erased(erasing: Erasing) -> None:
+        assert erasing.centre.rows() == [(ControlRowState.AVAILABLE, AGENT_NAME, None)]
+
+        status, _counted = erasing.erase(VIEWER)
+
+        assert status == HTTPStatus.OK
+        with signed_in(erasing.centre.port, issuer, VIEWER, (LOGIN_GROUP,)) as again:
+            control = again.get(CENTRE_AGENTS_PATH).json()
+        assert (control["rows"], control["shown"]) == ([], False)
+
+    served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
+
+
+def test_an_erasure_drops_the_held_groups_of_everybody_else_too(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    def erased(erasing: Erasing) -> None:
+        assert erasing.centre.agents().json()["shown"]
+        issuer.subject_claims[VIEWER] = dict(member_claims(groups=(LOGIN_GROUP,)))
+
+        status, _counted = erasing.erase(OWNER)
+
+        assert status == HTTPStatus.OK
+        control = erasing.centre.agents().json()
+        assert (control["rows"], control["shown"]) == ([], False)
 
     served(migrated_database, build_directory, issuer, mcp_url, erased, **the_viewer_and_owner_agree())
 
