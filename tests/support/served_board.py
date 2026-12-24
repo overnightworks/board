@@ -50,7 +50,7 @@ class ServerThread(threading.Thread):
             main(
                 ["serve", "--host", LOOPBACK_HOST, "--port", str(port)],
                 run_server=self._run_server,
-                **{**outside_arguments(self._issuer), **self._outside},
+                **outside_arguments(self._issuer, **self._outside),
             )
         except BaseException as failure:
             self.failure = failure

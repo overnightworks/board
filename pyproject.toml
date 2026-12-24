@@ -9,7 +9,7 @@ dependencies = [
     "boto3>=1.45",
     "fastapi>=0.123.7",
     "overnightworks-aco",
-    "overnightworks-agents[mcp-server,redis]",
+    "overnightworks-agents[mcp-server,redis,sharing]",
     "overnightworks-logline",
     "overnightworks-tandem",
     "overnightworks-webauth[postgres]",

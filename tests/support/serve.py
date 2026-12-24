@@ -25,7 +25,7 @@ def serve_and_run(build_directory: Path, issuer: FakeIssuer, body: Callable[[Fas
         ["serve"],
         run_server=run_the_app,
         build_directory=build_directory,
-        **{**outside_arguments(issuer), **outside},
+        **outside_arguments(issuer, **outside),
     )
 
 

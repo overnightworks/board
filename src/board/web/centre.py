@@ -6,8 +6,9 @@ Every act on the book runs one frame in one transaction. It locks the entries of
 agent that sits, in one ordered call, ends each stay that the end-of-stay check finds, admits the person who acts, and
 settles the entries: a stay ends as a send-away does, its seat removed and its epoch raised, when the list is not valid
 or a person admitted to it with a live session is not known yes. A person is present only once admitted to the stay,
-at the accept or at her first act on a list that knows her yes; a person who is not known yes is refused. The act then
-decides over the seats that remain, and one closing step saves what changed and reads the seats back. A change of what
+at the accept or at her first act on a list that knows her yes; a person who is not known yes is refused. Before the
+first valid list of the process the frame judges no stay and admits nobody. The act then decides over the seats that
+remain, and one closing step saves what changed and reads the seats back. A change of what
 an account's standing says, or of the people a seated agent's window lists, wakes the account's listen after the
 transaction that wrote it. The resource list, the window and the standing, which the MCP front serves, run the frame
 only when the check or the settle would change something. The window serves present: the people with a live session
@@ -17,6 +18,7 @@ import logging
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
+from enum import Enum
 from functools import partial
 from typing import TYPE_CHECKING, Protocol, override
 
@@ -61,6 +63,16 @@ logger = logging.getLogger(__name__)
 type WakesResource = Callable[[Principal, str], Awaitable[None]]
 # The accounts that hold a live session at a time.
 type PresentAt = Callable[[datetime], Awaitable[frozenset[str]]]
+
+
+class FirstList(Enum):
+    """The state of a process that has held no valid list yet: no stay is judged on it and nobody is admitted."""
+
+    AWAITED = "awaited"
+
+
+# A valid list, none because the last one is no longer valid, or none yet.
+type ListNow = SharingList | FirstList | None
 
 
 class Seat(Protocol):
@@ -121,7 +133,7 @@ class Snapshot:
 
     now: datetime
     live: frozenset[str]
-    sharing_list: SharingList | None
+    sharing_list: ListNow
 
 
 @dataclass(frozen=True)
@@ -132,7 +144,7 @@ class CentreActs:
 
     now: Callable[[], datetime]
     present: PresentAt
-    sharing_list: Callable[[], SharingList | None]
+    sharing_list: Callable[[], ListNow]
     on_the_book: OnTheCentreBook
     wake: WakesResource
     issuer: str
@@ -174,9 +186,10 @@ def new_token() -> str:
     return secrets.token_urlsafe(TOKEN_BYTES)
 
 
-def admission_of(sharing_list: SharingList | None, issuer: str, present: Collection[str], now: datetime) -> Admission:
-    """Whether everyone present is known to share places with agents, on `sharing_list`."""
-    return shares_with_agents(sharing_list, [Principal(iss=issuer, sub=sub) for sub in present], now, unidentified=0)
+def admission_of(sharing_list: ListNow, issuer: str, present: Collection[str], now: datetime) -> Admission:
+    """Whether everyone present is known to share places with agents, on `sharing_list`; an awaited list is none."""
+    held = None if sharing_list is FirstList.AWAITED else sharing_list
+    return shares_with_agents(held, [Principal(iss=issuer, sub=sub) for sub in present], now, unidentified=0)
 
 
 def present_of(live: frozenset[str], seat: Seat) -> frozenset[str]:
@@ -225,7 +238,9 @@ def standing_of(entry: BookEntry, *, seated: bool, now: datetime) -> Standing | 
 
 def stays_ending(seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str) -> frozenset[str]:
     """The seats whose stay ends: each one whose admitted people with a live session are not all known to share places
-    with agents, and a list that is not valid fails that even when nobody is present."""
+    with agents, and a list that is not valid fails that even when nobody is present. An awaited list judges none."""
+    if snapshot.sharing_list is FirstList.AWAITED:
+        return frozenset()
     return frozenset(
         agent
         for agent, seat in seats.items()
@@ -244,9 +259,9 @@ def _admitting(
     book: CentreBook, viewer: str | None, seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str
 ) -> tuple[Mapping[str, Seat], bool]:
     """The seats after the person `viewer`, if there is one, is admitted to every stay that lacks her, and whether she
-    is refused instead: a person who is not known yes is admitted to nothing. The stays that remain hold a valid list,
-    so she is known yes or not."""
-    if viewer is None:
+    is refused instead: a person who is not known yes is admitted to nothing. While the list is awaited it admits
+    nobody and refuses nobody; else the stays that remain hold a valid list, so she is known yes or not."""
+    if viewer is None or snapshot.sharing_list is FirstList.AWAITED:
         return seats, False
     lacking = [agent for agent, seat in seats.items() if viewer not in seat.admitted]
     if not lacking:

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 from urllib.parse import urlsplit
 
+from agents.config import SharingSource
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationError
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -156,6 +157,10 @@ def _require_region(region: str) -> str:
     return region
 
 
+def _sharing_source(value: object) -> object:
+    return SharingSource(url=value) if isinstance(value, str) else value
+
+
 def _group_path(value: object) -> object:
     return GroupPath(value) if isinstance(value, str) else value
 
@@ -171,7 +176,8 @@ Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
 S3Endpoint = Annotated[Origin, AfterValidator(_require_dialable_origin)]
 Region = Annotated[str, AfterValidator(_require_region)]
-# NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
+# NoDecode, because pydantic-settings counts a model or a dataclass as complex and would JSON-decode the value first.
+SharingAddress = Annotated[SharingSource, NoDecode, BeforeValidator(_sharing_source)]
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
 ProxyNetworks = Annotated[TrustedProxies, NoDecode, BeforeValidator(_trusted_proxies)]
 
@@ -244,6 +250,15 @@ class BucketSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
     s3_bucket: str = Field(pattern=_BUCKET_NAME)
+
+
+class SharingListSettings(BaseSettings):
+    """Where `board serve` reads who shares places with agents; an empty value is missing."""
+
+    model_config = SettingsConfigDict(env_prefix=ENVIRONMENT_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
+
+    # platform's people-sharing list, over http: it serves no TLS inside the cluster, so no setting names a CA file.
+    sharing_list_url: SharingAddress
 
 
 class AwsSettings(BaseSettings):
@@ -324,6 +339,10 @@ def read_aws_settings() -> AwsSettings:
     return _read(AwsSettings)
 
 
+def read_sharing_list_settings() -> SharingListSettings:
+    return _read(SharingListSettings)
+
+
 @dataclass(frozen=True)
 class ObjectStoreSettings:
     """The bucket and how boto3 reaches it."""
@@ -340,6 +359,7 @@ class ServeSettings:
     realm: RealmSettings
     redis: RedisSettings
     object_store: ObjectStoreSettings
+    sharing_list: SharingListSettings
 
 
 def _attempt[Settings](read: Callable[[], Settings], refusals: list[str]) -> Settings | None:
@@ -359,6 +379,7 @@ def read_serve_settings() -> ServeSettings:
     redis = _attempt(read_redis_settings, refusals)
     bucket = _attempt(read_bucket_settings, refusals)
     aws = _attempt(read_aws_settings, refusals)
-    if sign_in is None or realm is None or redis is None or bucket is None or aws is None:
+    sharing_list = _attempt(read_sharing_list_settings, refusals)
+    if sign_in is None or realm is None or redis is None or bucket is None or aws is None or sharing_list is None:
         raise StartRefusedError("\n".join(refusals))
-    return ServeSettings(sign_in, realm, redis, ObjectStoreSettings(bucket, aws))
+    return ServeSettings(sign_in, realm, redis, ObjectStoreSettings(bucket, aws), sharing_list)

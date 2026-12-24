@@ -36,10 +36,10 @@ from board.host.app import AppStores, create_app
 from board.host.sign_in import SIGN_IN_PATHS, SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.centre import Seat
-from board.web.calling import no_sharing_list
+from tests.support.loopback import LOOPBACK_HOST, free_port
 from tests.support.object_store import in_memory_object_store
 from tests.support.readiness import the_database_answers
-from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
+from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, SHARING_LIST_SETTING
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
@@ -48,17 +48,18 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import httpx2
+    from agents.config import SharingSource
     from agents.mcp_server import AgentPlaceStore
     from agents.mcp_server.place_store import ListeningTurn, PlaceSignal
-    from agents.sharing import SharingList
     from agents.turn import Principal
     from fastapi import FastAPI
     from webauth.config import SessionLifetime
     from webauth.ports import ErasureIncomplete, HeldExport, KindCount, PersonCounts
 
     from board.config.settings import RedisSettings
+    from board.host.sharing_list import SharingListSource
     from board.store.cards import ListedCard
-    from board.web.centre import CentreBook
+    from board.web.centre import CentreBook, ListNow
 
 REALM_PATH = "/realms/board"
 ISSUER_URL = f"https://issuer.example{REALM_PATH}"
@@ -94,7 +95,7 @@ def serve_environment(
     directory: Path, client_secret: str, public_origin: str = PUBLIC_ORIGIN, issuer_url: str = ISSUER_URL
 ) -> dict[str, str]:
     """The environment `board serve` reads beyond the database, with the two secrets and the bucket's key in files of
-    `directory`."""
+    `directory`. The sharing list's address is a loopback port nobody listens on, so no test asks one outside."""
     session_secret_file = directory / "session-secret"
     session_secret_file.write_text(new_secret() + "\n")
     client_secret_file = directory / "oidc-client-secret"
@@ -121,6 +122,7 @@ def serve_environment(
         ENDPOINT_SETTING: ENDPOINT,
         REGION_SETTING: REGION,
         CREDENTIALS_FILE_SETTING: str(credentials_file),
+        SHARING_LIST_SETTING: f"http://{LOOPBACK_HOST}:{free_port()}/sharing.json",
     }
 
 
@@ -177,13 +179,51 @@ def issuer_arguments(issuer: FakeIssuer) -> dict[str, Any]:
     }
 
 
-def outside_arguments(issuer: FakeIssuer) -> dict[str, Any]:
+def no_list() -> None:
+    """A list that was lost: none is valid."""
+
+
+@dataclass(frozen=True)
+class HandedInList:
+    """The source of the sharing list a test holds, in place of the one that fetches it: `current` answers the list at
+    each act. It fetches nothing, so it is never dead."""
+
+    current: Callable[[], ListNow]
+
+    @property
+    def dead(self) -> bool:
+        return False
+
+    @asynccontextmanager
+    async def running(self) -> AsyncGenerator[None]:
+        yield
+
+
+def handing_in(current: Callable[[], ListNow]) -> SharingListSource:
+    """The factory `main` takes, whose source answers what `current` answers, whatever address it is given."""
+
+    def source(_address: SharingSource, _issuer: str, _now: Callable[[], datetime]) -> HandedInList:
+        return HandedInList(current)
+
+    return source
+
+
+def outside_arguments(
+    issuer: FakeIssuer,
+    *,
+    sharing_list: Callable[[], ListNow] = no_list,
+    list_source: SharingListSource | None = None,
+    **outside: Any,
+) -> dict[str, Any]:
     """What `main` takes from outside the process: its calls to the issuer, a place store and a bucket that keep their
-    state in the process."""
+    state in the process, and the sharing list, which `sharing_list` answers unless `list_source` builds a source of its
+    own. `outside` replaces any of them."""
     return {
         **issuer_arguments(issuer),
         "place_store": in_memory_place_store,
         "object_store": in_memory_object_store,
+        "sharing_list": list_source or handing_in(sharing_list),
+        **outside,
     }
 
 
@@ -372,7 +412,7 @@ def composed_app(
     place_store: AgentPlaceStore | None = None,
     *,
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
-    sharing_list: Callable[[], SharingList | None] = no_sharing_list,
+    sharing_list: Callable[[], ListNow] = no_list,
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
 ) -> SignedOutApp:
     """The app over single-process stores, in which `live_accounts` answers who holds a live session, `sharing_list`
@@ -388,7 +428,7 @@ def composed_app(
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
         live_accounts=live_accounts,
-        sharing_list=sharing_list,
+        sharing_list=lambda _now: HandedInList(sharing_list),
         open_centre_book=open_centre_book,
     )
     return SignedOutApp(create_app(sign_in_configuration(issuer), build_directory, stores))
