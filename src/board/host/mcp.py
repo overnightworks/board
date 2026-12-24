@@ -53,11 +53,18 @@ if TYPE_CHECKING:
 
 
 START_REFUSAL_STATE = "start_refusal"
+END_LISTENS_STATE = "end_listens"
 
 
 def start_refusal(app: FastAPI) -> StartRefusedError | None:
     """The refusal the app's lifespan ended its start with, which a server that exits on a failed lifespan hides."""
     return getattr(app.state, START_REFUSAL_STATE, None)
+
+
+def end_listens(app: FastAPI) -> None:
+    """Completes every open listen of the app's front as at its time limit, and every later one at once. Only for an app
+    whose lifespan has started, on the front's event loop."""
+    getattr(app.state, END_LISTENS_STATE)()
 
 
 @dataclass(frozen=True)
@@ -101,6 +108,7 @@ class McpMount:
                     setattr(app.state, START_REFUSAL_STATE, refusal)
                     raise refusal from None
                 await stack.enter_async_context(self.leases.running())
+                setattr(app.state, END_LISTENS_STATE, self.changes.end_listens)
                 yield
 
         return serving

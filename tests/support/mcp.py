@@ -187,6 +187,11 @@ class Listen:
                 return json.loads(line.removeprefix("data:"))["params"]["uri"]
         raise AssertionError("the stream ended without a pulse")
 
+    def completion(self) -> dict[str, Any]:
+        """The last message of the stream, read until the server completes it."""
+        *_, last = (line for line in self.lines if line.startswith("data:"))
+        return json.loads(last.removeprefix("data:"))
+
 
 def _listen_request(port: int, token: str, uri: str, origin: str) -> AbstractContextManager[httpx2.Response]:
     """The answer to the request that opens a listen of `token`'s bearer on `uri`, streamed while the block runs."""
