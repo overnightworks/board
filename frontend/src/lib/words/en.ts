@@ -7,7 +7,7 @@ export const words: Words = {
     "brand.name": "HQ",
     "nav.views": "Views",
     "agents.title": "Agents",
-    "agents.gap": "Board cannot call your agents yet.",
+    "agents.gap": "When you have called an agent, reload the page to see whether it is here.",
     "agents.seated": "Here now",
     "decisions.title": "Decisions",
     "decisions.gap": "Board does not learn your answers yet. Your agents still ask you in the board on your PC.",

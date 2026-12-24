@@ -1,7 +1,8 @@
 """The command line: `board serve` signs people in through the realm's issuer and serves the pages, `/api/account`,
 `/api/centre/agents` with its call and its send-away, `/health`, `/health/live`, the agents' `/mcp` and, for the realm's
 people client, the people routes once this image may run on the database's schema; the front follows the Redis
-`BOARD_REDIS_URL` names, and the start ends where that Redis does not confirm its subscription. Webauth serves
+`BOARD_REDIS_URL` names, and the start ends where that Redis does not confirm its subscription. It judges who shares
+places with agents on the list platform serves at `BOARD_SHARING_LIST_URL`. Webauth serves
 `/auth/start`, `/auth/callback`, `/logout`, `/auth/backchannel-logout` and the gated session probe `GET /auth/session`.
 `board migrate` brings the database to this image's schema, or leaves one a newer image migrated as it is where this
 image may run on it, and reads only the database settings. A start refused for a known reason ends in one stderr line
@@ -25,6 +26,7 @@ from board.config.settings import (
 )
 from board.host.app import AppStores, create_app
 from board.host.mcp import start_refusal
+from board.host.sharing_list import served_sharing_list
 from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
 from board.store.cards import cards_listed_to, keep_card, keep_report
@@ -40,19 +42,19 @@ from board.store.postgres import (
     require_schema,
 )
 from board.store.redis import redis_place_store
-from board.web.calling import no_sharing_list
 from board.web.pages import BUILD_DIRECTORY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from datetime import datetime
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
-    from agents.sharing import SharingList
     from fastapi import FastAPI
     from sqlalchemy import Engine
 
     from board.config.settings import DatabaseSettings, ObjectStoreSettings, RedisSettings
+    from board.host.sharing_list import CentreSharingList, SharingListSource
     from board.store.object_store import ObjectStore
 
 SERVE_COMMAND = "serve"
@@ -96,10 +98,10 @@ def _outside_stores(
     engine: Engine,
     place_store: AgentPlaceStore,
     object_store: ObjectStore,
-    sharing_list: Callable[[], SharingList | None],
+    sharing_list: Callable[[Callable[[], datetime]], CentreSharingList],
 ) -> AppStores:
     """What the app keeps outside the process: Postgres through `engine`, the place store, the bucket of people's files
-    and the list of who shares places with agents."""
+    and, built on the app's clock, the source of who shares places with agents."""
     transactions = PostgresSignIn(engine, LoggingAuditSink())
     return AppStores(
         require_schema=partial(require_schema, engine),
@@ -122,7 +124,7 @@ def serve_on_migrated_database(
     sign_in: SignInConfiguration,
     place_store: AgentPlaceStore,
     object_store: ObjectStore,
-    sharing_list: Callable[[], SharingList | None],
+    sharing_list: Callable[[Callable[[], datetime]], CentreSharingList],
     build_directory: Path,
     *,
     host: str,
@@ -131,7 +133,8 @@ def serve_on_migrated_database(
 ) -> None:
     """Refuses a page build the shell refuses, a database this image may not run on or that does not answer, and a
     sign-in that cannot be built; the engine ends with the server, and the sweep of expired sessions with the app. The
-    front follows `place_store` from the app's start, and a person's call is judged on `sharing_list`."""
+    front follows `place_store` from the app's start, and a person's call is judged on the list of the source that
+    `sharing_list` builds."""
     with database_engine(settings) as engine:
         stores = _outside_stores(engine, place_store, object_store, sharing_list)
         run_server(create_app(sign_in, build_directory, stores), host=host, port=port)
@@ -151,7 +154,7 @@ def main(
     issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
     place_store: Callable[[RedisSettings], AgentPlaceStore] = redis_place_store,
     object_store: Callable[[ObjectStoreSettings], ObjectStore] = s3_object_store,
-    sharing_list: Callable[[], SharingList | None] = no_sharing_list,
+    sharing_list: SharingListSource = served_sharing_list,
 ) -> None:
     parser = command_line_parser()
     options = parser.parse_args(arguments)
@@ -168,7 +171,7 @@ def main(
                 SignInConfiguration(serve_settings.sign_in, serve_settings.realm, issuer_calls),
                 place_store(serve_settings.redis),
                 object_store(serve_settings.object_store),
-                sharing_list,
+                partial(sharing_list, serve_settings.sharing_list.sharing_list_url, serve_settings.sign_in.oidc_issuer),
                 build_directory,
                 host=host,
                 port=options.port,

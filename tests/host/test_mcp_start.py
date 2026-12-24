@@ -15,16 +15,17 @@ from fastapi.testclient import TestClient
 from board.config.secret_files import StartRefusedError
 from board.config.settings import MCP_SCOPE_SETTING, PUBLIC_ORIGIN_SETTING, REDIS_URL_SETTING
 from board.host.mcp import build_mcp
-from board.web.calling import no_sharing_list
 from board.web.health import HEALTH_PATH, LIVE_PATH
 from tests.support.mcp import METADATA_PATH
 from tests.support.sign_in import (
     LOCAL_ORIGIN,
+    HandedInList,
     RefusingPlaceStore,
     StoppingLeaseStore,
     composed_app,
     keeps_no_card,
     keeps_no_report,
+    no_list,
     nobody_is_present,
     on_a_book_that_holds_no_call,
     sign_in_configuration,
@@ -67,7 +68,7 @@ def test_a_setting_webauth_refuses_for_the_resource_ends_the_start_naming_it(
             InMemoryPlaceStore(),
             the_time,
             nobody_is_present,
-            no_sharing_list,
+            HandedInList(no_list),
             on_a_book_that_holds_no_call,
         )
 

@@ -28,7 +28,7 @@ from tests.support.sign_in import AGENT_GROUP, ISSUER_URL, MCP_GROUP, MCP_SCOPE,
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Iterator, Mapping
-    from contextlib import AbstractAsyncContextManager
+    from contextlib import AbstractAsyncContextManager, AbstractContextManager
 
     from agents.mcp_client import MemberSession
     from agents.mcp_server import AgentPlaceStore
@@ -188,12 +188,10 @@ class Listen:
         raise AssertionError("the stream ended without a pulse")
 
 
-@contextmanager
-def listening_on(port: int, token: str, uri: str, origin: str = PUBLIC_ORIGIN) -> Generator[Listen]:
-    """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the acknowledgement's honored
-    addresses and the pulses that follow. `origin` is the public origin the app answers to."""
+def _listen_request(port: int, token: str, uri: str, origin: str) -> AbstractContextManager[httpx2.Response]:
+    """The answer to the request that opens a listen of `token`'s bearer on `uri`, streamed while the block runs."""
     body, headers = _request_of_method("subscriptions/listen", {"notifications": {"resourceSubscriptions": [uri]}})
-    with httpx2.stream(
+    return httpx2.stream(
         "POST",
         f"http://{LOOPBACK_HOST}:{port}{MCP_ENDPOINT_PATH}",
         content=body,
@@ -204,7 +202,26 @@ def listening_on(port: int, token: str, uri: str, origin: str = PUBLIC_ORIGIN) -
             "Accept": "application/json, text/event-stream",
             **headers,
         },
-    ) as response:
+    )
+
+
+def discover_status(port: int, token: str) -> int:
+    """The status of the discovery of `token`'s bearer on the revision the front speaks."""
+    body, headers = _request_of_method("server/discover")
+    return post_to_loopback(port, token, body=body, **headers).status_code
+
+
+def listen_status(port: int, token: str, uri: str) -> int:
+    """The status of the request that opens a listen of `token`'s bearer on `uri`."""
+    with _listen_request(port, token, uri, PUBLIC_ORIGIN) as response:
+        return response.status_code
+
+
+@contextmanager
+def listening_on(port: int, token: str, uri: str, origin: str = PUBLIC_ORIGIN) -> Generator[Listen]:
+    """The listen of `token`'s bearer on `uri`, open while the block runs; it yields the acknowledgement's honored
+    addresses and the pulses that follow. `origin` is the public origin the app answers to."""
+    with _listen_request(port, token, uri, origin) as response:
         assert response.status_code == HTTPStatus.OK, response.read()
         lines = response.iter_lines()
         yield Listen(_honored_by(lines), lines)
