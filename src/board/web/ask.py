@@ -1,15 +1,13 @@
 """The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once; and `keeping_tool`,
 what every tool that keeps something at the centre shares with it. The card's arguments, rules, defects and hash are
-aco's (`aco.card_contract`); this module is the one place Board imports aco, so the card's schema, the numbers an item
-may have and the letters of its options, which the Decisions read types its answer by, come from here."""
+aco's (`aco.card_contract`), and the card's schema and the letters of its options, which the Decisions read types its
+answer by, come from here."""
 
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
 from aco.card_contract import (
-    MAXIMUM_ITEM,
-    MINIMUM_ITEM,
     AskAnswer,
     AskArguments,
     CardContractError,
@@ -24,6 +22,7 @@ from agents.member import AnswerParties
 from agents.tools import ToolDeclaration, ToolFacts, ToolKind, ToolOutcome
 
 from board.web.centre import CENTRE
+from board.web.tool_contract import ASK, PLACE_ARGUMENT
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -32,12 +31,8 @@ if TYPE_CHECKING:
     from agents.turn import JsonObject
 
 __all__ = [
-    "ASK",
     "DESCRIPTION",
-    "MAXIMUM_ITEM",
-    "MINIMUM_ITEM",
     "OPTION_LETTERS",
-    "PLACE_ARGUMENT",
     "KeepingCall",
     "KeepsCard",
     "ask_tool",
@@ -52,8 +47,6 @@ def no_call_meta_text(tool: str) -> str:
     return f"{tool} needs the call's meta with its listeners and concerned"
 
 
-ASK = "ask"
-PLACE_ARGUMENT = "place"
 DESCRIPTION = (
     "Ask the centre a decision card for an item of a repository. It answers the card's hash and whether the card was "
     "new; the same card asked again is kept once."

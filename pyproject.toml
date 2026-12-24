@@ -198,13 +198,20 @@ exhaustive = true
 layers = ["host", "web | store", "config"]
 
 [[tool.importlinter.contracts]]
-id = "aco-through-ask"
-name = "Only the ask tool imports aco"
+id = "aco-through-the-tools"
+name = "Only the ask tool and the tools' shared records import aco"
 type = "forbidden"
 source_modules = ["board"]
 forbidden_modules = ["aco"]
-# The one allowed import: the ask tool reads aco's card contract.
-ignore_imports = ["board.web.ask -> aco"]
+# The allowed imports: the ask tool reads aco's card contract, and the shared records its bounds of an item.
+ignore_imports = ["board.web.ask -> aco", "board.web.tool_contract -> aco"]
+
+[[tool.importlinter.contracts]]
+id = "tool-contract-imports-no-server"
+name = "The tools' shared records import no other module of the web adapter and no server framework"
+type = "forbidden"
+source_modules = ["board.web.tool_contract"]
+forbidden_modules = ["board.web.*", "fastapi", "starlette"]
 
 [[tool.importlinter.contracts]]
 id = "redis-in-its-store"
