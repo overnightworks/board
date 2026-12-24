@@ -1,8 +1,8 @@
 """The `ask` tool: an agent seated at the centre asks it a card, and the centre keeps the card once; and `keeping_tool`,
 what every tool that keeps something at the centre shares with it. The card's arguments, rules, defects and hash are
 aco's (`aco.card_contract`), and a caller may send that hash to have the card kept only under it; this module is the
-one place Board imports aco, so the card's schema, the numbers an item may have and the letters of its options, which the
-Decisions read types its answer by, come from here."""
+one place Board imports aco, so the card's schema, the numbers an item may have and the letters of its options, which
+the Decisions read types its answer by, come from here."""
 
 import json
 from dataclasses import dataclass
