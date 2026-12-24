@@ -34,7 +34,7 @@ from tests.support.calling import (
     accept_arguments,
     decline_arguments,
 )
-from tests.support.issuer_in_browser import answering, become, paused_clock
+from tests.support.issuer_in_browser import FRAME_MILLISECONDS, answering, become, paused_clock
 from tests.support.mcp import listening_on, resource_token, standing_read_by, tool_called_by
 from tests.support.people import seed_account
 from tests.support.scratch_database import scratch_database
@@ -60,8 +60,6 @@ READ_AGAIN_MILLISECONDS = 5_000
 READ_DEADLINE_MILLISECONDS = 30_000
 # Past the kit's four seconds for which an ended row shows its outcome.
 PAST_THE_OUTCOME_MILLISECONDS = 4_500
-# Past the frame, at most 100 ms, that SvelteKit lets the browser paint before it navigates.
-FRAME_MILLISECONDS = 100
 SECOND_AGENT_NAME = "Dvorak"
 
 
@@ -762,7 +760,6 @@ def test_a_click_on_the_shown_views_entry_while_a_switch_loads_drops_the_switch(
         held = HeldRequests(page, f"**{CARDS_PATH}")
         views = page.get_by_role("navigation", name=text(centre.language, "nav.views"))
         views.get_by_role("link", name=text(centre.language, "decisions.title")).click()
-        # SvelteKit starts a navigation a frame after its click.
         move_the_clock(page, FRAME_MILLISECONDS)
         held.wait_for()
         if outage:

@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from board.web.account import ACCOUNT_PATH
 from board.web.words import text
 from tests.support.calling import a_person_leaves
-from tests.support.issuer_in_browser import answering, become, paused_clock
+from tests.support.issuer_in_browser import FRAME_MILLISECONDS, answering, become, paused_clock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -197,8 +197,7 @@ def test_the_decisions_view_reads_nothing_by_the_clock(
         page.wait_for_load_state("networkidle")
         if opened != "/":
             page.get_by_role("link", name=text(language, "decisions.title")).click()
-            # SvelteKit starts a navigation a frame, at most 100 ms, after its click.
-            page.clock.fast_forward(100)
+            page.clock.fast_forward(FRAME_MILLISECONDS)
             expect(page.get_by_role("heading", level=1)).to_have_text(text(language, "decisions.title"))
             page.wait_for_load_state("networkidle")
         asked: list[str] = []

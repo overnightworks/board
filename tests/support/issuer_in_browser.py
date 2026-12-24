@@ -157,6 +157,10 @@ def become(page: Page, state: str) -> None:
     )
 
 
+# Past the frame, at most 100 ms, that SvelteKit lets the browser paint before it starts a navigation after a click.
+FRAME_MILLISECONDS = 100
+
+
 def paused_clock(page: Page) -> None:
     """Puts `page` on a clock that stands until the test moves it, from before the page loads: no timer of the page
     fires by surprise, and `performance.now()` stands with it."""
