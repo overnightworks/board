@@ -26,7 +26,7 @@ from tests.support.sign_in import MCP_SCOPE
 from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
     from fastapi import Request
     from webauth.testing import FakeIssuer
@@ -81,6 +81,36 @@ def token_endpoint(issuer: FakeIssuer, audience: str, client_secret: str) -> Gen
 async def never_waits(seconds: float) -> None:
     """The wait of a messenger that has no outage to wait out."""
     raise AssertionError(f"the messenger waited {seconds} seconds")
+
+
+async def holds_forever(seconds: float) -> None:
+    """The wait of a loop that runs once and then stays out of the test's way."""
+    await asyncio.Event().wait()
+
+
+class SweptEnoughError(Exception):
+    """Raised by the wait after the last sweep a test asked for."""
+
+
+@dataclass
+class SweepWait:
+    """The sweep loop's wait: it takes each wait's seconds, runs what the test has happen between two sweeps and ends
+    the loop after `sweeps` sweeps."""
+
+    sweeps: int
+    between: Callable[[float], None] = lambda _seconds: None
+    waited: list[float] = field(default_factory=list[float])
+
+    async def __call__(self, seconds: float) -> None:
+        self.waited.append(seconds)
+        if len(self.waited) == self.sweeps:
+            raise SweptEnoughError
+        self.between(seconds)
+
+
+def sweep_stops(lines: LogStream) -> list[object]:
+    """The code of each sweep the log says sent no report."""
+    return [code for event, code in told(lines, MESSENGER_LOGGER) if event == "messenger.sweep_stopped"]
 
 
 class HeldWait:
