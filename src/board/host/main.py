@@ -25,7 +25,7 @@ from board.config.settings import (
     read_serve_settings,
 )
 from board.host.app import AppStores, create_app
-from board.host.mcp import start_refusal
+from board.host.mcp import end_listens, start_refusal
 from board.host.sharing_list import served_sharing_list
 from board.host.sign_in import SignInConfiguration
 from board.store.accounts import LoggingAuditSink
@@ -45,6 +45,7 @@ from board.store.redis import redis_place_store
 from board.web.pages import BUILD_DIRECTORY
 
 if TYPE_CHECKING:
+    import socket
     from collections.abc import Callable, Sequence
     from datetime import datetime
     from pathlib import Path
@@ -68,11 +69,24 @@ def server_config(app: FastAPI, *, host: str, port: int) -> uvicorn.Config:
     return uvicorn.Config(app, host=host, port=port, log_config=None, proxy_headers=False)
 
 
+class ListensEndingServer(uvicorn.Server):
+    """uvicorn's server that ends every open listen as its stop begins, right before it closes its port. uvicorn waits
+    for every open connection before it runs the app's own shutdown, and a listen stays open until its time limit."""
+
+    def __init__(self, config: uvicorn.Config, end_listens: Callable[[], None]) -> None:
+        super().__init__(config)
+        self._end_listens = end_listens
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        self._end_listens()
+        await super().shutdown(sockets=sockets)
+
+
 def serve(app: FastAPI, *, host: str, port: int) -> None:
     """Runs the server until it ends. Uvicorn exits the process when the app's lifespan fails to start; a start the
     app refused for a known reason ends as that refusal instead, which `main` turns into its one line."""
     try:
-        uvicorn.Server(server_config(app, host=host, port=port)).run()
+        ListensEndingServer(server_config(app, host=host, port=port), partial(end_listens, app)).run()
     except SystemExit:
         refusal = start_refusal(app)
         if refusal is None:

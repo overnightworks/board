@@ -3,13 +3,15 @@
 
 import threading
 from contextlib import contextmanager
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from webauth.config import installed_web_auth_config
 
 from board.config.settings import setting_name
-from board.host.main import main, server_config
+from board.host.main import ListensEndingServer, main, server_config
+from board.host.mcp import end_listens
 from tests.support.issuer_in_browser import PersonAtTheIssuer, RunningBoard, issuer_pages, serving_over_https
 from tests.support.loopback import (
     LOOPBACK_HOST,
@@ -22,13 +24,22 @@ from tests.support.sign_in import REALM_PATH, fake_issuer, new_secret, outside_a
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Generator, Mapping
+    from collections.abc import Callable, Generator, Mapping
     from pathlib import Path
 
+    import uvicorn
     from fastapi import FastAPI
     from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
+
+
+class SignalingBoardServer(ListensEndingServer, SignalingServer):
+    """Board's server, stopping as `board serve` stops, which also says when it listens."""
+
+    def __init__(self, config: uvicorn.Config, end_listens: Callable[[], None], settled: threading.Event) -> None:
+        super().__init__(config, end_listens)
+        self.settled = settled
 
 
 class ServerThread(threading.Thread):
@@ -59,7 +70,8 @@ class ServerThread(threading.Thread):
 
     def _run_server(self, app: FastAPI, *, host: str, port: int) -> None:
         self.app = app
-        self.server = SignalingServer(server_config(app, host=host, port=port), self.settled)
+        config = server_config(app, host=host, port=port)
+        self.server = SignalingBoardServer(config, partial(end_listens, app), self.settled)
         self.server.run(sockets=[self._listener])
 
     def stop(self) -> None:
