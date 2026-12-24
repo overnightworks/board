@@ -118,40 +118,39 @@ def _nothing_of_aco_logged() -> Generator[TextIO]:
                 handler.removeFilter(own)
 
 
-async def _answer_of_aco(seconds: float) -> CallToolResult:
-    """What a fresh `aco mcp` answers `read_inbox` within `seconds`; its process is ended by then."""
+async def _answer_of_aco() -> CallToolResult:
+    """What a fresh `aco mcp` answers `read_inbox`; its process is ended by then."""
     server = StdioServerParameters(command="aco", args=["mcp"], cwd=_NO_CHECKOUT, env=_environment())
-    with anyio.fail_after(seconds), _nothing_of_aco_logged() as nowhere:
+    with _nothing_of_aco_logged() as nowhere:
         async with stdio_client(server, errlog=nowhere) as (reader, writer), ClientSession(reader, writer) as session:
             await session.initialize()
             return await session.call_tool(_READ_INBOX)
 
 
-async def _read(seconds: float) -> Inbox | Stopped:
-    """One read within `seconds`; a failure is a code and never its text, which can quote a card."""
+async def _read() -> Inbox | Stopped:
+    """One read; a failure is a code and never its text, which can quote a card."""
     try:
-        result = await _answer_of_aco(seconds)
+        result = await _answer_of_aco()
     except FileNotFoundError:
         return Stopped("aco_missing")
-    except TimeoutError:
-        return Stopped("timeout")
     except Exception:
         return Stopped("aco_failed")
     return Stopped("aco_refused") if result.is_error else inbox_of(result.structured_content)
 
 
 async def read_inbox(*, seconds: float) -> Inbox | Stopped:
-    """One read of the inbox, bounded to `seconds`. It runs in a task of its own, so that a cancel of the caller
-    cancels the read's scope and waits for its end: a plain cancel that meets the SDK's close leaves aco running."""
+    """One read of the inbox, bounded to `seconds`. It runs in a task of its own, in a group whose scope ends it at the
+    bound and on a cancel of the caller and waits for that end: a plain cancel that meets the SDK's close leaves aco
+    running."""
     answers: list[Inbox | Stopped] = []
 
     async def read() -> None:
-        answers.append(await _read(seconds))
+        answers.append(await _read())
 
     async with anyio.create_task_group() as reading:
+        reading.cancel_scope.deadline = anyio.current_time() + seconds
         reading.start_soon(read)
-    [answer] = answers
-    return answer
+    return answers[0] if answers else Stopped("timeout")
 
 
 def inbox_of(answer: object) -> Inbox | Stopped:
