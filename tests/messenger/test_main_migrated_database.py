@@ -5,15 +5,16 @@ the realm refuses and on a failure no wait mends inside a sweep, and writes no s
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from webauth.ports import AccountKind
 
 from board.config.settings import PUBLIC_ORIGIN_SETTING
+from board.tool_contract import CARD_HASH_DIFFERS
 from board.web.calling import CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH, CENTRE_AGENTS_PATH
-from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read
+from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read, step_row
 from tests.support.calling import (
     OWNER,
     SAME_ORIGIN,
@@ -24,7 +25,7 @@ from tests.support.calling import (
     signed_in,
     the_seats_hold,
 )
-from tests.support.card import card_line
+from tests.support.card import card_line, card_line_of_a_newer_aco
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
 from tests.support.mcp import AGENT_SUBJECT
 from tests.support.messenger import (
@@ -212,17 +213,20 @@ def test_a_secret_the_realm_refuses_ends_it_with_one_stderr_line(board: Board) -
 
 def test_its_first_sweep_keeps_the_waiting_card_for_the_owner_and_writes_no_word_of_it(board: Board) -> None:
     seat_account(AGENT_SUBJECT, owner=OWNER)
-    line = card_line()
+    rows = (item_row(7, card_line()), item_row(8, card_line_of_a_newer_aco()))
+    inbox = inbox_answer(repository_read("owner/a", *rows, unread=(9,), steps=(step_row(10),)))
 
     def start(surroundings: Surroundings) -> None:
-        surroundings.aco.answers(inbox_answer(repository_read("owner/a", item_row(7, line))))
+        surroundings.aco.answers(inbox)
         with surroundings.running() as messenger:
             arrived(messenger.lines, "messenger.reported")
 
         kept = board.database.rows("SELECT repository, item, listeners, concerned FROM cards")
         assert kept == [("owner/a", 7, [OWNER], [])]
         assert len(reports_held(board.database)) == 1
-        secrets = (surroundings.endpoint.client_secret, *words_of(line))
+        [not_kept] = messenger.lines.events("messenger.card_not_kept")
+        assert (not_kept["item"], not_kept["code"]) == (8, "hash_differs")
+        secrets = (surroundings.endpoint.client_secret, CARD_HASH_DIFFERS, *words_of(cast("JsonValue", inbox)))
         assert_nothing_leaked(messenger, surroundings.endpoint, *secrets)
         assert messenger.errors.text() == ""
 

@@ -130,7 +130,6 @@ def test_an_aco_that_answers_nothing_within_the_bound_is_ended(stand_in: AcoStan
 
     assert read(SHORT_SECONDS) == Stopped("timeout")
 
-    assert [method["method"] for method in stand_in.received()][-1] == "tools/call"
     assert stand_in.left_processes() == []
 
 

@@ -26,6 +26,7 @@ from tests.support.card import ASKED_BY, card, card_line, card_line_of_a_newer_a
 from tests.support.loopback import ToLoopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token, seat_the_agent
 from tests.support.messenger import (
+    THE_INTERVAL_SECONDS,
     SweepWait,
     SweptEnoughError,
     sweep_stops,
@@ -486,7 +487,7 @@ def test_a_read_older_than_the_interval_sends_no_report(serving: Callable[[Calla
         now = [0.0]
 
         async def read() -> Inbox | Stopped:
-            now[0] += 121
+            now[0] += THE_INTERVAL_SECONDS + 1
             return inbox_of(THE_FIRST_INBOX)
 
         lines = board.sweep(THE_FIRST_INBOX, read=read, clock=lambda: now[0])

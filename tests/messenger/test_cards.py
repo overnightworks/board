@@ -61,7 +61,7 @@ def test_the_ask_of_a_line_is_one_the_contract_takes_with_the_lines_card_under_t
         pytest.param(None, "a", id="no-stored-role-is-the-repositorys-name-without-the-owner"),
     ],
 )
-def test_the_asking_role_of_a_line(stored: str | None, sent: str) -> None:
+def test_a_line_is_asked_under_its_stored_role_or_else_its_repositorys_name(stored: str | None, sent: str) -> None:
     arguments = the_ask_of(card_line(asked_by=stored))
 
     assert arguments is not None

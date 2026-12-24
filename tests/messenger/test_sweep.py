@@ -37,7 +37,7 @@ from board.web.centre import CENTRE
 from board.web.report import report_tool
 from tests.support.card import card_line
 from tests.support.mcp import AGENT_SUBJECT, resource_token
-from tests.support.messenger import SweepWait, SweptEnoughError, sweep_stops
+from tests.support.messenger import THE_INTERVAL_SECONDS, SweepWait, SweptEnoughError, sweep_stops
 from tests.support.sign_in import ISSUER_URL
 
 if TYPE_CHECKING:
@@ -53,7 +53,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored
 
 # The least time between the end of a sweep and the next start, which spares aco's forge calls.
 LEAST_PAUSE_SECONDS = 60
-THE_INTERVAL_SECONDS = REPORT_FRESH_FOR.total_seconds() / 3
 SEATED = MemberStanding(standings=(Standing(place=CENTRE, state=StandingState.ACTIVE),))
 SOMEONE = Party(principal=Principal(iss=ISSUER_URL, sub="a-person"), kind=PartyKind.PERSON)
 WINDOW = PlaceWindow(generation="a-stay", starts_at=1, entries=(), present=(SOMEONE,))
@@ -180,7 +179,9 @@ def reported(lines: LogStream) -> int:
         pytest.param(900, 900 + LEAST_PAUSE_SECONDS, id="a-sweep-longer-than-the-interval-too"),
     ],
 )
-def test_when_the_next_sweep_starts(sweeps: Sweeps, read_seconds: float, between_starts: float) -> None:
+def test_the_next_sweep_starts_an_interval_after_the_last_start_and_never_sooner_than_the_least_pause(
+    sweeps: Sweeps, read_seconds: float, between_starts: float
+) -> None:
     sweeps.read_seconds = read_seconds
 
     sweeps.run(sweeps=3)

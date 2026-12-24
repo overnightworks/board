@@ -32,12 +32,15 @@ def inbox_answer(
     return {"root": "/made/up/root", "repositories": list(repositories), "unreadable": list(unreadable)}
 
 
-def repository_read(name: str, *rows: Mapping[str, object], unread: Sequence[int] = ()) -> dict[str, object]:
-    """The entry of a repository read in full, with the items of `rows` and the numbers of the items `unread`."""
+def repository_read(
+    name: str, *rows: Mapping[str, object], unread: Sequence[int] = (), steps: Sequence[Mapping[str, object]] = ()
+) -> dict[str, object]:
+    """The entry of a repository read in full, with the items of `rows`, the numbers of the items `unread` and the
+    `steps` that wait on the operator."""
     return {
         "repository": name,
         "items": list(rows),
-        "steps": [],
+        "steps": list(steps),
         "unread_items": [
             {"number": number, "title": "An item nobody can read", "reason": "a made up reason"} for number in unread
         ],
@@ -47,6 +50,18 @@ def repository_read(name: str, *rows: Mapping[str, object], unread: Sequence[int
 def item_row(number: int, *lines: Mapping[str, object]) -> dict[str, object]:
     """The entry of the item `number` with its waiting `lines`."""
     return {"number": number, "title": "A made up item", "open": len(lines), "total": len(lines), "lines": list(lines)}
+
+
+def step_row(number: int) -> dict[str, object]:
+    """The entry of the step the item `number` waits on the operator for."""
+    return {
+        "number": number,
+        "title": "A made up step item",
+        "step": "A made up wait for the operator",
+        "purpose": "A made up purpose of the step",
+        "paste": "a made up command",
+        "expected": "A made up outcome of the step",
+    }
 
 
 @dataclass(frozen=True)

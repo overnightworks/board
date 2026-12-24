@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from logline.testing import LogStream
 
 from board.config.settings import MESSENGER_PREFIX, setting_name
+from board.tool_contract import REPORT_FRESH_FOR
 from tests.support.access_token import TOKEN_LIFETIME_SECONDS
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token
@@ -35,6 +36,8 @@ MESSENGER_CLIENT_ID = "agent-babbage"
 MESSENGER_NAME = "Babbage"
 MESSENGER_LOGGER = "board.messenger"
 TOKEN_PATH = "/token"
+# The time from one sweep's start to the next: three fit into the time a report counts as fresh.
+THE_INTERVAL_SECONDS = REPORT_FRESH_FOR.total_seconds() / 3
 # CI installs no script of Board's, so the process runs the module from the sources.
 SOURCES = Path(__file__).parents[2] / "src"
 
