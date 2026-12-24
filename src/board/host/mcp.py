@@ -1,15 +1,17 @@
 """Board's MCP endpoint at `/mcp`, for the agent accounts of the realm: the resource webauth guards, the front that
 serves it and the lifespan that keeps the front and the leases of its members running. Webauth's bearer gate, which
-`create_app` builds from this resource, decides who gets in, before any route; the front answers only those it admitted.
-It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account seated there,
-on the book of calls the store supplies, which holds the seats too, and declares the `ask` tool (`board.web.ask`), which
-keeps a card through the keeper the store supplies, the `report_waiting` tool (`board.web.report`), which removes an
-account's cards that no longer wait and keeps its report, and the tools that answer an invitation, `accept_invitation`
-and `decline_invitation` (`board.web.invitation`). An agent account exists from its admission, also when the endpoint
-then refuses its request. The store is synchronous, so the front reaches it on a worker thread. Its listens and wakes
-live in the place store, which the front's subscription follows from the start; the start is refused when the store
-refuses that. Every request the front admits from an agent renews the agent's lease in the same store, with the owner
-and the name its token states; a request the front refuses renews none."""
+`create_app` builds from this resource, decides who gets in, before any route; the front answers only those it
+admitted. It serves the centre's standing to every agent account and its window (`board.web.centre`) to the account
+seated there, on the book of calls the store supplies, which holds the seats too, and declares the `ask` tool
+(`board.web.ask`), which keeps a card through the keeper the store supplies, the `report_waiting` tool
+(`board.web.report`), which removes an account's cards that no longer wait and keeps its report, and the tools that
+answer an invitation, `accept_invitation` and `decline_invitation` (`board.web.invitation`). An agent account exists
+from its admission, also when the endpoint then refuses its request. The store is synchronous, so the front reaches it
+on a worker thread. Its listens and wakes live in the place store, which the front's subscription follows from the
+start; the start is refused when the store refuses that. Every request the front admits from an agent renews the agent's
+lease in the same store, with the owner and the name its token states; a request the front refuses renews none. The
+front reads the list of who shares places with agents from a source its lifespan runs, and before that source's first
+list every request it would admit is answered with an empty 503."""
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -33,7 +35,7 @@ from board.config.secret_files import StartRefusedError
 from board.config.settings import REDIS_URL_SETTING
 from board.host.sign_in import refused_setting
 from board.web.ask import KeepsCard, ask_tool
-from board.web.centre import CentreActs, CentreResources
+from board.web.centre import CentreActs, CentreResources, FirstList
 from board.web.invitation import accept_invitation_tool, decline_invitation_tool
 from board.web.report import KeepsReport, report_tool
 
@@ -42,11 +44,11 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from agents.mcp_server import AdmittedCall, AgentPlaceStore, ResolvePerson
-    from agents.sharing import SharingList
     from fastapi import FastAPI
 
     from board.config.settings import RealmSettings, SignInSettings
     from board.host.session_sweep import Lifespan
+    from board.host.sharing_list import CentreSharingList
     from board.web.centre import OnTheCentreBook, PresentAt
 
 
@@ -60,34 +62,36 @@ def start_refusal(app: FastAPI) -> StartRefusedError | None:
 
 @dataclass(frozen=True)
 class McpMount:
-    """The front, the changes it follows, the leases of its members, what an act on the centre's book reads and runs and
-    the resource whose callers the bearer gate admits; the front serves and the leases lapse only while the lifespan
-    of `serving_while` runs."""
+    """The front, the changes it follows, the leases of its members, what an act on the book reads and runs, the
+    resource whose callers the bearer gate admits and the source of the sharing list; the front serves, the leases lapse
+    and the list is fetched only while the lifespan of `serving_while` runs."""
 
     front: McpPersonFront
     changes: ResourceChanges
     leases: MemberLeases
     acts: CentreActs
     resource: ProtectedResource
+    sharing_list: CentreSharingList
 
     def add_route(self, app: FastAPI) -> None:
         """The exact route of the endpoint; the gate has decided before the app routes."""
         app.router.routes.append(Route(MCP_ENDPOINT_PATH, endpoint=self.front))
 
     def alive(self) -> bool:
-        """Whether the front still hears changes and the leases still lapse; a pod where either has stopped is
-        restarted, not waited for."""
-        return not self.changes.dead and not self.leases.dead
+        """Whether the front still hears changes, the leases still lapse and the list is still fetched; a pod where one
+        has stopped is restarted, not waited for."""
+        return not self.changes.dead and not self.leases.dead and not self.sharing_list.dead
 
     def serving_while(self, lifespan: Lifespan) -> Lifespan:
-        """`lifespan`, with the front and the lapse service of the leases running for as long as it runs. The start is
-        refused when the place store refuses the front's subscription or does not confirm it in time, and the refusal
-        stays on the app for `start_refusal`."""
+        """`lifespan`, with the source of the sharing list, the front and the lapse service of the leases running for as
+        long as it runs. The start is refused when the place store refuses the front's subscription or does not confirm
+        it in time, and the refusal stays on the app for `start_refusal`."""
 
         @asynccontextmanager
         async def serving(app: FastAPI) -> AsyncGenerator[None]:
             async with AsyncExitStack() as stack:
                 await stack.enter_async_context(lifespan(app))
+                await stack.enter_async_context(self.sharing_list.running())
                 try:
                     await stack.enter_async_context(self.front.running())
                 except PlaceStoreError:
@@ -123,11 +127,14 @@ async def _lapse_unseats_nobody(_principal: Principal, _generation: str) -> None
     """A lapsed lease ends no seat: Board seats an agent only by its own row."""
 
 
-def _renewing(leases: MemberLeases) -> AdmittedCall:
-    """The hook that renews an agent's lease with the owner and the name its verified token states; a person's token
-    carries neither and renews nothing."""
+def _on_admission(leases: MemberLeases, sharing_list: CentreSharingList) -> AdmittedCall:
+    """The hook of each request the front admits. It renews an agent's lease with the owner and the name its verified
+    token states; a person's token carries neither and renews nothing. While the sharing list is awaited it refuses the
+    request before it renews."""
 
     async def renew(caller: Caller, scope: Scope) -> None:
+        if sharing_list.current() is FirstList.AWAITED:
+            raise PlaceStoreError("no sharing list yet")
         agent = resource_person(HTTPConnection(scope)).agent
         if agent is not None:
             await leases.renew(caller.principal, MemberFacts(owner=agent.owner, name=agent.name))
@@ -143,15 +150,15 @@ def build_mcp(
     place_store: AgentPlaceStore,
     now: Callable[[], datetime],
     present: PresentAt,
-    sharing_list: Callable[[], SharingList | None],
+    sharing_list: CentreSharingList,
     on_the_book: OnTheCentreBook,
 ) -> McpMount:
     """The mount for the realm's names. The front keeps a card through `keep_card` and a report through `keep_report`,
     each on a worker thread, follows the listens and wakes of `place_store` and keeps its agents' leases there; `now` is
-    the app's clock, `present` tells who holds a live session, `sharing_list` answers who shares places with agents and
-    `on_the_book` runs an act on the book of calls and seats, which the front's standing and the answers to an
-    invitation settle and whose changes wake the listens of `place_store`. Raises `StartRefusedError` naming the setting
-    webauth refuses."""
+    the app's clock, `present` tells who holds a live session, `sharing_list` is the source of who shares places with
+    agents and `on_the_book` runs an act on the book of calls and seats, which the front's standing and the answers to
+    an invitation settle and whose changes wake the listens of `place_store`. Raises `StartRefusedError` naming the
+    setting webauth refuses."""
     try:
         resource = ProtectedResource(
             url=f"{settings.public_origin}{MCP_ENDPOINT_PATH}",
@@ -165,7 +172,7 @@ def build_mcp(
 
     changes = ResourceChanges(place_store)
     leases = MemberLeases(place_store, lease_ended=_lapse_unseats_nobody)
-    acts = CentreActs(now, present, sharing_list, on_the_book, changes.changed, settings.oidc_issuer)
+    acts = CentreActs(now, present, sharing_list.current, on_the_book, changes.changed, settings.oidc_issuer)
     front = McpPersonFront(
         [
             ask_tool(on_a_thread(keep_card)),
@@ -176,6 +183,6 @@ def build_mcp(
         resolve_person=_resolve_caller(settings.oidc_issuer),
         resources=CentreResources(acts),
         changes=changes,
-        admitted=_renewing(leases),
+        admitted=_on_admission(leases, sharing_list),
     )
-    return McpMount(front, changes, leases, acts, resource)
+    return McpMount(front, changes, leases, acts, resource, sharing_list)

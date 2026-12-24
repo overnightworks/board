@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
-    from agents.sharing import SharingList
     from webauth.config import SessionLifetime
     from webauth.ports import PersonHoldings
     from webauth.web_auth import WebAuth, WebAuthStores
@@ -36,6 +35,7 @@ if TYPE_CHECKING:
     from board.host.mcp import McpMount
     from board.host.people import PeopleMount
     from board.host.session_sweep import Lifespan, Sweep
+    from board.host.sharing_list import CentreSharingList
     from board.store.cards import ListedCard
     from board.store.people import CentreHoldings
     from board.web.ask import KeepsCard
@@ -63,7 +63,7 @@ class AppStores:
     sweep_sessions: Sweep
     places: AgentPlaceStore
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]]
-    sharing_list: Callable[[], SharingList | None]
+    sharing_list: Callable[[Callable[[], datetime]], CentreSharingList]
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]]
 
 
@@ -107,7 +107,7 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
         stores.places,
         now,
         present,
-        stores.sharing_list,
+        stores.sharing_list(now),
         on_the_book,
     )
     people = build_people(sign_in.realm, stores.person_holdings(PersonOnTheCentre(mcp.acts)))

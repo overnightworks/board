@@ -34,6 +34,7 @@ from board.config.settings import (
     RealmSettings,
     RedisSettings,
     RedisUrlRule,
+    SharingListSettings,
     SignInSettings,
     read_aws_settings,
     read_bucket_settings,
@@ -41,10 +42,17 @@ from board.config.settings import (
     read_listen_settings,
     read_realm_settings,
     read_redis_settings,
+    read_sharing_list_settings,
     read_sign_in_settings,
     setting_name,
 )
-from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, required_setting_names
+from tests.support.settings import (
+    BUCKET_SETTING,
+    ENDPOINT_SETTING,
+    REGION_SETTING,
+    SHARING_LIST_SETTING,
+    required_setting_names,
+)
 from tests.support.sign_in import (
     ADMIN_GROUP,
     AGENT_GROUP,
@@ -268,18 +276,19 @@ def test_a_malformed_realm_name_refuses_the_start_naming_it(
     assert str(refusal.value) == f"{setting} is malformed"
 
 
-BUCKET_SETTINGS = [
+OUTSIDE_SETTINGS = [
     pytest.param(read_bucket_settings, BUCKET_SETTING, id=BUCKET_SETTING),
     *(
         pytest.param(read_aws_settings, name, id=name)
         for name in (ENDPOINT_SETTING, REGION_SETTING, CREDENTIALS_FILE_SETTING)
     ),
+    pytest.param(read_sharing_list_settings, SHARING_LIST_SETTING, id=SHARING_LIST_SETTING),
 ]
 
 
 @pytest.mark.parametrize(
     ("read", "setting"),
-    [pytest.param(read_realm_settings, CLIENT_ID_SETTING, id=CLIENT_ID_SETTING), *BUCKET_SETTINGS],
+    [pytest.param(read_realm_settings, CLIENT_ID_SETTING, id=CLIENT_ID_SETTING), *OUTSIDE_SETTINGS],
 )
 @pytest.mark.usefixtures("sign_in_settings")
 def test_an_empty_setting_counts_as_missing(
@@ -332,10 +341,19 @@ def test_an_endpoint_that_is_an_origin_is_taken(monkeypatch: pytest.MonkeyPatch,
         ),
         pytest.param(read_bucket_settings, BUCKET_SETTING, f"{SENTINEL} x", id="a-bucket-with-a-space"),
         pytest.param(read_bucket_settings, BUCKET_SETTING, f"{SENTINEL}/x", id="a-bucket-with-a-path"),
+        *(
+            pytest.param(read_sharing_list_settings, SHARING_LIST_SETTING, value, id=case)
+            for case, value in (
+                ("a-sharing-list-over-https", f"https://{SENTINEL}/sharing.json"),
+                ("a-sharing-list-with-a-user", f"http://{SENTINEL}@people-sharing/sharing.json"),
+                ("a-sharing-list-without-a-path", f"http://{SENTINEL}:8080"),
+                ("a-sharing-list-with-a-query", f"http://people-sharing/sharing.json?{SENTINEL}"),
+            )
+        ),
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
-def test_a_malformed_bucket_setting_refuses_the_start_naming_it(
+def test_a_malformed_outside_setting_refuses_the_start_naming_it(
     monkeypatch: pytest.MonkeyPatch, read: Callable[[], object], setting: str, value: str
 ) -> None:
     monkeypatch.setenv(setting, value)
@@ -358,7 +376,7 @@ def test_a_malformed_bucket_setting_refuses_the_start_naming_it(
             for name in sorted(required_setting_names(RealmSettings, REALM_PREFIX))
         ),
         pytest.param(read_redis_settings, REDIS_URL_SETTING, id=REDIS_URL_SETTING),
-        *BUCKET_SETTINGS,
+        *OUTSIDE_SETTINGS,
     ],
 )
 @pytest.mark.usefixtures("sign_in_settings")
@@ -434,6 +452,7 @@ def every_setting() -> set[str]:
                 *SignInSettings.model_fields,
                 *RedisSettings.model_fields,
                 *BucketSettings.model_fields,
+                *SharingListSettings.model_fields,
             )
         ),
         *(setting_name(field, REALM_PREFIX) for field in RealmSettings.model_fields),

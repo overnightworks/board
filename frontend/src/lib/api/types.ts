@@ -51,8 +51,9 @@ export interface paths {
         /**
          * Centre Agents
          * @description The agents the signed-in person may call to the centre now, and every agent that sits, for whoever is admitted to
-         *     its stay, after the book of calls settles. A group read the issuer cannot serve, and a store that fails, answer 409
-         *     try-again; a session the issuer no longer refreshes, or that ended, answers 401.
+         *     its stay, after the book of calls settles. A group read the issuer cannot serve, a store that fails, and a list of
+         *     who shares places with agents that has not come since the start, answer 409 try-again; a session the issuer no
+         *     longer refreshes, or that ended, answers 401.
          */
         get: operations["centre_agents_api_centre_agents_get"];
         put?: never;
@@ -77,7 +78,8 @@ export interface paths {
          * @description The signed-in person's call of the agent whose row key is `key` to the centre, answered with the control after
          *     it. The agent's invitation opens, or stands when the person's own stands, in one transaction under the agent's row
          *     lock. A refused call answers 409 with the control's reason: agent-unavailable for a key no listening or seated agent
-         *     has, and every other reason `agents.calling` gives; try-again also for a failed read, as `GET` answers.
+         *     has, and every other reason `agents.calling` gives; try-again also for a failed read and before that first list, as
+         *     `GET` answers.
          */
         post: operations["call_centre_agent_api_centre_agents__key__call_post"];
         delete?: never;
@@ -101,7 +103,9 @@ export interface paths {
          *     agent's seat is removed and its epoch raised in one transaction under the agent's row lock, and its standing is
          *     woken, exactly when agents' offer to the person is the here row for it. A refused send-away answers 409 with the
          *     control's reason: not-allowed for a person who may not send it away, agent-unavailable for a key no listening or
-         *     seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers.
+         *     seated agent has and for an agent that holds no seat, and try-again for a failed read, as `GET` answers. Before the
+         *     first list of who shares places with agents it takes effect all the same, for this agent alone, and is answered
+         *     with no row and nobody who sits.
          */
         post: operations["send_centre_agent_away_api_centre_agents__key__send_away_post"];
         delete?: never;
@@ -195,7 +199,8 @@ export interface components {
         };
         /**
          * CentreAgentsAnswer
-         * @description What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits.
+         * @description What the control shows, whether it shows at all, whether the centre is full and its rows, and who sits; the rows
+         *     and who sits are empty after a send-away before the first list of who shares places with agents.
          */
         CentreAgentsAnswer: {
             /** Full */

@@ -622,6 +622,9 @@ redis = [
     { name = "overnightworks-logline" },
     { name = "overnightworks-tandem" },
 ]
+sharing = [
+    { name = "httpx2" },
+]
 
 [[package]]
 name = "overnightworks-board"
@@ -632,7 +635,7 @@ dependencies = [
     { name = "boto3" },
     { name = "fastapi" },
     { name = "overnightworks-aco" },
-    { name = "overnightworks-agents", extra = ["mcp-client", "mcp-server", "redis"] },
+    { name = "overnightworks-agents", extra = ["mcp-client", "mcp-server", "redis", "sharing"] },
     { name = "overnightworks-logline" },
     { name = "overnightworks-tandem" },
     { name = "overnightworks-webauth", extra = ["postgres"] },
@@ -667,7 +670,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.45" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?tag=v11.2.0" },
-    { name = "overnightworks-agents", extras = ["mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.118.0" },
+    { name = "overnightworks-agents", extras = ["mcp-client", "mcp-server", "redis", "sharing"], git = "https://github.com/overnightworks/agents?tag=v0.118.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.62.0" },
