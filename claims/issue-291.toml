@@ -1,8 +1,0 @@
-claim_id = "f50dfaf50aa84295b8bca1107a20d5d6"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "5ca9bb1480b200109979b613b40d4551f76a5506"
-branch = "claude/issue-291-a2-slice-3a2-ask-keeps-a-card-only-under"
-scope = ["docs/ARCHITECTURE.md", "src/board/tool_contract.py", "src/board/web/ask.py", "src/board/web/report.py", "tests/host/test_mcp_migrated_database.py"]
-opened_commit = "f610bd131bd1aea1ba116d04e9c3e293cfb67ca0"
-whole_reason = "The argument, its declaration and its check switch on together: a declared argument that nothing checks would let a caller trust a hash nobody compared."
