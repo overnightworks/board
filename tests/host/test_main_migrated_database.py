@@ -4,6 +4,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from agents.member import STANDING_URI
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -17,10 +18,13 @@ from board.config.settings import (
 from board.host.main import DEFAULT_PORT, main
 from board.store.object_store import s3_object_store
 from board.store.schema import metadata
-from tests.support.loopback import LOOPBACK_HOST, free_port
+from tests.support.calling import everyone_agrees
+from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, free_port
+from tests.support.mcp import AGENT_SUBJECT, LISTENER, listening_on, resource_token
 from tests.support.migrations import upgrade_database
 from tests.support.people import seed_account
 from tests.support.serve import serve_and_run
+from tests.support.served_board import started_board
 from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING
 from tests.support.sign_in import outside_arguments
 from tests.support.waiting import wait_for
@@ -218,3 +222,23 @@ def test_the_served_app_sweeps_the_expired_sessions_when_it_starts(
             wait_for(lambda: not migrated_database.rows("SELECT id_hash FROM sessions"))
 
     serve_and_run(build_directory, issuer, run_the_app)
+
+
+def test_a_stop_completes_an_agents_open_listen_and_ends_the_servers_run(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    with bound_loopback_socket() as listener:
+        outside = {"build_directory": build_directory, **everyone_agrees(LISTENER)}
+        board = started_board(migrated_database.environment, listener, issuer, outside)
+        token = resource_token(issuer, mcp_url, AGENT_SUBJECT)
+        try:
+            with listening_on(listener.getsockname()[1], token, STANDING_URI) as listen:
+                board.stop()
+
+                assert not board.is_alive(), "the server's run waits for the open listen"
+                completion = listen.completion()
+        finally:
+            board.stop()
+
+    assert completion["result"]["resultType"] == "complete"
+    assert board.failure is None
