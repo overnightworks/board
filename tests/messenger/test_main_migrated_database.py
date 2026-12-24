@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from logline.testing import LogStream
+    from pydantic import JsonValue
     from webauth.testing import FakeIssuer
 
     from tests.support.aco_stand_in import AcoStandIn
@@ -134,7 +135,7 @@ def seat_told(lines: LogStream) -> list[tuple[object, object]]:
     return [(event, told_with) for event, told_with in told(lines) if event not in SWEEP_EVENTS]
 
 
-def words_of(value: object) -> list[str]:
+def words_of(value: JsonValue) -> list[str]:
     """Every free text a card line holds, which is what of it could be told apart in the output."""
     match value:
         case str():

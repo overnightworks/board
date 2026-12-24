@@ -4,6 +4,7 @@ then the inbox, then who is present, asks each waiting line and reports. It keep
 cannot say honestly what it covered sends no report, so the report Board holds stands."""
 
 import logging
+from dataclasses import dataclass
 from traceback import walk_tb
 from typing import TYPE_CHECKING, Final, Never, Protocol
 
@@ -99,10 +100,25 @@ async def _ask(
     return {"repository": line.repository, "item": line.item, CARD_HASH_ARGUMENT: kept.card_hash}
 
 
-async def _report_of(
-    session: SweepSession, *, owner: Principal, read: ReadInbox, clock: Callable[[], float]
-) -> Stopped | None:
-    """One sweep in `session`; why it sent no report, or `None` once Board took it."""
+@dataclass(frozen=True)
+class _Ready:
+    """What a sweep that may read the inbox holds of Board: the place it keeps cards at and what the served `ask`
+    declares for a card."""
+
+    place: PlaceRef
+    card: object
+
+
+@dataclass(frozen=True)
+class _Covered:
+    """The waiting cards Board keeps, as the report names them, and what no kept card covers."""
+
+    waiting: list[JsonValue]
+    gaps: tuple[Gap, ...]
+
+
+async def _ready(session: SweepSession) -> _Ready | Stopped:
+    """Whether aco is worth reading: the account is seated, and Board takes the cards and the report."""
     standing = await session.read_standing()
     place = next((held.place for held in standing.standings if held.state is not StandingState.INVITED), None)
     if place is None:
@@ -111,19 +127,15 @@ async def _report_of(
     card = declared_card(tools)
     if card is None or all(tool.name != REPORT_WAITING for tool in tools):
         return Stopped("board_too_old")
-    read_at = clock()
-    inbox = await read()
-    if isinstance(inbox, Stopped):
-        return inbox
-    window = await session.read_place(place)
-    if window is None or window.present is None:
-        return Stopped("not_held")
-    # The front refuses the call when anyone the window did not name is present by now.
-    meta = CallMeta(told_present=window.present, listeners=(owner,), concerned=())
+    return _Ready(place, card)
+
+
+async def _cover(session: SweepSession, inbox: Inbox, *, ready: _Ready, meta: CallMeta) -> _Covered | Stopped:
+    """Asks each waiting line of `inbox`; `Stopped` when Board refused a relayed call itself."""
     waiting: list[JsonValue] = []
     gaps = dict.fromkeys(inbox.gaps)
     for line in inbox.lines:
-        asked = await _ask(session, line, card=card, place=place.id, meta=meta)
+        asked = await _ask(session, line, card=ready.card, place=ready.place.id, meta=meta)
         if isinstance(asked, Stopped):
             return asked
         if isinstance(asked, str):
@@ -132,17 +144,22 @@ async def _report_of(
             gaps[Gap(line.repository, line.item)] = None
         else:
             waiting.append(asked)
-    if clock() - read_at > SWEEP_SECONDS:
-        return Stopped("read_too_old")
+    return _Covered(waiting, tuple(gaps))
+
+
+async def _report(
+    session: SweepSession, covered: _Covered, *, read: tuple[str, ...], place: PlaceRef, meta: CallMeta
+) -> Stopped | None:
+    """Tells Board what still waits of the repositories `read`; why Board did not take it, or `None`."""
     incomplete: list[JsonValue] = [
         {"repository": gap.repository} if gap.item is None else {"repository": gap.repository, "item": gap.item}
-        for gap in gaps
+        for gap in covered.gaps
     ]
     report: JsonObject = {
         PLACE_ARGUMENT: place.id,
-        "waiting": waiting,
+        "waiting": covered.waiting,
         "incomplete": incomplete,
-        "read": list(inbox.read),
+        "read": list(read),
     }
     answer = await session.invoke(REPORT_WAITING, report, meta=meta)
     if isinstance(answer, RelayedCallRefusal):
@@ -150,9 +167,33 @@ async def _report_of(
     if answer.answer.is_error:
         return Stopped("report_refused")
     removed = ReportAnswer.model_validate_json(answer.answer.content).removed
-    counts = {"waiting": len(waiting), "incomplete": len(incomplete), "read": len(inbox.read), "removed": removed}
+    counts = {"waiting": len(covered.waiting), "incomplete": len(incomplete), "read": len(read), "removed": removed}
     logger.info("messenger.reported", extra=counts)
     return None
+
+
+async def _report_of(
+    session: SweepSession, *, owner: Principal, read: ReadInbox, clock: Callable[[], float]
+) -> Stopped | None:
+    """One sweep in `session`; why it sent no report, or `None` once Board took it."""
+    ready = await _ready(session)
+    if isinstance(ready, Stopped):
+        return ready
+    read_at = clock()
+    inbox = await read()
+    if isinstance(inbox, Stopped):
+        return inbox
+    window = await session.read_place(ready.place)
+    if window is None or window.present is None:
+        return Stopped("not_held")
+    # The front refuses the call when anyone the window did not name is present by now.
+    meta = CallMeta(told_present=window.present, listeners=(owner,), concerned=())
+    covered = await _cover(session, inbox, ready=ready, meta=meta)
+    if isinstance(covered, Stopped):
+        return covered
+    if clock() - read_at > SWEEP_SECONDS:
+        return Stopped("read_too_old")
+    return await _report(session, covered, read=inbox.read, place=ready.place, meta=meta)
 
 
 async def _sweep(
