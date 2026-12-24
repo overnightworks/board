@@ -1,13 +1,15 @@
 """The Decisions view in Chromium, in each language at each standard width: the cards that name the signed-in person as
 listener show as rows, a row opens in place to its problem and options and holds nothing to press, the page reads again
-when it becomes visible, and a read after the session ended goes to sign-in. The empty text is judged with the page's
-other words in `test_render_languages`. Each setup of a language's run has an asking agent, a listener and cards of its
+when it becomes visible, and a read after the session ended goes to sign-in. Above the list the page says how much
+Board knows of the person's cards, one sentence for each state of her reports. Each setup of a language's run has an
+asking agent, a listener and cards of its own, and each state of the reports a person and a reporting agent of its
 own."""
 
 import itertools
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import DataHandler, OpenerDirector
 from uuid import uuid4
@@ -31,15 +33,16 @@ from tests.support.card import (
     pictured_card,
 )
 from tests.support.issuer_in_browser import become
-from tests.support.people import seed_account, seed_card
+from tests.support.people import seed_account, seed_card, seed_report
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
+    from agents.turn import JsonObject
     from design.testing import Size
     from playwright.sync_api import BrowserContext, Locator, Page
 
-    from board.web.words import Language
+    from board.web.words import Key, Language
     from tests.support.issuer_in_browser import RunningBoard, SignedInSessions
     from tests.support.scratch_database import ScratchDatabase
 
@@ -299,6 +302,117 @@ def test_a_card_kept_while_the_page_was_hidden_shows_when_the_page_becomes_visib
     become(home, "visible")
 
     expect(row_of(home, items.late)).to_be_visible()
+
+
+# Long enough ago to be old on any clock, at a minute that shows in every time zone of whole hours.
+AN_OLD_REPORT = datetime(2026, 3, 4, 13, 45, tzinfo=UTC)
+NOT_COVERED: tuple[JsonObject, ...] = ({"repository": "owner/personas"}, {"repository": "owner/quality", "item": 1409})
+TIME_SHOWN = "TIME"
+
+
+class Gaps(TypedDict, total=False, closed=True):
+    """The values a sentence's gaps are filled with."""
+
+    time: str
+    names: str
+
+
+@dataclass(frozen=True)
+class Known:
+    """What Board holds for one person, the report that names her and whether it holds a card for her, and `said`, the
+    key of the sentence the page then shows above the list, if any, with its gaps."""
+
+    said: Key | None
+    report: Literal["none", "old", "fresh"]
+    holds_card: bool
+    not_covered: Sequence[JsonObject] = ()
+    gaps: Gaps | None = None
+
+
+def said_above_the_list(language: Language, known: Known, said: Key) -> re.Pattern[str]:
+    """The whole of the sentence, in which a shown time stands for its day, year and minute."""
+    sentence = re.escape(text(language, said, **(known.gaps or {})))
+    return re.compile(f"^{sentence.replace(TIME_SHOWN, '.*4.*2026.*:45.*')}$")
+
+
+@SIZES
+@pytest.mark.parametrize(
+    "known",
+    [
+        pytest.param(Known("decisions.unreported", "none", holds_card=False), id="never-reported-without-a-card"),
+        pytest.param(Known("decisions.unreportedCards", "none", holds_card=True), id="never-reported-with-a-card"),
+        pytest.param(
+            Known("decisions.old", "old", holds_card=False, gaps={"time": TIME_SHOWN}), id="old-without-a-card"
+        ),
+        pytest.param(
+            Known("decisions.old", "old", holds_card=True, not_covered=NOT_COVERED, gaps={"time": TIME_SHOWN}),
+            id="old-with-a-card",
+        ),
+        pytest.param(
+            Known(
+                "decisions.incomplete",
+                "fresh",
+                holds_card=False,
+                not_covered=NOT_COVERED,
+                gaps={"names": "personas, quality#1409"},
+            ),
+            id="fresh-with-entries-without-a-card",
+        ),
+        pytest.param(
+            Known(
+                "decisions.incomplete",
+                "fresh",
+                holds_card=True,
+                not_covered=NOT_COVERED,
+                gaps={"names": "personas, quality#1409"},
+            ),
+            id="fresh-with-entries-with-a-card",
+        ),
+        pytest.param(Known("decisions.none", "fresh", holds_card=False), id="fresh-and-whole-without-a-card"),
+        pytest.param(Known(None, "fresh", holds_card=True), id="fresh-and-whole-with-a-card"),
+    ],
+)
+def test_the_page_says_above_the_list_how_much_board_knows_of_the_persons_cards(
+    sessions: SignedInSessions,
+    board: RunningBoard,
+    board_database: ScratchDatabase,
+    language: Language,
+    size: Size,
+    known: Known,
+) -> None:
+    subject = f"subject-knows-{uuid4().hex}"
+    reporter = f"agent-reporting-{uuid4().hex}"
+    item = 10 * next(item_blocks)
+    seed_account(board_database, reporter, kind=AccountKind.AGENT)
+    if known.holds_card:
+        seed_card(board_database, reporter, item=item, listeners=[subject])
+    if known.report != "none":
+        reported_at = AN_OLD_REPORT if known.report == "old" else datetime.now(UTC)
+        seed_report(
+            board_database, reporter, listeners=[subject], incomplete=known.not_covered, reported_at=reported_at
+        )
+    with sessions.context(subject, language) as context:
+        page = context.new_page()
+        page.set_viewport_size(size)
+
+        page.goto(board.origin)
+
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        above = page.get_by_role("main").locator(".known")
+        if known.said is None:
+            expect(above).to_have_count(0)
+        else:
+            expect(above).to_have_text(said_above_the_list(language, known, known.said))
+            expect(above.get_by_role("link")).to_have_count(0)
+        if known.holds_card:
+            row = row_of(page, item)
+            expect(row).to_be_visible()
+            if known.said is not None:
+                sentence_box, row_box = above.bounding_box(), row.bounding_box()
+                assert sentence_box
+                assert row_box
+                assert sentence_box["y"] + sentence_box["height"] <= row_box["y"]
+        assert_render_pass(page, language=language, keys=WORDS[SOURCE_LANGUAGE], words=WORDS, user_content=[".cards"])
 
 
 def test_a_page_that_reads_after_its_session_ended_goes_to_sign_in_with_the_page_as_its_return_address(

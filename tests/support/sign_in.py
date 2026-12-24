@@ -42,7 +42,7 @@ from tests.support.readiness import the_database_answers
 from tests.support.settings import BUCKET_SETTING, ENDPOINT_SETTING, REGION_SETTING, SHARING_LIST_SETTING
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Generator, Mapping, Sequence
     from contextlib import AbstractContextManager
     from datetime import datetime, timedelta
     from pathlib import Path
@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
     from board.config.settings import RedisSettings
     from board.host.sharing_list import SharingListSource
-    from board.store.cards import ListedCard
+    from board.store.cards import ListedCard, ListedReport
     from board.web.centre import CentreBook, ListNow
 
 REALM_PATH = "/realms/board"
@@ -385,6 +385,10 @@ def lists_no_card(_listener: str) -> list[ListedCard]:
     return []
 
 
+def lists_no_report(_listener: str) -> list[ListedReport]:
+    return []
+
+
 class HoldsNobody:
     """The holdings of an app whose test names no people client, so no people route asks for them."""
 
@@ -414,16 +418,20 @@ def composed_app(
     live_accounts: Callable[[datetime, SessionLifetime], frozenset[str]] = NOBODY_IS_LIVE,
     sharing_list: Callable[[], ListNow] = no_list,
     open_centre_book: Callable[[], AbstractContextManager[CentreBook]] = a_book_that_holds_no_call,
+    cards_listed_to: Callable[[str], Sequence[ListedCard]] = lists_no_card,
+    reports_listed_to: Callable[[str], Sequence[ListedReport]] = lists_no_report,
 ) -> SignedOutApp:
     """The app over single-process stores, in which `live_accounts` answers who holds a live session, `sharing_list`
-    answers the list and `open_centre_book` opens the book of calls and seats, which by default holds none."""
+    answers the list, `open_centre_book` opens the book of calls and seats, which by default holds none, and
+    `cards_listed_to` and `reports_listed_to` read what names a person as a listener, by default nothing."""
     stores = AppStores(
         require_schema=lambda: None,
         web_auth=single_process_stores(),
         database_answers=database_answers,
         keep_card=keeps_no_card,
         keep_report=keeps_no_report,
-        cards_listed_to=lists_no_card,
+        cards_listed_to=cards_listed_to,
+        reports_listed_to=reports_listed_to,
         person_holdings=lambda _centre: HoldsNobody(),
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,

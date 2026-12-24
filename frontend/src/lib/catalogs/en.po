@@ -39,6 +39,22 @@ msgctxt "decisions.none"
 msgid "Board hält keine Karte für dich"
 msgstr "Board holds no card for you"
 
+msgctxt "decisions.unreported"
+msgid "Board hat noch keine Meldung über deine Karten bekommen."
+msgstr "Board has not had a report about your cards yet."
+
+msgctxt "decisions.unreportedCards"
+msgid "Board weiß noch nicht, ob das alle deine Karten sind."
+msgstr "Board does not know yet whether these are all your cards."
+
+msgctxt "decisions.old"
+msgid "Stand: {time}. Neuere Karten können fehlen. Bleibt das so, sieh unter „Agenten“ nach, ob du deinen Agenten neu rufen musst."
+msgstr "As of {time}. Newer cards may be missing. If this stays so, look under “Agents” to see whether you need to call your agent again."
+
+msgctxt "decisions.incomplete"
+msgid "Unvollständig: {names}. Dort kann eine Karte fehlen oder schon beantwortet sein."
+msgstr "Incomplete: {names}. A card may be missing there or already be answered."
+
 msgctxt "decisions.recommended"
 msgid "Empfohlen"
 msgstr "Recommended"

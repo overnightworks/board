@@ -215,7 +215,7 @@
         "type": "object"
       },
       "CardsAnswer": {
-        "description": "The cards the person is a listener of, oldest kept first.",
+        "description": "The cards the person is a listener of, oldest kept first, and what her reports say, or `never` without one.",
         "properties": {
           "cards": {
             "items": {
@@ -223,10 +223,23 @@
             },
             "title": "Cards",
             "type": "array"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastReport"
+              },
+              {
+                "const": "never",
+                "type": "string"
+              }
+            ],
+            "title": "Report"
           }
         },
         "required": [
-          "cards"
+          "cards",
+          "report"
         ],
         "title": "CardsAnswer",
         "type": "object"
@@ -349,6 +362,34 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "LastReport": {
+        "description": "What the reports that name the person as listener say: the oldest of their times, whether that time is still\nfresh, and each repository or item one of them could not cover, once.",
+        "properties": {
+          "fresh": {
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "incomplete": {
+            "items": {
+              "$ref": "#/components/schemas/Uncovered"
+            },
+            "title": "Incomplete",
+            "type": "array"
+          },
+          "reported_at": {
+            "format": "date-time",
+            "title": "Reported At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reported_at",
+          "fresh",
+          "incomplete"
+        ],
+        "title": "LastReport",
+        "type": "object"
+      },
       "OpenAgentRow": {
         "description": "An agent the person may call, whom the person's call is waiting on, or that sits where the person may send it\naway: an opaque key that names the row and grants nothing, and the agent's name.",
         "properties": {
@@ -429,6 +470,31 @@
         "title": "SeatedAgent",
         "type": "object"
       },
+      "Uncovered": {
+        "description": "A repository a report could not cover, or the one item of it that `item` numbers.",
+        "properties": {
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
+        "title": "Uncovered",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -497,7 +563,7 @@
     },
     "/api/cards": {
       "get": {
-        "description": "The cards whose kept listeners name the signed-in person, oldest kept first.",
+        "description": "The cards whose kept listeners name the signed-in person, oldest kept first, and what the reports whose listeners\nname her say.",
         "operationId": "cards_api_cards_get",
         "responses": {
           "200": {
