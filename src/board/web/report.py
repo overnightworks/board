@@ -4,21 +4,23 @@ repositories and keeps the report in place of the account's earlier one. Which a
 token, never from an argument."""
 
 import json
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Annotated, Protocol, cast
 
 from agents.mcp_server.route_call import ARGUMENTS_REFUSED_TEXT
 from agents.member import member_arguments
 from agents.tools import ToolOutcome, tool_parameters
-from pydantic import ValidationError
+from agents.turn import StrictModel, UnicodeText
+from pydantic import Field, ValidationError, field_validator
 
-from board.web.ask import KeepingCall, keeping_tool
-from board.web.tool_contract import REPORT_WAITING, ReportAnswer, ReportArguments
+from board.tool_contract import MOST_ENTRIES, REPORT_WAITING, ReportAnswer
+from board.web.ask import MAXIMUM_ITEM, MINIMUM_ITEM, KeepingCall, keeping_tool
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from datetime import datetime
 
     from agents.mcp_server import PersonTool
+    from pydantic import JsonValue
 
 DESCRIPTION = (
     "Report to the centre every card of your account that still waits, by repository, item and hash, the repositories "
@@ -27,6 +29,50 @@ DESCRIPTION = (
     "each repository you did not read of which it still holds a card that names this report's people, and answers how "
     "many cards it removed."
 )
+
+# Text that is not blank and holds no NUL character, which the store cannot keep.
+type _Named = Annotated[UnicodeText, Field(pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")]
+# The numbers aco's contract lets an item have.
+_ITEM_BOUNDS = Field(ge=MINIMUM_ITEM, le=MAXIMUM_ITEM)
+_AT_MOST = Field(max_length=MOST_ENTRIES)
+
+
+def _shown_as_a_number_or_left_out(schema: dict[str, JsonValue]) -> None:
+    """Leaves the number alone in the schema of an item that may be left out: a null is refused, so none is shown."""
+    number, _null = cast("list[dict[str, JsonValue]]", schema.pop("anyOf"))
+    del schema["default"]
+    schema.update(number)
+
+
+class WaitingCard(StrictModel):
+    """A card that still waits, by the key the centre keeps it under."""
+
+    repository: _Named
+    item: Annotated[int, _ITEM_BOUNDS]
+    card_hash: _Named
+
+
+class NotCovered(StrictModel):
+    """What a report could not cover: the whole repository, or the one item of it that `item` names."""
+
+    repository: _Named
+    item: Annotated[int, _ITEM_BOUNDS] | None = Field(default=None, json_schema_extra=_shown_as_a_number_or_left_out)
+
+    @field_validator("item", mode="before")
+    @classmethod
+    def _is_left_out_never_null(cls, item: object) -> object:
+        if item is None:
+            raise ValueError("an item is left out, never null")
+        return item
+
+
+class ReportArguments(StrictModel):
+    """The arguments of a report without its place."""
+
+    waiting: Annotated[tuple[WaitingCard, ...], _AT_MOST]
+    incomplete: Annotated[tuple[NotCovered, ...], _AT_MOST]
+    # The repositories the report read in full, each as `owner/name`.
+    read: Annotated[tuple[_Named, ...], _AT_MOST]
 
 
 class KeepsReport[Answer](Protocol):

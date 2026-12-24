@@ -193,9 +193,10 @@ type = "layers"
 containers = ["board"]
 # The host composes the app and starts the server; the web adapter serves the page
 # and the store keeps the Postgres and the Redis, and neither knows the other or anything above it.
-# The settings and the secret files are the floor both read. Nothing below the host imports it.
+# The floor holds the settings and the secret files, and beside them what a program that calls the
+# tools shares with the web adapter. Nothing below the host imports it.
 exhaustive = true
-layers = ["host", "web | store", "config"]
+layers = ["host", "web | store", "config | tool_contract"]
 
 [[tool.importlinter.contracts]]
 id = "aco-through-ask"
@@ -203,15 +204,15 @@ name = "Only the ask tool imports aco"
 type = "forbidden"
 source_modules = ["board"]
 forbidden_modules = ["aco"]
-# The allowed imports: the ask tool reads aco's card contract, and the shared records its bounds of an item.
-ignore_imports = ["board.web.ask -> aco", "board.web.tool_contract -> aco"]
+# The one allowed import: the ask tool reads aco's card contract.
+ignore_imports = ["board.web.ask -> aco"]
 
 [[tool.importlinter.contracts]]
 id = "tool-contract-imports-no-server"
-name = "The tools' shared records import no other module of the web adapter and no server framework"
+name = "What the tools' callers share imports no server framework and no aco"
 type = "forbidden"
-source_modules = ["board.web.tool_contract"]
-forbidden_modules = ["board.web.*", "fastapi", "starlette"]
+source_modules = ["board.tool_contract"]
+forbidden_modules = ["aco", "fastapi", "starlette"]
 
 [[tool.importlinter.contracts]]
 id = "redis-in-its-store"

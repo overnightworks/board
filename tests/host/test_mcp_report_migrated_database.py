@@ -16,8 +16,8 @@ from agents.member_outcomes import StatusFailure
 from agents.tools import ToolOutcome
 from webauth.ports import AccountKind
 
+from board.tool_contract import MOST_ENTRIES
 from board.web.ask import no_call_meta_text
-from board.web.tool_contract import MOST_ENTRIES
 from tests.support.calling import (
     AGENT_NAME,
     OWNER,
