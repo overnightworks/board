@@ -98,14 +98,17 @@ class AtTheCentre(StrictModel):
     place: CentreId
 
 
+def _properties_of(schema: Mapping[str, object]) -> dict[str, object]:
+    return cast("dict[str, object]", schema["properties"])
+
+
 def _at_the_centre(schema: Mapping[str, object]) -> dict[str, object]:
     """The arguments of `schema`, and the centre as the place they are sent to."""
     place = tool_parameters(AtTheCentre)
-    properties = cast("dict[str, object]", schema["properties"])
     required = cast("list[str]", schema["required"])
     return {
         **schema,
-        "properties": {**cast("dict[str, object]", place["properties"]), **properties},
+        "properties": {**_properties_of(place), **_properties_of(schema)},
         "required": [*cast("list[str]", place["required"]), *required],
     }
 
@@ -180,5 +183,5 @@ def ask_tool(keep: KeepsCard[Awaitable[bool]]) -> PersonTool:
         return ToolOutcome(json.dumps(AskAnswer(card_hash=hash_of_card, written=written).to_json()), is_error=False)
 
     schema = ask_arguments_schema()
-    properties = {**cast("dict[str, object]", schema["properties"]), CARD_HASH_ARGUMENT: {"type": "string"}}
+    properties = {**_properties_of(schema), CARD_HASH_ARGUMENT: {"type": "string"}}
     return keeping_tool(ASK, DESCRIPTION, {**schema, "properties": properties}, ask)
