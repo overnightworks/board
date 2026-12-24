@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.16",
     "boto3>=1.45",
     "fastapi>=0.123.7",
+    "mcp>=2.3.0",
     "overnightworks-aco",
     "overnightworks-agents[mcp-client,mcp-server,redis,sharing]",
     "overnightworks-logline",

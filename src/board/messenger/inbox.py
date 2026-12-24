@@ -1,15 +1,33 @@
 """What waits on the operator, as the `aco` of this PC answers `read_inbox`: what waits, what was not covered and what
-was read, or the code under which a sweep sends nothing."""
+was read, or the code under which a sweep sends nothing.
 
+Each read starts a fresh `aco mcp` in `/`, which is no checkout, so aco lists every repository in full, and ends it.
+Nothing aco writes reaches a log: its stderr is discarded, and while it is read no record of a logger outside this
+package is written, for the SDK logs a line it cannot read together with its text. Only codes leave this module."""
+
+import logging
+import os
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Final
 
+import anyio
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from board.config.settings import MESSENGER_PREFIX
 from board.tool_contract import MOST_ENTRIES
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
+    from typing import TextIO
+
+    from mcp_types import CallToolResult
+
+_NO_CHECKOUT: Final = "/"
+_READ_INBOX: Final = "read_inbox"
 
 
 @dataclass(frozen=True)
@@ -77,6 +95,63 @@ class _Checkout(_Answered):
 class _Listing(_Answered):
     repositories: list[_Repository]
     unreadable: list[_Checkout]
+
+
+def _environment() -> dict[str, str]:
+    """This process's environment without the messenger's own settings, which name its account's secret."""
+    return {name: value for name, value in os.environ.items() if not name.startswith(MESSENGER_PREFIX)}
+
+
+@contextmanager
+def _nothing_of_aco_logged() -> Generator[TextIO]:
+    """While the block runs only this package's records are written; it yields where aco's stderr goes, nowhere. The
+    filter sits on the root's handlers, since a filter on a logger does not see the records of others."""
+    own = logging.Filter(logging.getLogger(__package__).name)
+    handlers = logging.getLogger().handlers[:]
+    with Path(os.devnull).open("w") as nowhere:
+        for handler in handlers:
+            handler.addFilter(own)
+        try:
+            yield nowhere
+        finally:
+            for handler in handlers:
+                handler.removeFilter(own)
+
+
+async def _answer_of_aco(seconds: float) -> CallToolResult:
+    """What a fresh `aco mcp` answers `read_inbox` within `seconds`; its process is ended by then."""
+    server = StdioServerParameters(command="aco", args=["mcp"], cwd=_NO_CHECKOUT, env=_environment())
+    with anyio.fail_after(seconds), _nothing_of_aco_logged() as nowhere:
+        async with stdio_client(server, errlog=nowhere) as (reader, writer), ClientSession(reader, writer) as session:
+            await session.initialize()
+            return await session.call_tool(_READ_INBOX)
+
+
+async def _read(seconds: float) -> Inbox | Stopped:
+    """One read within `seconds`; a failure is a code and never its text, which can quote a card."""
+    try:
+        result = await _answer_of_aco(seconds)
+    except FileNotFoundError:
+        return Stopped("aco_missing")
+    except TimeoutError:
+        return Stopped("timeout")
+    except Exception:
+        return Stopped("aco_failed")
+    return Stopped("aco_refused") if result.is_error else inbox_of(result.structured_content)
+
+
+async def read_inbox(*, seconds: float) -> Inbox | Stopped:
+    """One read of the inbox, bounded to `seconds`. It runs in a task of its own, so that a cancel of the caller
+    cancels the read's scope and waits for its end: a plain cancel that meets the SDK's close leaves aco running."""
+    answers: list[Inbox | Stopped] = []
+
+    async def read() -> None:
+        answers.append(await _read(seconds))
+
+    async with anyio.create_task_group() as reading:
+        reading.start_soon(read)
+    [answer] = answers
+    return answer
 
 
 def inbox_of(answer: object) -> Inbox | Stopped:
