@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Annotated
 from urllib.parse import urlsplit
 
 from agents.config import SharingSource
-from pydantic import AfterValidator, BeforeValidator, Field, ValidationError
+from pydantic import AfterValidator, AnyHttpUrl, BeforeValidator, Field, ValidationError
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
@@ -38,6 +38,7 @@ _RULE_ERROR_TYPE = "setting_rule"
 REALM_PREFIX = "REALM_"
 # boto3 reads its own settings under these names.
 AWS_PREFIX = "AWS_"
+MESSENGER_PREFIX = f"{ENVIRONMENT_PREFIX}MESSENGER_"
 # The rule boto3 holds a bucket's name to, when a call names it.
 _BUCKET_NAME = r"^[A-Za-z0-9._-]{1,255}$"
 # The rule boto3 holds a region to: one host label that is not all digits.
@@ -138,7 +139,7 @@ def _require_origin_without_path(origin: str) -> str:
 
 
 def _require_dialable_origin(origin: str) -> str:
-    """An origin boto3 can build a client for: it refuses another host or port with an error that quotes the address."""
+    """An origin a client can dial; boto3 and httpx2 meet another host or port only once they use the address."""
     parsed = urlsplit(origin)
     if "@" in parsed.netloc or parsed.netloc.endswith(":"):
         raise ValueError("must carry no user and no empty port")
@@ -149,6 +150,16 @@ def _require_dialable_origin(origin: str) -> str:
         raise ValueError("must carry no IPv6 zone")
     _require_ip_address_or_host_name(parsed.hostname or "")
     return origin
+
+
+def _require_client_host(url: str) -> str:
+    """A host the messenger's clients can dial: they read a name that ends in digits as an IPv4 address."""
+    host = urlsplit(url).hostname or ""
+    if host.rpartition(".")[2].isdigit():
+        ip_address(host)
+    else:
+        _require_ip_address_or_host_name(host)
+    return url
 
 
 def _require_region(region: str) -> str:
@@ -174,8 +185,11 @@ PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_wi
 CredentiallessRedisUrl = Annotated[str, AfterValidator(_require_redis_url_without_credentials)]
 Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
-S3Endpoint = Annotated[Origin, AfterValidator(_require_dialable_origin)]
+DialableOrigin = Annotated[Origin, AfterValidator(_require_dialable_origin)]
 Region = Annotated[str, AfterValidator(_require_region)]
+MessengerOrigin = Annotated[DialableOrigin, AfterValidator(_require_client_host)]
+# Checked before pydantic parses it, which rewrites a host's spelling.
+TokenEndpoint = Annotated[AnyHttpUrl, BeforeValidator(_require_client_host)]
 # NoDecode, because pydantic-settings counts a model or a dataclass as complex and would JSON-decode the value first.
 SharingAddress = Annotated[SharingSource, NoDecode, BeforeValidator(_sharing_source)]
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
@@ -267,9 +281,23 @@ class AwsSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix=AWS_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
-    endpoint_url_s3: S3Endpoint = Field(repr=False)
+    endpoint_url_s3: DialableOrigin = Field(repr=False)
     default_region: Region
     shared_credentials_file: AbsolutePath = Field(repr=False)
+
+
+class MessengerSettings(BaseSettings):
+    """What `board-messenger` reads, all required; the server reads none of it. An empty value is missing."""
+
+    model_config = SettingsConfigDict(env_prefix=MESSENGER_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
+
+    # Where Board is reached; its `/mcp` lies under it.
+    origin: MessengerOrigin
+    # The realm's token endpoint and the agent account's client there.
+    token_endpoint: TokenEndpoint
+    client_id: str = Field(min_length=1)
+    scope: str = Field(min_length=1)
+    client_secret_file: AbsolutePath = Field(repr=False)
 
 
 def _setting_of(settings_class: type[BaseSettings], field: str) -> str:
@@ -291,6 +319,7 @@ ADMIN_GROUP_SETTING = _setting_of(RealmSettings, "admin_group")
 MCP_SCOPE_SETTING = _setting_of(RealmSettings, "mcp_scope")
 MCP_CLIENT_ID_SETTING = _setting_of(RealmSettings, "mcp_client_id")
 CREDENTIALS_FILE_SETTING = _setting_of(AwsSettings, "shared_credentials_file")
+MESSENGER_SECRET_FILE_SETTING = _setting_of(MessengerSettings, "client_secret_file")
 
 
 def _refusal_line(settings_class: type[BaseSettings], problem: ErrorDetails) -> str:
@@ -309,6 +338,10 @@ def _read[Settings: BaseSettings](settings_class: type[Settings]) -> Settings:
     except ValidationError as invalid:
         problems = invalid.errors(include_url=False, include_context=False, include_input=False)
         raise StartRefusedError("\n".join(_refusal_line(settings_class, problem) for problem in problems)) from None
+
+
+def read_messenger_settings() -> MessengerSettings:
+    return _read(MessengerSettings)
 
 
 def read_database_settings() -> DatabaseSettings:
