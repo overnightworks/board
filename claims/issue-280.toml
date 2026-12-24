@@ -1,8 +1,0 @@
-claim_id = "30f30ad5502042cfb0a2c9f34e3bb26f"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "b6d0365f882344a33a3f680efcfd4c09d5491225"
-branch = "claude/issue-280-a2-slice-3b-the-messenger-reports-what-w"
-scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/board/messenger/account.py", "src/board/messenger/cards.py", "src/board/messenger/inbox.py", "src/board/messenger/main.py", "src/board/messenger/outage.py", "src/board/messenger/sweep.py", "src/board/store/migrations/versions/0011_floor_at_card_reports.py", "tests/host/test_app_cards_migrated_database.py", "tests/messenger/test_cards.py", "tests/messenger/test_inbox.py", "tests/messenger/test_inbox_process.py", "tests/messenger/test_main.py", "tests/messenger/test_main_migrated_database.py", "tests/messenger/test_outage.py", "tests/messenger/test_seat_migrated_database.py", "tests/messenger/test_sweep.py", "tests/messenger/test_sweep_migrated_database.py", "tests/support/aco_stand_in.py", "tests/support/calling.py", "tests/support/card.py", "tests/support/messenger.py", "uv.lock"]
-opened_commit = "ad327f3cd6fe00f61c9078c822aa1d6ef4d10a20"
-whole_reason = "Read, ask and report are one sweep: asks without a report leave cards that never go, and a report without asks shows nothing."
