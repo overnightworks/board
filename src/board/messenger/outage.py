@@ -1,5 +1,6 @@
-"""What a failed round means to the messenger. An outage of Board, the realm or the way there is waited out without
-end; every other failure ends the messenger, whose unit starts it again."""
+"""What a failed call means to the messenger. An outage of Board, the realm or the way there is waited out without
+end; a failure that says something of one call alone is that call's; every other one ends the messenger, whose unit
+starts it again."""
 
 import logging
 from http import HTTPStatus
@@ -54,6 +55,25 @@ def _is_waited_out(failure: Exception) -> bool:
             return True
 
 
+def is_about_one_call(failure: CallFailure) -> bool:
+    """Whether `failure` says something of the call it answered and nothing of the way to Board: an answer nothing can
+    use, or a status no wait mends."""
+    return isinstance(failure, UnusableAnswer) or not _is_waited_out(failure)
+
+
+def outage_code(failures: Sequence[Exception]) -> str:
+    """The code an outage is logged under, the first of `failures`'; raises `MessengerEndedError` when one of them is no
+    outage."""
+    ending = next((failure for failure in failures if not _is_waited_out(failure)), None)
+    logged = ending or failures[0]
+    # The errors of a late answer are no `CallFailure` and have no code of their own.
+    code = logged.code if isinstance(logged, CallFailure) else NETWORK_CODE
+    if ending is not None:
+        peer = "the realm's token endpoint" if isinstance(ending, TokenStatusFailure) else "Board"
+        raise MessengerEndedError(f"a call to {peer} failed with {code}, which no wait mends")
+    return code
+
+
 class Outage:
     """The waiting that runs, if one does: the code it logged last and how long the next wait is."""
 
@@ -64,13 +84,7 @@ class Outage:
     def next_wait(self, failures: Sequence[Exception]) -> float:
         """The seconds to wait before the next try after a round that failed in `failures`; raises
         `MessengerEndedError` when one of them is no outage."""
-        ending = next((failure for failure in failures if not _is_waited_out(failure)), None)
-        logged = ending or failures[0]
-        # The errors of a late answer are no `CallFailure` and have no code of their own.
-        code = logged.code if isinstance(logged, CallFailure) else NETWORK_CODE
-        if ending is not None:
-            peer = "the realm's token endpoint" if isinstance(ending, TokenStatusFailure) else "Board"
-            raise MessengerEndedError(f"a call to {peer} failed with {code}, which no wait mends")
+        code = outage_code(failures)
         if code != self._code:
             logger.warning("messenger.waiting", extra={"code": code})
             self._code = code

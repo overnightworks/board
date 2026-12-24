@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from logline.testing import LogStream
 
 from board.config.settings import MESSENGER_PREFIX, setting_name
+from board.tool_contract import REPORT_FRESH_FOR
 from tests.support.access_token import TOKEN_LIFETIME_SECONDS
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token
@@ -26,7 +27,7 @@ from tests.support.sign_in import MCP_SCOPE
 from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
     from fastapi import Request
     from webauth.testing import FakeIssuer
@@ -35,6 +36,8 @@ MESSENGER_CLIENT_ID = "agent-babbage"
 MESSENGER_NAME = "Babbage"
 MESSENGER_LOGGER = "board.messenger"
 TOKEN_PATH = "/token"
+# The time from one sweep's start to the next: three fit into the time a report counts as fresh.
+THE_INTERVAL_SECONDS = REPORT_FRESH_FOR.total_seconds() / 3
 # CI installs no script of Board's, so the process runs the module from the sources.
 SOURCES = Path(__file__).parents[2] / "src"
 
@@ -81,6 +84,36 @@ def token_endpoint(issuer: FakeIssuer, audience: str, client_secret: str) -> Gen
 async def never_waits(seconds: float) -> None:
     """The wait of a messenger that has no outage to wait out."""
     raise AssertionError(f"the messenger waited {seconds} seconds")
+
+
+async def holds_forever(seconds: float) -> None:
+    """The wait of a loop that runs once and then stays out of the test's way."""
+    await asyncio.Event().wait()
+
+
+class SweptEnoughError(Exception):
+    """Raised by the wait after the last sweep a test asked for."""
+
+
+@dataclass
+class SweepWait:
+    """The sweep loop's wait: it takes each wait's seconds, runs what the test has happen between two sweeps and ends
+    the loop after `sweeps` sweeps."""
+
+    sweeps: int
+    between: Callable[[float], None] = lambda _seconds: None
+    waited: list[float] = field(default_factory=list[float])
+
+    async def __call__(self, seconds: float) -> None:
+        self.waited.append(seconds)
+        if len(self.waited) == self.sweeps:
+            raise SweptEnoughError
+        self.between(seconds)
+
+
+def sweep_stops(lines: LogStream) -> list[object]:
+    """The code of each sweep the log says sent no report."""
+    return [code for event, code in told(lines, MESSENGER_LOGGER) if event == "messenger.sweep_stopped"]
 
 
 class HeldWait:

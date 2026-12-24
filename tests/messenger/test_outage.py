@@ -7,6 +7,7 @@ from agents.member_outcomes import (
     INVALID_ANSWER_CODE,
     LISTEN_NOT_HONORED_CODE,
     UNSUPPORTED_VERSION_CODE,
+    CallFailure,
     StatusFailure,
     TokenStatusFailure,
     Unreachable,
@@ -18,7 +19,7 @@ from anyio import BrokenResourceError, ClosedResourceError
 from logline.testing import captured
 from mcp_types import INTERNAL_ERROR, INVALID_PARAMS
 
-from board.messenger.outage import MessengerEndedError, Outage
+from board.messenger.outage import MessengerEndedError, Outage, is_about_one_call
 from tests.support.messenger import MESSENGER_LOGGER, told
 
 pytestmark = pytest.mark.integration
@@ -116,3 +117,20 @@ def test_of_several_outages_the_first_names_the_code() -> None:
         Outage().next_wait([StatusFailure(HTTPStatus.BAD_GATEWAY), NO_ANSWER])
 
     assert [line["code"] for line in lines.events("messenger.waiting")] == ["http_502"]
+
+
+@pytest.mark.parametrize(
+    ("failure", "about_one_call"),
+    [
+        pytest.param(UnusableAnswer(jsonrpc_code(INTERNAL_ERROR)), True, id="a-store-that-failed-inside-the-call"),
+        pytest.param(UnusableAnswer(INVALID_ANSWER_CODE), True, id="an-unusable-answer"),
+        pytest.param(StatusFailure(HTTPStatus.REQUEST_ENTITY_TOO_LARGE), True, id="a-call-too-large-for-the-front"),
+        pytest.param(NO_ANSWER, False, id="no-answer"),
+        pytest.param(StatusFailure(HTTPStatus.UNAUTHORIZED), False, id="a-refused-token"),
+        pytest.param(StatusFailure(HTTPStatus.BAD_GATEWAY), False, id="bad-gateway"),
+    ],
+)
+def test_a_failure_that_says_something_of_one_call_alone_is_told_apart_from_one_of_the_way_to_board(
+    failure: CallFailure, *, about_one_call: bool
+) -> None:
+    assert is_about_one_call(failure) is about_one_call
