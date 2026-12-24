@@ -585,8 +585,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-aco"
-version = "11.2.0"
-source = { git = "https://github.com/overnightworks/aco?tag=v11.2.0#cbff8226e39f696eddf9701459500d0f0e1a3809" }
+version = "13.0.0"
+source = { git = "https://github.com/overnightworks/aco?tag=v13.0.0#73b2a401adb2ed2ce0d14d2aef2a70b36469d9cb" }
 
 [[package]]
 name = "overnightworks-agents"
@@ -671,7 +671,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.45" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "mcp", specifier = ">=2.3.0" },
-    { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?tag=v11.2.0" },
+    { name = "overnightworks-aco", git = "https://github.com/overnightworks/aco?tag=v13.0.0" },
     { name = "overnightworks-agents", extras = ["mcp-client", "mcp-server", "redis", "sharing"], git = "https://github.com/overnightworks/agents?tag=v0.120.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
