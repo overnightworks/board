@@ -67,11 +67,19 @@ def ask_arguments(**changes: JsonValue) -> JsonObject:
 
 
 def report_arguments(
-    waiting: Sequence[JsonObject] = (), incomplete: Sequence[JsonObject] = (), **changes: JsonValue
+    waiting: Sequence[JsonObject] = (),
+    incomplete: Sequence[JsonObject] = (),
+    read: Sequence[str] = (),
+    **changes: JsonValue,
 ) -> JsonObject:
-    """The arguments of a report at the centre that names the cards of `waiting` and the gaps of `incomplete`, with
-    `changes` replacing members."""
-    arguments: JsonObject = {"place": CENTRE.id, "waiting": list(waiting), "incomplete": list(incomplete)}
+    """The arguments of a report at the centre that names the cards of `waiting`, the gaps of `incomplete` and the
+    repositories of `read`, with `changes` replacing members."""
+    arguments: JsonObject = {
+        "place": CENTRE.id,
+        "waiting": list(waiting),
+        "incomplete": list(incomplete),
+        "read": list(read),
+    }
     return {**arguments, **changes}
 
 

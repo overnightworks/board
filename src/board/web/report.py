@@ -1,6 +1,7 @@
-"""The `report_waiting` tool: an agent seated at the centre reports every card of its account that still waits and what
-its report could not cover, and the centre removes the account's other cards and keeps the report in place of the
-account's earlier one. Which account that is comes from the call's token, never from an argument."""
+"""The `report_waiting` tool: an agent seated at the centre reports every card of its account that still waits, the
+repositories it read in full and what it could not cover, and the centre removes the account's other cards of those
+repositories and keeps the report in place of the account's earlier one. Which account that is comes from the call's
+token, never from an argument."""
 
 import json
 from typing import TYPE_CHECKING, Annotated, Protocol, cast
@@ -11,6 +12,7 @@ from agents.tools import ToolOutcome, tool_parameters
 from agents.turn import StrictModel, UnicodeText
 from pydantic import Field, ValidationError, field_validator
 
+from board.tool_contract import MOST_ENTRIES, REPORT_WAITING, ReportAnswer
 from board.web.ask import MAXIMUM_ITEM, MINIMUM_ITEM, KeepingCall, keeping_tool
 
 if TYPE_CHECKING:
@@ -20,17 +22,19 @@ if TYPE_CHECKING:
     from agents.mcp_server import PersonTool
     from pydantic import JsonValue
 
-REPORT_WAITING = "report_waiting"
 DESCRIPTION = (
-    "Report to the centre every card of your account that still waits, by repository, item and hash, and what you "
-    "could not cover: a repository, or one item of it. The centre removes your other cards, keeps this report in place "
-    "of your last one and answers how many cards it removed."
+    "Report to the centre every card of your account that still waits, by repository, item and hash, the repositories "
+    "you read in full, each as owner/name, and what you could not cover: a repository, or one item of it. The centre "
+    "removes your other cards of the repositories you read, keeps this report in place of your last one, adds to it "
+    "each repository you did not read of which it still holds a card of yours that names this report's people, and "
+    "answers how many cards it removed."
 )
 
 # Text that is not blank and holds no NUL character, which the store cannot keep.
 type _Named = Annotated[UnicodeText, Field(pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")]
 # The numbers aco's contract lets an item have.
 _ITEM_BOUNDS = Field(ge=MINIMUM_ITEM, le=MAXIMUM_ITEM)
+_AT_MOST = Field(max_length=MOST_ENTRIES)
 
 
 def _shown_as_a_number_or_left_out(schema: dict[str, JsonValue]) -> None:
@@ -65,14 +69,17 @@ class NotCovered(StrictModel):
 class ReportArguments(StrictModel):
     """The arguments of a report without its place."""
 
-    waiting: tuple[WaitingCard, ...]
-    incomplete: tuple[NotCovered, ...]
+    waiting: Annotated[tuple[WaitingCard, ...], _AT_MOST]
+    incomplete: Annotated[tuple[NotCovered, ...], _AT_MOST]
+    # The repositories the report read in full, each as `owner/name`.
+    read: Annotated[tuple[_Named, ...], _AT_MOST]
 
 
 class KeepsReport[Answer](Protocol):
-    """Removes the account's cards that neither wait nor fall under what the report could not cover, an entry without an
-    item being a whole repository, and keeps the report with the ids of its listeners and concerned; the answer says how
-    many cards went, or awaits to. The store supplies it, host fits it."""
+    """Removes the account's cards of a repository of `read` that neither wait nor fall under what the report could not
+    cover, an entry without an item being a whole repository, and keeps the report with the ids of its listeners and
+    concerned, adding repositories that were not read; the answer says how many cards went, or awaits to. The store
+    supplies it, host fits it."""
 
     def __call__(
         self,
@@ -80,6 +87,7 @@ class KeepsReport[Answer](Protocol):
         account_id: str,
         waiting: Sequence[tuple[str, int, str]],
         incomplete: Sequence[tuple[str, int | None]],
+        read: Sequence[str],
         listeners: Sequence[str],
         concerned: Sequence[str],
         reported_at: datetime,
@@ -104,10 +112,11 @@ def report_tool(keep: KeepsReport[Awaitable[int]], now: Callable[[], datetime]) 
             account_id=call.account_id,
             waiting=[(card.repository, card.item, card.card_hash) for card in reported.waiting],
             incomplete=[(entry.repository, entry.item) for entry in reported.incomplete],
+            read=reported.read,
             listeners=call.listeners,
             concerned=call.concerned,
             reported_at=now(),
         )
-        return ToolOutcome(json.dumps({"removed": removed}), is_error=False)
+        return ToolOutcome(json.dumps(ReportAnswer(removed=removed).model_dump()), is_error=False)
 
     return keeping_tool(REPORT_WAITING, DESCRIPTION, tool_parameters(ReportArguments), report)
