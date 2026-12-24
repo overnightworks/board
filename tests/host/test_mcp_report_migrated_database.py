@@ -187,7 +187,7 @@ def a_report_sent(
             [{"repository": ANOTHER_REPOSITORY}],
             [3, 4],
             [],
-            id="keeps-every-card-of-a-repository-it-could-not-cover",
+            id="keeps-every-card-of-a-repository-it-read-and-could-not-cover-and-names-it-once",
         ),
         pytest.param(
             BOTH_REPOSITORIES,
@@ -228,14 +228,6 @@ def a_report_sent(
             [1, 2, 3],
             [],
             id="removes-the-card-of-a-second-repository-it-read",
-        ),
-        pytest.param(
-            BOTH_REPOSITORIES,
-            [],
-            [{"repository": ANOTHER_REPOSITORY}],
-            [3, 4],
-            [],
-            id="names-once-a-repository-it-read-and-could-not-cover",
         ),
         pytest.param(
             [],
@@ -440,23 +432,33 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
     ("seated", "token_claims", "arguments", "meta", "refusal"),
     [
         pytest.param(
-            False, None, report_arguments(), people_meta(), RelayedCallRefusal.NOT_HELD, id="an-account-without-a-seat"
+            False,
+            None,
+            report_arguments(read=[CARD_REPOSITORY]),
+            people_meta(),
+            RelayedCallRefusal.NOT_HELD,
+            id="an-account-without-a-seat",
         ),
         pytest.param(
             True,
             None,
-            report_arguments(place="elsewhere"),
+            report_arguments(read=[CARD_REPOSITORY], place="elsewhere"),
             people_meta(),
             RelayedCallRefusal.NOT_HELD,
             id="a-place-it-has-no-seat-at",
         ),
         pytest.param(
-            True, None, report_arguments(place=7), people_meta(), HTTPStatus.BAD_REQUEST, id="no-text-as-the-place"
+            True,
+            None,
+            report_arguments(read=[CARD_REPOSITORY], place=7),
+            people_meta(),
+            HTTPStatus.BAD_REQUEST,
+            id="no-text-as-the-place",
         ),
         pytest.param(
             True,
             None,
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             None,
             ToolOutcome(no_call_meta_text("report_waiting"), is_error=True),
             id="no-call-meta",
@@ -464,7 +466,7 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         pytest.param(
             True,
             {"sub": PERSON_SUBJECT, "azp": MCP_CLIENT_ID, "groups": [LOGIN_GROUP, MCP_GROUP]},
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             people_meta(),
             RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT,
             id="a-persons-token",
@@ -472,7 +474,7 @@ def seeded_with_a_report(database: ScratchDatabase, *, seated: bool) -> tuple[ob
         pytest.param(
             True,
             None,
-            report_arguments(),
+            report_arguments(read=[CARD_REPOSITORY]),
             people_meta(told_present=()),
             RelayedCallRefusal.AUDIENCE_CHANGED,
             id="told-a-present-that-misses-someone",
@@ -583,7 +585,7 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
 
 KEEPING_CALLS = [
     pytest.param("ask", ask_arguments(), id="ask"),
-    pytest.param("report_waiting", report_arguments(), id="report"),
+    pytest.param("report_waiting", report_arguments(read=[CARD_REPOSITORY]), id="report"),
 ]
 
 
