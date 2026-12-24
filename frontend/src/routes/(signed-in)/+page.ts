@@ -4,6 +4,6 @@ import { readAnswer, VIEW_DEPENDENCY } from "#lib/wire.ts";
 
 export const load: PageLoad = async ({ fetch, depends }) => {
     depends(VIEW_DEPENDENCY);
-    const { cards } = await readAnswer(fetch, CARDS_PATH);
-    return { cards };
+    const { cards, report } = await readAnswer(fetch, CARDS_PATH);
+    return { cards, report };
 };
