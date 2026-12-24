@@ -1,8 +1,0 @@
-claim_id = "0d95be0cc8e944ba871b12961f90ae49"
-agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
-role = "builder"
-base = "893e04f22f6d6218807a5cfa8a4fd1b0ec8749f8"
-branch = "claude/issue-278-a2-slice-3a-read-bounds-removal"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/board/store/cards.py", "src/board/store/schema.py", "src/board/tool_contract.py", "src/board/web/ask.py", "src/board/web/report.py", "tests/host/test_mcp_report_migrated_database.py", "tests/support/card.py"]
-opened_commit = "42cbf9c1bd2238375708d60ea2a0f6b4a33af9cf"
-whole_reason = "The argument, the delete it bounds, the entries Board adds and the records its caller shares are one contract, which must be whole before the first caller freezes it."
