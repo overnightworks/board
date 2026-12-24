@@ -1,0 +1,8 @@
+claim_id = "990fe17285794150ba60b21f5ba0e270"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "724131448b2e2966651cf4a036c75cbb5e921f3f"
+branch = "claude/issue-289-take-agents-v0-120-0-board-s-own-copies"
+scope = ["pyproject.toml", "src/board/messenger/outage.py", "src/board/messenger/seat.py", "src/board/web/ask.py", "src/board/web/report.py", "tests/host", "tests/messenger", "tests/support", "tests/web", "uv.lock"]
+opened_commit = "a36a5697b33584de252618a030cea4fd914351bc"
+whole_reason = "The pin and the lines it replaces go together; the pin alone would leave two owners of one check."
