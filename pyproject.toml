@@ -198,8 +198,8 @@ exhaustive = true
 layers = ["host", "web | store", "config"]
 
 [[tool.importlinter.contracts]]
-id = "aco-through-the-tools"
-name = "Only the ask tool and the tools' shared records import aco"
+id = "aco-through-ask"
+name = "Only the ask tool imports aco"
 type = "forbidden"
 source_modules = ["board"]
 forbidden_modules = ["aco"]
