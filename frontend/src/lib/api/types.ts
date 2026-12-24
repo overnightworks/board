@@ -30,7 +30,8 @@ export interface paths {
         };
         /**
          * Cards
-         * @description The cards whose kept listeners name the signed-in person, oldest kept first.
+         * @description The cards whose kept listeners name the signed-in person, oldest kept first, and what the reports whose listeners
+         *     name her say.
          */
         get: operations["cards_api_cards_get"];
         put?: never;
@@ -191,11 +192,13 @@ export interface components {
         };
         /**
          * CardsAnswer
-         * @description The cards the person is a listener of, oldest kept first.
+         * @description The cards the person is a listener of, oldest kept first, and what her reports say, or `never` without one.
          */
         CardsAnswer: {
             /** Cards */
             cards: components["schemas"]["AskedCard"][];
+            /** Report */
+            report: components["schemas"]["LastReport"] | "never";
         };
         /**
          * CentreAgentsAnswer
@@ -256,6 +259,22 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * LastReport
+         * @description What the reports that name the person as listener say: the oldest of their times, whether that time is still
+         *     fresh, and each repository or item one of them could not cover, once.
+         */
+        LastReport: {
+            /** Fresh */
+            fresh: boolean;
+            /** Incomplete */
+            incomplete: components["schemas"]["Uncovered"][];
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+        };
+        /**
          * OpenAgentRow
          * @description An agent the person may call, whom the person's call is waiting on, or that sits where the person may send it
          *     away: an opaque key that names the row and grants nothing, and the agent's name.
@@ -294,6 +313,16 @@ export interface components {
             key: string;
             /** Name */
             name: string;
+        };
+        /**
+         * Uncovered
+         * @description A repository a report could not cover, or the one item of it that `item` numbers.
+         */
+        Uncovered: {
+            /** Item */
+            item?: number | null;
+            /** Repository */
+            repository: string;
         };
         /** ValidationError */
         ValidationError: {

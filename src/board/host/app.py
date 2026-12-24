@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from board.host.people import PeopleMount
     from board.host.session_sweep import Lifespan, Sweep
     from board.host.sharing_list import CentreSharingList
-    from board.store.cards import ListedCard
+    from board.store.cards import ListedCard, ListedReport
     from board.store.people import CentreHoldings
     from board.web.ask import KeepsCard
     from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
@@ -59,6 +59,7 @@ class AppStores:
     keep_card: KeepsCard[bool]
     keep_report: KeepsReport[int]
     cards_listed_to: Callable[[str], Sequence[ListedCard]]
+    reports_listed_to: Callable[[str], Sequence[ListedReport]]
     person_holdings: Callable[[CentreHoldings], PersonHoldings]
     sweep_sessions: Sweep
     places: AgentPlaceStore
@@ -113,7 +114,9 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     people = build_people(sign_in.realm, stores.person_holdings(PersonOnTheCentre(mcp.acts)))
     sweep = sweeping_while_serving(stores.sweep_sessions, now, SESSION_SWEEP_INTERVAL_SECONDS)
     readers = _calling_readers(auth, mcp, stores)
-    cards = CardReaders(listed_to=_asked_cards(stores.cards_listed_to))
+    cards = CardReaders(
+        cards_listed_to=_asked_cards(stores.cards_listed_to), reports_listed_to=stores.reports_listed_to, now=now
+    )
     return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers, cards)
 
 

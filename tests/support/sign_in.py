@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
     from board.config.settings import RedisSettings
     from board.host.sharing_list import SharingListSource
-    from board.store.cards import ListedCard
+    from board.store.cards import ListedCard, ListedReport
     from board.web.centre import CentreBook, ListNow
 
 REALM_PATH = "/realms/board"
@@ -385,6 +385,10 @@ def lists_no_card(_listener: str) -> list[ListedCard]:
     return []
 
 
+def lists_no_report(_listener: str) -> list[ListedReport]:
+    return []
+
+
 class HoldsNobody:
     """The holdings of an app whose test names no people client, so no people route asks for them."""
 
@@ -424,6 +428,7 @@ def composed_app(
         keep_card=keeps_no_card,
         keep_report=keeps_no_report,
         cards_listed_to=lists_no_card,
+        reports_listed_to=lists_no_report,
         person_holdings=lambda _centre: HoldsNobody(),
         sweep_sessions=sweeps_nothing,
         places=InMemoryPlaceStore() if place_store is None else place_store,
