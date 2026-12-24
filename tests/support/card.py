@@ -3,6 +3,8 @@ accepts, and a report of the cards that still wait."""
 
 from typing import TYPE_CHECKING, cast
 
+from aco.card_contract import card_hash
+
 from board.web.centre import CENTRE
 
 if TYPE_CHECKING:
@@ -64,6 +66,34 @@ def ask_arguments(**changes: JsonValue) -> JsonObject:
         "card": card(),
     }
     return {**arguments, **changes}
+
+
+def card_line(*, asked_by: str | None = ASKED_BY, text: str = CARD_TEXT) -> JsonObject:
+    """The open option line aco lists for `card()` whose text is `text`, as `read_inbox` prints it: the card among the
+    line's state, under its hash, each option with its letter, and `asked_by` only when the line stores one."""
+    shown: JsonObject = {**card(), "text": text}
+    options = cast("list[JsonObject]", shown["options"])
+    return {
+        "index": 1,
+        "form": "option",
+        "asked_on": ASKED_ON,
+        **({} if asked_by is None else {"asked_by": asked_by}),
+        "ruling": None,
+        "ruled_on": None,
+        "card_hash": card_hash(shown),
+        "stored_card_hash": None,
+        "via": None,
+        "other": None,
+        "returned_on": None,
+        "returned_note": None,
+        **shown,
+        "options": [{"letter": letter, **option} for letter, option in zip("AB", options, strict=True)],
+    }
+
+
+def card_line_of_a_newer_aco() -> JsonObject:
+    """`card_line()` as an aco prints it that knows attachments: a key `ask` does not declare, and a hash over it."""
+    return {**card_line(), "attachments": ["skizze.png"], "card_hash": "0" * 64}
 
 
 def report_arguments(

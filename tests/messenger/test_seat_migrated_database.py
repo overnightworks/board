@@ -1,5 +1,6 @@
 """The messenger's loop against the front of `board serve`: it takes the seat a call offers, goes on in the seat Board
-kept and listens again after a lost stay; a scripted member session ends a stream as Board does only after its bound."""
+kept and listens again after a lost stay; a scripted member session ends a stream as Board does after its bound or when
+it stops."""
 
 import asyncio
 import time

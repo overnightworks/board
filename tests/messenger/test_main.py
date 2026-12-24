@@ -1,6 +1,7 @@
 """`board-messenger` from its settings to its first call: what ends it at once with one stderr line and exit 1, and
 how it keeps the token it mints from the secret file."""
 
+import re
 import signal
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -13,7 +14,13 @@ import pytest
 from board.config.settings import MESSENGER_PREFIX, setting_name
 from board.messenger.main import main
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket
-from tests.support.messenger import TokenEndpoint, messenger_environment, never_waits, token_endpoint
+from tests.support.messenger import (
+    TokenEndpoint,
+    holds_forever,
+    messenger_environment,
+    never_waits,
+    token_endpoint,
+)
 from tests.support.sign_in import new_secret
 
 if TYPE_CHECKING:
@@ -66,7 +73,7 @@ def ends_with_one_line() -> Generator[list[str]]:
 
 def the_line_main_ends_with() -> str:
     with ends_with_one_line() as lines:
-        main(wait=never_waits)
+        main(wait=never_waits, sweep_wait=holds_forever)
     [line] = lines
     return line
 
@@ -109,7 +116,7 @@ def test_several_bad_settings_end_it_with_one_line_each(
     monkeypatch.delenv(SCOPE)
 
     with ends_with_one_line() as lines:
-        main(wait=never_waits)
+        main(wait=never_waits, sweep_wait=holds_forever)
 
     assert lines == [f"{ORIGIN} is missing", f"{SCOPE} is missing"]
 
@@ -158,8 +165,21 @@ def test_a_defect_leaves_it_as_a_crash_and_not_as_a_one_line_ending(surroundings
     async def wait(_seconds: float) -> None:
         raise RuntimeError("a defect")
 
-    with pytest.raises(RuntimeError, match="a defect"):
-        main(wait=wait)
+    with pytest.RaisesGroup(pytest.RaisesExc(RuntimeError, match="a defect")):
+        main(wait=wait, sweep_wait=holds_forever)
+
+
+def test_an_error_nobody_foresaw_inside_a_sweep_ends_it_with_its_type_and_place_and_none_of_its_text(
+    surroundings: Surroundings,
+) -> None:
+    def broken_clock() -> float:
+        raise ValueError("Ein erfundener Satz aus einer Karte.")
+
+    with ends_with_one_line() as lines:
+        main(wait=holds_forever, sweep_wait=never_waits, sweep_clock=broken_clock)
+
+    [line] = lines
+    assert re.fullmatch(r"a sweep failed with ValueError in \S*test_main line \d+", line)
 
 
 def test_ctrl_c_ends_it_without_a_line(surroundings: Surroundings) -> None:
@@ -167,7 +187,7 @@ def test_ctrl_c_ends_it_without_a_line(surroundings: Surroundings) -> None:
         raise KeyboardInterrupt
 
     with pytest.raises(SystemExit) as ended:
-        main(wait=wait)
+        main(wait=wait, sweep_wait=holds_forever)
 
     assert ended.value.code == 128 + signal.SIGINT
 
@@ -190,7 +210,7 @@ def test_the_secret_file_is_read_at_each_mint_and_a_token_is_minted_anew_only_on
             now[0] += 3600
 
     with ends_with_one_line():
-        main(wait=wait, clock=lambda: now[0])
+        main(wait=wait, clock=lambda: now[0], sweep_wait=holds_forever)
 
     assert grants_at_each_wait == [1, 1, 2]
     assert surroundings.endpoint.secrets_received == [first_secret, rotated, rotated]

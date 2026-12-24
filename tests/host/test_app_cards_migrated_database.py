@@ -4,7 +4,6 @@ listeners name the reader are summed into what Board knows of her cards, with no
 answer, and the people erase of a listener leaves her list empty and Board without a report of hers."""
 
 import json
-from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -16,7 +15,7 @@ from webauth.ports import AccountKind
 
 from board.tool_contract import REPORT_FRESH_FOR, REPORT_WAITING
 from board.web.decisions import CARDS_PATH
-from tests.support.calling import everyone_agrees, signed_in
+from tests.support.calling import everyone_agrees, serve_signed_in, signed_in
 from tests.support.card import (
     ASKED_BY,
     ASKED_ON,
@@ -29,7 +28,6 @@ from tests.support.card import (
 from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import AGENT_SUBJECT, CONCERNED, LISTENER, card_asked, seat_the_agent, tool_relayed
 from tests.support.people import bearer, people_token, person_path, seed_account, seed_report
-from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
@@ -101,16 +99,12 @@ def serve_the_cards(
     """`board serve` over the migrated `database`, whose agent is seated and whose sharing list says yes for the three
     people, each signed in; `body` runs with them."""
     seat_the_agent(database)
+    subjects = (LISTENER, CONCERNED, SECOND)
 
-    def run(port: int) -> None:
-        with ExitStack() as stack:
-            people = {
-                subject: stack.enter_context(signed_in(port, issuer, subject, (LOGIN_GROUP,)))
-                for subject in (LISTENER, CONCERNED, SECOND)
-            }
-            body(Scene(issuer, mcp_url, port, people))
+    def run(port: int, people: dict[str, httpx2.Client]) -> None:
+        body(Scene(issuer, mcp_url, port, people))
 
-    serve_on_loopback(build_directory, issuer, run, **everyone_agrees(LISTENER, CONCERNED, SECOND))
+    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects))
 
 
 def test_the_listener_lists_the_card_the_agent_asked_with_its_card_and_its_desk_and_day(
