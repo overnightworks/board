@@ -1,7 +1,8 @@
 """A TCP proxy in front of a server that can stall: after `stall`, bytes stop flowing and new connections are accepted
 but never answered, as with a paused container; after `silence_open_connections`, only the connections open by then go
 silent while new ones are served; `stall_on` stalls the moment the given bytes pass, which stops a connection between
-its login and its query."""
+its login and its query; `cut` closes every connection, and each new one until `restore`, as a server that went away
+does."""
 
 import socket
 import threading
@@ -16,8 +17,19 @@ if TYPE_CHECKING:
 CHUNK_BYTES = 65536
 
 
+def _close(held: socket.socket) -> None:
+    with suppress(OSError):
+        # Closing alone leaves a connection open while a pump thread waits in `recv` on it.
+        held.shutdown(socket.SHUT_RDWR)
+    with suppress(OSError):
+        held.close()
+
+
 class StallableProxy:
-    def __init__(self, upstream: tuple[str, int]) -> None:
+    """The proxy in front of `upstream`; it listens on `listener`, a bound socket whose port the caller knows before
+    the upstream exists, or on a free port of its own."""
+
+    def __init__(self, upstream: tuple[str, int], listener: socket.socket | None = None) -> None:
         self._upstream = upstream
         self._stalled = threading.Event()
         self._stall_marker: bytes | None = None
@@ -25,7 +37,13 @@ class StallableProxy:
         self.connections_accepted = 0
         self._sockets: list[socket.socket] = []
         self._connection_silences: list[threading.Event] = []
-        self._listener = socket.create_server((LOOPBACK_HOST, 0))
+        self._cut = False
+        self._cutting = threading.Lock()
+        if listener is None:
+            listener = socket.create_server((LOOPBACK_HOST, 0))
+        else:
+            listener.listen()
+        self._listener = listener
         self.port = int(self._listener.getsockname()[1])
         self._run(self._accept)
 
@@ -39,14 +57,27 @@ class StallableProxy:
         for silenced in self._connection_silences:
             silenced.set()
 
+    def cut(self) -> None:
+        with self._cutting:
+            self._cut = True
+            for held in self._sockets:
+                _close(held)
+
+    def restore(self) -> None:
+        with self._cutting:
+            self._cut = False
+
     def close(self) -> None:
         self._closed.set()
         for held in [self._listener, *self._sockets]:
-            with suppress(OSError):
-                # Closing alone leaves a connection open while a pump thread waits in `recv` on it.
-                held.shutdown(socket.SHUT_RDWR)
-            with suppress(OSError):
-                held.close()
+            _close(held)
+
+    def _keep(self, opened: socket.socket) -> None:
+        """Holds `opened` for `cut` and `close`; while the proxy is cut it is closed at once."""
+        with self._cutting:
+            self._sockets.append(opened)
+            if self._cut:
+                _close(opened)
 
     def _run(self, target: Callable[[], None]) -> None:
         threading.Thread(target=target, daemon=True).start()
@@ -58,14 +89,14 @@ class StallableProxy:
             except OSError:
                 return
             self.connections_accepted += 1
-            self._sockets.append(client)
+            self._keep(client)
             self._run(lambda client=client: self._connect(client))
 
     def _connect(self, client: socket.socket) -> None:
         if self._stalled.is_set():
             return
         server = socket.create_connection(self._upstream)
-        self._sockets.append(server)
+        self._keep(server)
         silenced = threading.Event()
         self._connection_silences.append(silenced)
         self._run(lambda: self._pump(client, server, silenced))
@@ -87,8 +118,8 @@ class StallableProxy:
 
 
 @contextmanager
-def stallable_proxy(upstream: tuple[str, int]) -> Generator[StallableProxy]:
-    proxy = StallableProxy(upstream)
+def stallable_proxy(upstream: tuple[str, int], listener: socket.socket | None = None) -> Generator[StallableProxy]:
+    proxy = StallableProxy(upstream, listener)
     try:
         yield proxy
     finally:

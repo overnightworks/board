@@ -9,7 +9,7 @@ dependencies = [
     "boto3>=1.45",
     "fastapi>=0.123.7",
     "overnightworks-aco",
-    "overnightworks-agents[mcp-server,redis,sharing]",
+    "overnightworks-agents[mcp-client,mcp-server,redis,sharing]",
     "overnightworks-logline",
     "overnightworks-tandem",
     "overnightworks-webauth[postgres]",
@@ -23,6 +23,7 @@ dependencies = [
 
 [project.scripts]
 board = "board.host.main:main"
+board-messenger = "board.messenger.main:main"
 
 [build-system]
 requires = ["hatchling==1.33.0"]
@@ -44,7 +45,7 @@ build-constraint-dependencies = ["hatchling==1.33.0", "setuptools==84.2.1", "whe
 
 [tool.uv.sources]
 overnightworks-aco = { git = "https://github.com/overnightworks/aco", tag = "v11.2.0" }
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.117.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.118.0" }
 overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.56.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
@@ -193,10 +194,19 @@ type = "layers"
 containers = ["board"]
 # The host composes the app and starts the server; the web adapter serves the page
 # and the store keeps the Postgres and the Redis, and neither knows the other or anything above it.
-# The floor holds the settings and the secret files, and beside them what a program that calls the
-# tools shares with the web adapter. Nothing below the host imports it.
+# The messenger is a program of its own beside the host. The floor holds the settings and the secret files,
+# and beside them what a program that calls the tools shares with the web adapter. Nothing below the host
+# imports it.
 exhaustive = true
-layers = ["host", "web | store", "config | tool_contract"]
+layers = ["host | messenger", "web | store", "config | tool_contract"]
+
+# The layers alone would let the messenger import both.
+[[tool.importlinter.contracts]]
+id = "messenger-beside-the-server"
+name = "The messenger imports no part of the server"
+type = "forbidden"
+source_modules = ["board.messenger"]
+forbidden_modules = ["board.web", "board.store"]
 
 [[tool.importlinter.contracts]]
 id = "aco-through-ask"
@@ -250,7 +260,7 @@ dev = [
     "coverage>=7.10",
     "httpx2>=2.13.1",
     "import-linter>=2.3",
-    "overnightworks-agents[conformance,mcp-client]",
+    "overnightworks-agents[conformance]",
     "overnightworks-design[catalogs]",
     "pyright>=1.1.414",
     "pytest>=9.0.2",

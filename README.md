@@ -11,10 +11,12 @@ make install   # the Python dependencies
 make run       # builds the page, migrates the database, then serves it at http://127.0.0.1:8000, which BOARD_PUBLIC_ORIGIN names
 ```
 
-Board has two commands:
+Board's server has two commands:
 
 - `board migrate` brings the database to the schema of this image, and changes nothing on a database that is there, nor on one a newer image migrated that this image may still run on; runs at once wait for one another. It refuses a newer one this image may not run on, and a revision it does not know that nothing in the database can judge. It reads only the database settings.
 - `board serve` signs people in and serves the built pages at `/` and `/agents`, `GET /api/account`, `GET /api/cards`, `GET /api/centre/agents`, `POST /api/centre/agents/{key}/call`, `POST /api/centre/agents/{key}/send-away`, the signed-out page at `GET /login`, the no-access page at `GET /no-access`, `GET /health` and `GET /health/live` on `127.0.0.1` at port 8080; `BOARD_HOST` or `--host` (which wins) and `--port` say otherwise. webauth serves `/auth/start`, `/auth/callback`, `/logout`, `/auth/backchannel-logout` and the session probe `GET /auth/session`. Without a session a browser is sent to `/auth/start` and a call to the API gets 401; only the sign-in pages, their files and the two health paths are public. A person who is not in the login group lands on the no-access page and holds no session. It refuses to start on a database that is behind the image's schema, that a newer image migrated past what this one may run on, that is at an unknown revision nothing in it can judge, or that does not answer, on a Redis that does not confirm the front's subscription, on an issuer whose discovery document cannot be read, on a secret file that is missing, empty or unreadable, and without the page build that `make frontend` writes. `/health` is the readiness path: it answers 200 while the database answers and 503 while it does not. `/health/live` is the liveness path: it answers 200 while the process serves requests, the MCP front hears its changes, its leases lapse and the sharing list is still fetched, and 503 once one of these is dead, which only a fault no reconnect heals makes it; an outage of the database, the Redis or the list does not restart the pod. Neither path redirects, with or without a trailing slash.
+
+`board-messenger` is the other program: it keeps an agent account reachable at Board by minting the account's token, listening at `/mcp`, accepting every call and logging whether its seat stands. It is built to run on the operator's PC under a user unit of the platform's, which starts it again after a failure; it waits out an outage itself and ends with one line per cause on anything it cannot wait out.
 
 The pages speak the language your account names, which the issuer's locale claim gave at sign-in and which a changed locale shows after the next sign-in, else the language your browser asks for, German when it asks for none Board offers. The Decisions view at `/` lists, read-only and oldest first, the cards its agents asked that name you as a listener and opens each in place to its problem and options; it does not yet learn your answers. The Agents view at `/agents` shows the agents you may call to the centre or send away, and one tap does it; below that it shows which agents are there now and how long each remembers. From a start of `board serve` until the first list of who shares places with agents has come, the Agents view does not load and `/mcp` answers 503, though a send-away from a view already open takes effect; once a held list is no longer valid, a call asks to try again and the agents that sit leave. A view reads again when the page becomes visible, and a read that fails shows its words in the view's place. Both have an account menu at the foot of the left edge with your name, the theme and "Log out". Board deletes sessions past their end every 15 minutes. A start Board refuses ends with one line per refused setting that names the setting and never a value. The sessions last 12 hours, idle and absolute; the client address comes from the trusted proxies only, and the sign-in budget is kept per process, so Board runs as one replica until a shared budget replaces it.
 
@@ -48,6 +50,16 @@ Settings come from the environment, and a secret only as a file whose absolute p
 | `REALM_PEOPLE_CLIENT_ID` | Optional. The client whose access token from an admin reaches platform's people routes, which export and erase one person (see [`docs/person-data.md`](docs/person-data.md)); unset or empty, neither route exists. With it set, `REALM_LOGIN_GROUP` must be an `/apps/<name>` path, whose `<name>` the routes answer as the app. |
 
 `board serve` reads the seven `REALM_` names the platform gives every app of the realm, the optional `REALM_PEOPLE_CLIENT_ID` and no other `REALM_` name; `board migrate` reads only the two database settings.
+
+`board-messenger` reads its own five settings, all required, and none of the others:
+
+| Setting | Meaning |
+|---|---|
+| `BOARD_MESSENGER_ORIGIN` | Where Board is reached, as `https://<host>` with no path; the messenger calls its `/mcp`. |
+| `BOARD_MESSENGER_TOKEN_ENDPOINT` | The realm's token endpoint. |
+| `BOARD_MESSENGER_CLIENT_ID` | The agent account's client in the realm, whose token must name an owner. |
+| `BOARD_MESSENGER_SCOPE` | The scope it asks the token for, the server's `REALM_MCP_SCOPE`. |
+| `BOARD_MESSENGER_CLIENT_SECRET_FILE` | The absolute path of the file that holds the client's secret, read at each mint. |
 
 ## Read on
 
