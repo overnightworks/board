@@ -312,12 +312,13 @@ def test_a_tap_without_an_answer_asks_to_try_again_reads_again_and_the_next_visi
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
         page.route("**/call", answering(500))
+        # The name shows that the press's own read has settled.
+        page.route(f"**{CENTRE_AGENTS_PATH}", lambda route: answer_named(route, "Elgar"))
 
-        with page.expect_response(lambda answer: answer.url.endswith(CENTRE_AGENTS_PATH)):
-            press(page, centre.call_button(page))
+        press(page, centre.call_button(page))
 
+        expect(replace(centre, agent_name="Elgar").call_button(page)).to_have_count(1)
         expect(page.get_by_role("alert")).to_have_text(centre.word("agent.tryAgain"))
-        expect(centre.call_button(page)).to_have_count(1)
 
         show_or_hide(page, "visible")
 
