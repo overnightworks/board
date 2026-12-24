@@ -138,7 +138,7 @@ def _require_origin_without_path(origin: str) -> str:
 
 
 def _require_dialable_origin(origin: str) -> str:
-    """An origin boto3 can build a client for: it refuses another host or port with an error that quotes the address."""
+    """An origin a client can dial; boto3 and httpx2 meet another host or port only once they use the address."""
     parsed = urlsplit(origin)
     if "@" in parsed.netloc or parsed.netloc.endswith(":"):
         raise ValueError("must carry no user and no empty port")
@@ -170,7 +170,7 @@ PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_wi
 CredentiallessRedisUrl = Annotated[str, AfterValidator(_require_redis_url_without_credentials)]
 Origin = Annotated[str, AfterValidator(_require_origin_without_path)]
 ListenHost = Annotated[str, AfterValidator(_require_ip_address_or_host_name)]
-S3Endpoint = Annotated[Origin, AfterValidator(_require_dialable_origin)]
+DialableOrigin = Annotated[Origin, AfterValidator(_require_dialable_origin)]
 Region = Annotated[str, AfterValidator(_require_region)]
 # NoDecode, because pydantic-settings counts a dataclass as complex and would JSON-decode the value first.
 RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
@@ -253,7 +253,7 @@ class AwsSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix=AWS_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
-    endpoint_url_s3: S3Endpoint = Field(repr=False)
+    endpoint_url_s3: DialableOrigin = Field(repr=False)
     default_region: Region
     shared_credentials_file: AbsolutePath = Field(repr=False)
 
@@ -264,7 +264,7 @@ class MessengerSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=MESSENGER_PREFIX, env_ignore_empty=True, hide_input_in_errors=True)
 
     # Where Board is reached; its `/mcp` lies under it.
-    origin: Origin
+    origin: DialableOrigin
     # The realm's token endpoint and the agent account's client there.
     token_endpoint: AnyHttpUrl
     client_id: str = Field(min_length=1)
