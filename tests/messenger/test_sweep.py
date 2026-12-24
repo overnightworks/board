@@ -366,6 +366,23 @@ def test_an_outage_inside_a_sweep_is_logged_and_the_next_sweep_goes_on(sweeps: S
     assert len(wait.waited) == 2
 
 
+def test_an_outage_on_an_ask_ends_the_sweep_without_a_report_and_the_next_sweep_reports(sweeps: Sweeps) -> None:
+    outages = [Unreachable("a made up reason")]
+
+    def answer(name: str, arguments: JsonObject) -> Relayed[ToolOutcome] | RelayedCallRefusal:
+        if outages:
+            raise outages.pop()
+        return keeps_and_reports(name, arguments)
+
+    sweeps.session.answer, sweeps.inbox = answer, TWO_LINES
+
+    _wait, lines = sweeps.run(sweeps=2)
+
+    assert [call for call in sweeps.session.calls if call in {ASK, REPORT_WAITING}] == [ASK, ASK, ASK, REPORT_WAITING]
+    assert sweep_stops(lines) == ["network"]
+    assert lines.events("messenger.card_not_kept") == []
+
+
 def test_a_failure_no_wait_mends_outside_an_ask_ends_the_messenger(sweeps: Sweeps) -> None:
     sweeps.session.standing = StatusFailure(HTTPStatus.FORBIDDEN)
 

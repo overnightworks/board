@@ -163,8 +163,10 @@ parallel = true
 patch = ["subprocess"]
 # The generated words module is written by design-catalogs, whose `--check`
 # runs in `make lint` and in CI and fails on a stale module. Its sentence and
-# plural paths are proven by design-catalogs' own tests.
-omit = ["src/board/web/words.py"]
+# plural paths are proven by design-catalogs' own tests. The pattern starts with
+# `*` because coverage resolves any other against the directory of the measured
+# process, and the messenger starts `aco` in `/`.
+omit = ["*/src/board/web/words.py"]
 
 [tool.coverage.report]
 exclude_lines = [
