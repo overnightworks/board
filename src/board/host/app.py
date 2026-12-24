@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from board.host.people import PeopleMount
     from board.host.session_sweep import Lifespan, Sweep
     from board.host.sharing_list import CentreSharingList
-    from board.store.cards import ListedCard
+    from board.store.cards import ListedCard, ListedReport
     from board.store.people import CentreHoldings
     from board.web.ask import KeepsCard
     from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
@@ -47,10 +47,11 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AppStores:
     """What the app reads and keeps outside the process: the schema check, the sessions and sign-ins, the readiness
-    answer, the card keeper, the report keeper, the read of the cards that name a person as a listener, the holdings of
-    a person (made over what the centre holds about her), the sweep of expired sessions, the place store and the leases
-    it keeps, the accounts that hold a live session at a time under a session lifetime, the list of who shares places
-    with agents, and the centre's book of calls and seats, which `open_centre_book` opens as one transaction.
+    answer, the card keeper, the report keeper, the reads of the cards and of the reports that name a person as a
+    listener, the holdings of a person (made over what the centre holds about her), the sweep of expired sessions, the
+    place store and the leases it keeps, the accounts that hold a live session at a time under a session lifetime, the
+    list of who shares places with agents, and the centre's book of calls and seats, which `open_centre_book` opens as
+    one transaction.
     `require_schema` raises `StartRefusedError` for a store whose schema this image may not run on."""
 
     require_schema: Callable[[], None]
@@ -59,6 +60,7 @@ class AppStores:
     keep_card: KeepsCard[bool]
     keep_report: KeepsReport[int]
     cards_listed_to: Callable[[str], Sequence[ListedCard]]
+    reports_listed_to: Callable[[str], Sequence[ListedReport]]
     person_holdings: Callable[[CentreHoldings], PersonHoldings]
     sweep_sessions: Sweep
     places: AgentPlaceStore
@@ -113,7 +115,9 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
     people = build_people(sign_in.realm, stores.person_holdings(PersonOnTheCentre(mcp.acts)))
     sweep = sweeping_while_serving(stores.sweep_sessions, now, SESSION_SWEEP_INTERVAL_SECONDS)
     readers = _calling_readers(auth, mcp, stores)
-    cards = CardReaders(listed_to=_asked_cards(stores.cards_listed_to))
+    cards = CardReaders(
+        cards_listed_to=_asked_cards(stores.cards_listed_to), reports_listed_to=stores.reports_listed_to, now=now
+    )
     return _mounted_app(pages, stores.database_answers, auth, mcp, people, sweep, readers, cards)
 
 

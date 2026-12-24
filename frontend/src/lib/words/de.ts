@@ -12,6 +12,10 @@ export type Words = {
     readonly "decisions.title": string;
     readonly "decisions.gap": string;
     readonly "decisions.none": string;
+    readonly "decisions.unreported": string;
+    readonly "decisions.unreportedCards": string;
+    readonly "decisions.old": (gaps: { readonly time: string }) => string;
+    readonly "decisions.incomplete": (gaps: { readonly names: string }) => string;
     readonly "decisions.recommended": string;
     readonly "decisions.reason": string;
     readonly "decisions.notice": string;
@@ -35,6 +39,10 @@ export const words: Words = {
     "decisions.title": "Entscheidungen",
     "decisions.gap": "Board erfährt deine Antworten noch nicht. Deine Agenten fragen dich weiterhin im Board auf deinem PC.",
     "decisions.none": "Board hält keine Karte für dich",
+    "decisions.unreported": "Board hat noch keine Meldung über deine Karten bekommen.",
+    "decisions.unreportedCards": "Board weiß noch nicht, ob das alle deine Karten sind.",
+    "decisions.old": (gaps: { readonly time: string }) => "Stand: " + gaps.time + ". Neuere Karten können fehlen. Bleibt das so, sieh unter „Agenten“ nach, ob du deinen Agenten neu rufen musst.",
+    "decisions.incomplete": (gaps: { readonly names: string }) => "Unvollständig: " + gaps.names + ". Dort kann eine Karte fehlen oder schon beantwortet sein.",
     "decisions.recommended": "Empfohlen",
     "decisions.reason": "Warum",
     "decisions.notice": "Das merkst du",

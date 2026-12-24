@@ -48,6 +48,14 @@ class ListedCard:
 
 
 @dataclass(frozen=True)
+class ListedReport:
+    """A kept report as a listener reads it: its time and what it could not cover, naming no account and no person."""
+
+    reported_at: datetime
+    incomplete: Sequence[Mapping[str, str | int]]
+
+
+@dataclass(frozen=True)
 class HeldReport:
     """A kept report as the export lists it."""
 
@@ -219,6 +227,19 @@ def cards_listed_to(engine: Engine, listener: str) -> list[ListedCard]:
     )
     with database_errors_as_store_errors(), engine.connect() as connection:
         return [ListedCard(*row) for row in connection.execute(statement)]
+
+
+def reports_listed_to(engine: Engine, listener: str) -> list[ListedReport]:
+    """The reports whose kept listeners name `listener`, oldest first, in a connection of its own. The asking account
+    and the concerned never read through this; a database that fails raises `StoreUnavailableError` or
+    `SessionStoreError`."""
+    statement = (
+        select(card_reports.c.reported_at, card_reports.c.incomplete)
+        .where(card_reports.c.listeners.any(listener))
+        .order_by(card_reports.c.reported_at, card_reports.c.account_id)
+    )
+    with database_errors_as_store_errors(), engine.connect() as connection:
+        return [ListedReport(*row) for row in connection.execute(statement)]
 
 
 def reports_naming(connection: Connection, subject: str) -> list[HeldReport]:

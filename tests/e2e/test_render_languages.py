@@ -29,7 +29,7 @@ SIGNED_OUT_SURFACES = ("/login", "/no-access")
 @pytest.mark.parametrize(
     ("address", "heading_key", "sentence_keys"),
     [
-        pytest.param("/", "decisions.title", ("decisions.gap", "decisions.none"), id="decisions"),
+        pytest.param("/", "decisions.title", ("decisions.gap", "decisions.unreported"), id="decisions"),
         pytest.param("/agents", "agents.title", ("agents.gap",), id="agents"),
     ],
 )

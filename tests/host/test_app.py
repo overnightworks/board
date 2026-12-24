@@ -1,5 +1,7 @@
 import asyncio
 import json
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import anyio.to_thread
@@ -7,10 +9,12 @@ import httpx2
 import pytest
 from fastapi.routing import iter_route_contexts
 
+from board.store.cards import ListedCard, ListedReport
 from board.web.account import ACCOUNT_PATH
 from board.web.calling import CENTRE_AGENTS_PATH
 from board.web.decisions import CARDS_PATH
 from scripts.wire_document import openapi_document, paths_module
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_ITEM, CARD_REPOSITORY, card
 from tests.support.page_build import page_of
 from tests.support.sign_in import LOGIN_GROUP, composed_app, member_claims, sign_in
 
@@ -130,6 +134,44 @@ def test_an_api_answer_is_not_stored(client: TestClient, address: str) -> None:
 
     assert response.status_code == 200
     assert "no-store" in response.headers["cache-control"]
+
+
+@dataclass
+class KeptBetweenTheReads:
+    """A centre that holds nothing until a read is answered, and right after it keeps a card and a fresh report."""
+
+    cards: list[ListedCard] = field(default_factory=list[ListedCard])
+    reports: list[ListedReport] = field(default_factory=list[ListedReport])
+
+    def cards_listed_to(self, _listener: str) -> list[ListedCard]:
+        return self._answered(self.cards)
+
+    def reports_listed_to(self, _listener: str) -> list[ListedReport]:
+        return self._answered(self.reports)
+
+    def _answered[Kept](self, kept: list[Kept]) -> list[Kept]:
+        answer = list(kept)
+        if not self.reports:
+            self.cards.append(
+                ListedCard(CARD_REPOSITORY, CARD_ITEM, "card-hash", ASKED_BY, date.fromisoformat(ASKED_ON), card())
+            )
+            self.reports.append(ListedReport(datetime.now(UTC), incomplete=()))
+        return answer
+
+
+def test_a_report_kept_while_the_cards_are_read_does_not_vouch_for_a_list_without_its_card(
+    build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict[str, str]
+) -> None:
+    centre = KeptBetweenTheReads()
+    served = composed_app(
+        build_directory, issuer, cards_listed_to=centre.cards_listed_to, reports_listed_to=centre.reports_listed_to
+    )
+    member = served.client()
+    sign_in(member, issuer, "anna-subject", member_claims())
+
+    answer = member.get(CARDS_PATH).json()
+
+    assert ([listed["item"] for listed in answer["cards"]], answer["report"]) == ([CARD_ITEM], "never")
 
 
 def test_the_composed_app_serves_the_schema_routes_the_wire_document_holds(
