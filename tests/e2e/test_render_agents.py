@@ -752,15 +752,21 @@ def test_a_click_on_the_views_entry_brings_the_view_back_over_its_error_words(ce
         assert account_reads == []
 
 
-def test_a_click_on_the_shown_views_entry_while_a_switch_loads_drops_the_switch(centre: Centre) -> None:
+@pytest.mark.parametrize(
+    "outage", [pytest.param(False, id="a-healthy-server"), pytest.param(True, id="every-read-failing")]
+)
+def test_a_click_on_the_shown_views_entry_while_a_switch_loads_drops_the_switch(centre: Centre, outage: bool) -> None:
     centre.everyone_agrees(centre.viewer, centre.owner)
     with centre.the_agent_listening(), centre.opened_by_the_viewer() as page:
+        account_reads = account_reads_of(page)
         held = HeldRequests(page, f"**{CARDS_PATH}")
         views = page.get_by_role("navigation", name=text(centre.language, "nav.views"))
         views.get_by_role("link", name=text(centre.language, "decisions.title")).click()
         # SvelteKit starts a navigation a frame after its click.
         move_the_clock(page, FRAME_MILLISECONDS)
         held.wait_for()
+        if outage:
+            page.route("**/api/**", answering(500))
 
         agents_entry(centre, page).click()
         move_the_clock(page, FRAME_MILLISECONDS)
@@ -770,8 +776,15 @@ def test_a_click_on_the_shown_views_entry_while_a_switch_loads_drops_the_switch(
         move_the_clock(page, FRAME_MILLISECONDS)
         every_request_is_collected(page)
 
+        if outage:
+            expect(page.get_by_role("alert")).to_have_text(text(centre.language, "agents.unread"))
+            expect(agents_entry(centre, page)).to_be_visible()
+            page.unroute("**/api/**")
+            move_the_clock(page)
+        expect(loaded(page)).to_be_attached()
         expect(page.get_by_role("heading", level=1)).to_have_text(text(centre.language, "agents.title"))
         assert page.url == f"{centre.board.origin}/agents"
+        assert account_reads == []
 
 
 @pytest.mark.parametrize("answered", [pytest.param(True, id="a-failed-read"), pytest.param(False, id="no-answer")])
