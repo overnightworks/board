@@ -1,0 +1,8 @@
+claim_id = "6177ea2f3e03495796a1f5498147c2c2"
+agent = "Claude 3091828f-0e15-4701-84a8-3d5c048b64fa"
+role = "builder"
+base = "2d33818b917787ab377768b312f1a9f79b659a70"
+branch = "claude/issue-295-4b-2-the-agents-view-follows-the-centre"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/wire.test.ts", "frontend/src/lib/wire.ts", "frontend/src/lib/words/de.ts", "frontend/src/lib/words/en.ts", "frontend/src/lib/words/index.ts", "frontend/src/routes/(signed-in)/+error.svelte", "frontend/src/routes/(signed-in)/+layout.svelte", "frontend/src/routes/(signed-in)/agents/+page.svelte", "src/board/host/app.py", "src/board/host/people.py", "src/board/web/calling.py", "src/board/web/held_groups.py", "src/board/web/words.py", "tests/e2e/test_render_agents.py", "tests/e2e/test_render_languages.py", "tests/e2e/test_signed_in_page.py", "tests/host/test_app_calling_owners_migrated_database.py", "tests/host/test_people_centre_migrated_database.py", "tests/support/issuer_in_browser.py", "tests/web/test_calling.py", "tests/web/test_held_groups.py"]
+opened_commit = "9a7893f7271c21a24502165765ac3cac10be2572"
+whole_reason = "The timer and the held groups switch on together: a page that reads every five seconds without them would cost up to 720 issuer calls an hour."
