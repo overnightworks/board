@@ -197,6 +197,32 @@ def test_the_account_row_opens_the_realms_account_console(home: Page, board: Run
     expect(home.get_by_role("link", name="anna")).to_have_attribute("href", f"{board.issuer_url}/account")
 
 
+def test_escape_closes_the_account_menu_and_puts_the_focus_back_on_the_account_button(home: Page) -> None:
+    account = home.get_by_role("button", name="anna")
+    account.focus()
+    home.keyboard.press("Enter")
+    console = home.get_by_role("link", name="anna")
+    expect(console).to_be_visible()
+    # The menu stands before its button, so the keyboard reaches it backwards: log out, theme, account.
+    for _ in range(3):
+        home.keyboard.press("Shift+Tab")
+    expect(console).to_be_focused()
+
+    home.keyboard.press("Escape")
+
+    expect(console).to_have_count(0)
+    expect(account).to_be_focused()
+
+
+def test_escape_with_the_account_menu_closed_leaves_the_focus_where_it_is(home: Page, language: Language) -> None:
+    entry = home.get_by_role("link", name=text(language, "agents.title"))
+    entry.focus()
+
+    home.keyboard.press("Escape")
+
+    expect(entry).to_be_focused()
+
+
 def test_a_failed_read_of_the_account_shows_the_catalogs_words(home: Page, language: Language) -> None:
     home.route(f"**{ACCOUNT_PATH}", answering(500))
     home.reload()
