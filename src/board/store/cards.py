@@ -1,11 +1,13 @@
 """The cards asked at the centre, kept once by their repository, item and hash, and the last report of each asking
-account, which removes the account's cards that no longer wait. Both writes first hold the seat of the asking agent, so
-a stay that ends waits for them and a person's erase finds what they wrote."""
+account, which removes the account's cards that no longer wait and carries the steps that wait. Both writes first hold
+the seat of the asking agent, so a stay that ends waits for them and a person's erase finds what they wrote. A report's
+steps are current while they came with it, which only this module decides: steps that are not current are handed to no
+reader, no export and no later report."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ColumnElement, delete, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from webauth.postgres import database_errors_as_store_errors
 
@@ -17,6 +19,13 @@ if TYPE_CHECKING:
     from datetime import date, datetime
 
     from sqlalchemy import Connection, Engine, Table
+
+    from board.tool_contract import WaitingStep
+
+# The steps of a report are current while they came with it: a writer that knows neither of their columns moves the
+# report's time and leaves them behind.
+_STEPS_CAME_WITH_THE_REPORT = card_reports.c.steps_reported_at == card_reports.c.reported_at
+_CURRENT_STEPS = case((_STEPS_CAME_WITH_THE_REPORT, card_reports.c.steps)).label("current_steps")
 
 
 @dataclass(frozen=True)
@@ -49,10 +58,12 @@ class ListedCard:
 
 @dataclass(frozen=True)
 class ListedReport:
-    """A kept report as a listener reads it: its time and what it could not cover, naming no account and no person."""
+    """A kept report as a listener reads it: its time, what it could not cover and its current steps, none where it says
+    nothing of steps, naming no account and no person."""
 
     reported_at: datetime
     incomplete: Sequence[Mapping[str, str | int]]
+    steps: Sequence[Mapping[str, str | int]] | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +75,7 @@ class HeldReport:
     account_id: str
     listeners: tuple[str, ...]
     concerned: tuple[str, ...]
+    steps: Sequence[Mapping[str, str | int]] | None
 
 
 @dataclass(frozen=True)
@@ -111,6 +123,15 @@ def keep_card(
         return connection.execute(statement).first() is not None
 
 
+def _names_all(table: Table, listeners: Sequence[str], concerned: Sequence[str]) -> ColumnElement[bool]:
+    """Whether a card or a report names all of `listeners` among its listeners and all of `concerned` among its
+    listeners and concerned: only such a row may bring what it holds to those people."""
+    return and_(
+        table.c.listeners.contains(list(listeners)),
+        (table.c.listeners + table.c.concerned).contains(list(concerned)),
+    )
+
+
 def _held_outside(
     connection: Connection,
     account_id: str,
@@ -118,21 +139,37 @@ def _held_outside(
     listeners: Sequence[str],
     concerned: Sequence[str],
 ) -> Sequence[str]:
-    """The repositories outside `covered` of which the account holds a card that names all of `listeners` among its
-    listeners and all of `concerned` among its listeners and concerned, by name: only such a card may bring the name of
-    its repository to those people."""
+    """The repositories outside `covered` of which the account holds a card that may bring the name of its repository
+    to `listeners` and `concerned`."""
     statement = (
         select(cards.c.repository)
         .where(
             cards.c.account_id == account_id,
             cards.c.repository.not_in(covered),
-            cards.c.listeners.contains(list(listeners)),
-            (cards.c.listeners + cards.c.concerned).contains(list(concerned)),
+            _names_all(cards, listeners, concerned),
         )
         .distinct()
-        .order_by(cards.c.repository)
     )
     return connection.execute(statement).scalars().all()
+
+
+def _kept_steps(
+    connection: Connection,
+    account_id: str,
+    read: Sequence[str],
+    listeners: Sequence[str],
+    concerned: Sequence[str],
+) -> list[Mapping[str, str | int]]:
+    """The steps of the account's earlier report that a report which read `read` keeps: the current ones of another
+    repository, when that report may bring them to `listeners` and `concerned`. The report's row is locked until the
+    transaction ends, so two reports of one account do not interleave."""
+    statement = (
+        select(case((_names_all(card_reports, listeners, concerned), _CURRENT_STEPS)))
+        .where(card_reports.c.account_id == account_id)
+        .with_for_update()
+    )
+    steps: Sequence[Mapping[str, str | int]] | None = connection.execute(statement).scalar_one_or_none()
+    return [step for step in steps or () if step["repository"] not in read]
 
 
 def keep_report(
@@ -142,17 +179,20 @@ def keep_report(
     waiting: Sequence[tuple[str, int, str]],
     incomplete: Sequence[tuple[str, int | None]],
     read: Sequence[str],
+    steps: Sequence[WaitingStep] | None,
     listeners: Sequence[str],
     concerned: Sequence[str],
     reported_at: datetime,
 ) -> int:
     """Removes the account's cards of a repository of `read` that `waiting` does not name by repository, item and hash,
     except those of a repository (no item) or an item `incomplete` names, keeps the report in place of the account's
-    earlier one, and answers how many cards went, all in one transaction. The kept report holds `incomplete` and then,
-    once each and by name, every other repository not in `read` of which the account still holds a card that names all
-    the report's people: every one of `listeners` among its listeners, every one of `concerned` among its listeners and
-    concerned. `read` itself is not kept. An account without a seat changes nothing and fails. A database that fails
-    raises `StoreUnavailableError` or `SessionStoreError`."""
+    earlier one, and answers how many cards went, all in one transaction. With `steps` the kept report holds them and
+    the earlier report's current steps of a repository not in `read`, without `steps` it holds none. It holds
+    `incomplete` and then, once each and by name, every other repository not in `read` of which the account still holds
+    a card or a kept step. An earlier card brings its repository's name, and an earlier step is kept, only when its row
+    names all the report's people: every one of `listeners` among its listeners, every one of `concerned` among its
+    listeners and concerned. `read` itself is not kept. An account without a seat changes nothing and fails. A database
+    that fails raises `StoreUnavailableError` or `SessionStoreError`."""
     whole_repositories = [repository for repository, item in incomplete if item is None]
     single_items = [(repository, item) for repository, item in incomplete if item is not None]
     removal = (
@@ -169,7 +209,10 @@ def keep_report(
     with database_errors_as_store_errors(), engine.begin() as connection:
         hold_seat(connection, account_id)
         removed = connection.execute(removal).all()
-        unread = _held_outside(connection, account_id, [*read, *whole_repositories], listeners, concerned)
+        kept = [] if steps is None else _kept_steps(connection, account_id, read, listeners, concerned)
+        held_cards = _held_outside(connection, account_id, [*read, *whole_repositories], listeners, concerned)
+        held_steps = {str(step["repository"]) for step in kept} - set(whole_repositories)
+        unread = sorted(held_steps.union(held_cards))
         entries = [*incomplete, *((repository, None) for repository in unread)]
         report = {
             "reported_at": reported_at,
@@ -179,6 +222,8 @@ def keep_report(
             ],
             "listeners": list(listeners),
             "concerned": list(concerned),
+            "steps": None if steps is None else [*(step.model_dump(mode="json") for step in steps), *kept],
+            "steps_reported_at": None if steps is None else reported_at,
         }
         connection.execute(
             insert(card_reports)
@@ -234,7 +279,7 @@ def reports_listed_to(engine: Engine, listener: str) -> list[ListedReport]:
     and the concerned never read through this; a database that fails raises `StoreUnavailableError` or
     `SessionStoreError`."""
     statement = (
-        select(card_reports.c.reported_at, card_reports.c.incomplete)
+        select(card_reports.c.reported_at, card_reports.c.incomplete, _CURRENT_STEPS)
         .where(card_reports.c.listeners.any(listener))
         .order_by(card_reports.c.reported_at, card_reports.c.account_id)
     )
@@ -245,7 +290,7 @@ def reports_listed_to(engine: Engine, listener: str) -> list[ListedReport]:
 def reports_naming(connection: Connection, subject: str) -> list[HeldReport]:
     """The reports that name the subject, in the order of their time."""
     rows = connection.execute(
-        select(card_reports)
+        select(card_reports, _CURRENT_STEPS)
         .where(_names(card_reports, subject))
         .order_by(card_reports.c.reported_at, card_reports.c.account_id)
     )
@@ -256,9 +301,18 @@ def reports_naming(connection: Connection, subject: str) -> list[HeldReport]:
             account_id=row.account_id,
             listeners=tuple(row.listeners),
             concerned=tuple(row.concerned),
+            steps=row.current_steps,
         )
         for row in rows
     ]
+
+
+def empty_steps_not_current(connection: Connection) -> None:
+    """Empties on the caller's transaction the steps of every report they did not come with, whoever it names: nobody
+    can read them, and the store cannot tell to whom they were reported."""
+    connection.execute(
+        update(card_reports).where(~_STEPS_CAME_WITH_THE_REPORT).values(steps=None, steps_reported_at=None)
+    )
 
 
 def count_naming(connection: Connection, table: Table, subject: str) -> NamingCount:

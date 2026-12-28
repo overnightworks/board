@@ -115,6 +115,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Steps
+         * @description The current steps of the reports whose kept listeners name the signed-in person, equal ones once, by the day they
+         *     began to wait and then by repository and item, and what those reports say.
+         */
+        get: operations["steps_api_steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -260,8 +281,9 @@ export interface components {
         };
         /**
          * LastReport
-         * @description What the reports that name the person as listener say: the oldest of their times, whether that time is still
-         *     fresh, and each repository or item one of them could not cover, once.
+         * @description What the reports that name the person as listener say of a list: the oldest time of those that speak for it,
+         *     whether that is all of them and the time is still fresh, and each repository or item one of them could not cover,
+         *     once.
          */
         LastReport: {
             /** Fresh */
@@ -315,6 +337,17 @@ export interface components {
             name: string;
         };
         /**
+         * StepsAnswer
+         * @description The steps that wait on the person, the longest waiting first, and what her reports say of them, or `never`
+         *     without one that speaks of steps.
+         */
+        StepsAnswer: {
+            /** Report */
+            report: components["schemas"]["LastReport"] | "never";
+            /** Steps */
+            steps: components["schemas"]["WaitingStep"][];
+        };
+        /**
          * Uncovered
          * @description A repository a report could not cover, or the one item of it that `item` numbers.
          */
@@ -336,6 +369,32 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * WaitingStep
+         * @description A step that waits on a person: the item it belongs to, what it asks, the day it began to wait, the desk that asks
+         *     it, what it is for, the command or link to use and what using it should show.
+         */
+        WaitingStep: {
+            /** Asked By */
+            asked_by: string;
+            /** Expected */
+            expected: string;
+            /** Item */
+            item: number;
+            /** Paste */
+            paste: string;
+            /** Purpose */
+            purpose: string;
+            /** Repository */
+            repository: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /** Step */
+            step: string;
         };
     };
     responses: never;
@@ -491,6 +550,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    steps_api_steps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepsAnswer"];
                 };
             };
         };

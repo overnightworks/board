@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from board.web.account import serve_account
 from board.web.calling import serve_calling
+from board.web.commands import serve_steps
 from board.web.decisions import serve_cards
 
 if TYPE_CHECKING:
@@ -15,3 +16,4 @@ def serve_api(app: FastAPI) -> None:
     serve_account(app)
     serve_calling(app)
     serve_cards(app)
+    serve_steps(app)

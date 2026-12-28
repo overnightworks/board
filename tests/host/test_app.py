@@ -12,6 +12,7 @@ from fastapi.routing import iter_route_contexts
 from board.store.cards import ListedCard, ListedReport
 from board.web.account import ACCOUNT_PATH
 from board.web.calling import CENTRE_AGENTS_PATH
+from board.web.commands import STEPS_PATH
 from board.web.decisions import CARDS_PATH
 from scripts.wire_document import openapi_document, paths_module
 from tests.support.card import ASKED_BY, ASKED_ON, CARD_ITEM, CARD_REPOSITORY, card
@@ -128,7 +129,7 @@ def test_a_readiness_check_that_stalls_does_not_hold_up_the_page_or_the_live_pat
     assert asyncio.run(the_answers_while_the_checks_stall()) == (200, 200)
 
 
-@pytest.mark.parametrize("address", [ACCOUNT_PATH, CENTRE_AGENTS_PATH, CARDS_PATH])
+@pytest.mark.parametrize("address", [ACCOUNT_PATH, CENTRE_AGENTS_PATH, CARDS_PATH, STEPS_PATH])
 def test_an_api_answer_is_not_stored(client: TestClient, address: str) -> None:
     response = client.get(address)
 

@@ -3,6 +3,7 @@ export const AUTH_START_PATH = "/auth/start";
 export const LOGOUT_PATH = "/logout";
 export const ACCOUNT_PATH = "/api/account";
 export const CARDS_PATH = "/api/cards";
+export const STEPS_PATH = "/api/steps";
 export const CENTRE_AGENTS_PATH = "/api/centre/agents";
 export const CENTRE_AGENT_CALL_PATH = "/api/centre/agents/{key}/call";
 export const CENTRE_AGENT_SEND_AWAY_PATH = "/api/centre/agents/{key}/send-away";

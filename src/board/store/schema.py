@@ -117,8 +117,8 @@ cards = Table(
     Column("concerned", ARRAY(Text), nullable=False),
 )
 
-# One row per account that asks cards: its last report of what still waits. A person's erase deletes and counts the rows
-# that name her first, so the cascade is the backstop.
+# One row per account that asks cards: its last report of what still waits, with the steps it reported. A person's
+# erase deletes and counts the rows that name her first, so the cascade is the backstop.
 card_reports = Table(
     "card_reports",
     metadata,
@@ -130,6 +130,11 @@ card_reports = Table(
     # The ids of the people the turn's words reached and of every other person the request drew on.
     Column("listeners", ARRAY(Text), nullable=False),
     Column("concerned", ARRAY(Text), nullable=False),
+    # The steps the report carried and the report's time, both empty for a report without steps. They are the row's
+    # own only while that time equals `reported_at`: a writer that knows neither column leaves them behind.
+    Column("steps", JSONB(none_as_null=True)),
+    Column("steps_reported_at", DateTime(timezone=True)),
+    CheckConstraint("num_nonnulls(steps, steps_reported_at) IN (0, 2)", name="card_reports_steps_are_whole"),
 )
 
 # One row per file of an account whose bytes the bucket keeps under `<account id>/<digest>`; the row goes with its
