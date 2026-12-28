@@ -3,8 +3,6 @@ asked at `/mcp` is listed to the people its listeners name and to nobody else, o
 listeners name the reader are summed into what Board knows of her cards, with no account and no set of people in the
 answer, and the people erase of a listener leaves her list empty and Board without a report of hers."""
 
-import json
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
@@ -13,106 +11,40 @@ import httpx2
 import pytest
 from webauth.ports import AccountKind
 
-from board.tool_contract import REPORT_FRESH_FOR, REPORT_WAITING
+from board.tool_contract import REPORT_FRESH_FOR
 from board.web.decisions import CARDS_PATH
-from tests.support.calling import everyone_agrees, serve_signed_in, signed_in
+from tests.support.calling import signed_in
 from tests.support.card import (
     ASKED_BY,
     ASKED_ON,
     CARD_ITEM,
     CARD_REPOSITORY,
-    ask_arguments,
     card,
-    report_arguments,
 )
 from tests.support.loopback import ToLoopbackSync
-from tests.support.mcp import (
-    AGENT_OWNER,
-    AGENT_SUBJECT,
-    CONCERNED,
-    LISTENER,
-    card_asked,
-    seat_the_agent,
-    tool_relayed,
-)
+from tests.support.mcp import AGENT_SUBJECT, CONCERNED, LISTENER
 from tests.support.people import bearer, people_token, person_path, seed_account, seed_report
 from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN
+from tests.support.signed_in_scene import SECOND, serve_the_scene
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from agents.turn import JsonObject
-    from pydantic import JsonValue
     from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
+    from tests.support.signed_in_scene import Scene
 
-SECOND = "second-person"
 OTHER_AGENT = "other-agent"
 THIRD_AGENT = "third-agent"
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-@dataclass(frozen=True)
-class Scene:
-    """The app served on loopback, with the listener, the concerned person and a second person signed in, and the agent
-    seated at the centre that asks for them."""
-
-    issuer: FakeIssuer
-    mcp_url: str
-    port: int
-    people: dict[str, httpx2.Client]
-
-    def asked(self, **changes: JsonValue) -> str:
-        """The hash of the card the agent asks for the listener and the concerned person, with `changes` to the ask."""
-        answer = card_asked(self.issuer, self.mcp_url, self.port, ask_arguments(**changes))
-        return json.loads(answer.answer.content)["card_hash"]
-
-    def listed_to(self, subject: str) -> httpx2.Response:
-        return self.people[subject].get(CARDS_PATH)
-
-    def read_by(self, subject: str) -> dict[str, object]:
-        answer = self.listed_to(subject)
-        assert answer.status_code == HTTPStatus.OK
-        return answer.json()
-
-    def cards_of(self, subject: str) -> list[dict[str, object]]:
-        return cast("list[dict[str, object]]", self.read_by(subject)["cards"])
-
-    def report_of(self, subject: str) -> object:
-        return self.read_by(subject)["report"]
-
-    def reported(self, incomplete: Sequence[JsonObject] = ()) -> None:
-        """The agent's report that nothing it asked waits and that it could not cover `incomplete`, for the listener and
-        concerned of its asks."""
-        arguments = report_arguments(incomplete=incomplete)
-        answer = tool_relayed(self.issuer, self.mcp_url, self.port, REPORT_WAITING, arguments)
-        assert not answer.answer.is_error
-
-
 def whole(entry: JsonObject) -> JsonObject:
     """The answer's entry of a whole repository, which numbers no item."""
     return {**entry, "item": None}
-
-
-def serve_the_cards(
-    database: ScratchDatabase,
-    build_directory: Path,
-    issuer: FakeIssuer,
-    mcp_url: str,
-    body: Callable[[Scene], None],
-) -> None:
-    """`board serve` over the migrated `database`, whose agent is seated and whose sharing list says yes for the three
-    people, each signed in; `body` runs with them."""
-    seat_the_agent(database)
-    subjects = (LISTENER, CONCERNED, SECOND)
-
-    def run(port: int, people: dict[str, httpx2.Client]) -> None:
-        body(Scene(issuer, mcp_url, port, people))
-
-    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects, AGENT_OWNER))
 
 
 def test_the_listener_lists_the_card_the_agent_asked_with_its_card_and_its_desk_and_day(
@@ -132,7 +64,7 @@ def test_the_listener_lists_the_card_the_agent_asked_with_its_card_and_its_desk_
             }
         ]
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 def test_the_answer_holds_no_account_and_no_set_of_people(
@@ -148,7 +80,7 @@ def test_the_answer_holds_no_account_and_no_set_of_people(
         assert set(answer.json()["report"]) == {"reported_at", "fresh", "incomplete"}
         assert not any(subject in answer.text for subject in (AGENT_SUBJECT, LISTENER, CONCERNED, SECOND))
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 @pytest.mark.parametrize(
@@ -166,7 +98,7 @@ def test_a_person_the_cards_listeners_do_not_name_lists_none(
 
         assert scene.cards_of(subject) == []
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 def test_the_cards_come_oldest_kept_first(
@@ -178,7 +110,7 @@ def test_the_cards_come_oldest_kept_first(
 
         assert [each["item"] for each in scene.cards_of(LISTENER)] == [9, 7]
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 @pytest.mark.parametrize(
@@ -209,7 +141,7 @@ def test_a_reader_no_report_names_as_listener_is_told_that_none_came(
 
         assert scene.report_of(LISTENER) == "never"
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 @pytest.mark.parametrize(
@@ -236,7 +168,7 @@ def test_a_listener_reads_the_time_of_her_report_and_whether_it_is_still_fresh(
         assert datetime.fromisoformat(cast("str", report["reported_at"])) == reported_at
         assert (report["fresh"], report["incomplete"]) == (fresh, [])
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 def test_the_reports_that_name_a_listener_sum_to_the_oldest_time_and_every_entry_once(
@@ -268,7 +200,7 @@ def test_the_reports_that_name_a_listener_sum_to_the_oldest_time_and_every_entry
         assert datetime.fromisoformat(cast("str", report["reported_at"])) == oldest
         assert (report["fresh"], report["incomplete"]) == (False, [whole(shared), one_item])
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 def test_a_repository_board_added_to_a_report_is_an_entry_like_one_that_was_sent(
@@ -284,7 +216,7 @@ def test_a_repository_board_added_to_a_report_is_an_entry_like_one_that_was_sent
 
         assert (report["fresh"], report["incomplete"]) == (True, [sent, whole({"repository": CARD_REPOSITORY})])
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)
 
 
 @pytest.mark.usefixtures("people_client")
@@ -302,4 +234,4 @@ def test_after_the_people_erase_of_the_listener_her_list_is_empty(
         with signed_in(scene.port, issuer, LISTENER, (LOGIN_GROUP,)) as again:
             assert again.get(CARDS_PATH).json() == {"cards": [], "report": "never"}
 
-    serve_the_cards(migrated_database, build_directory, issuer, mcp_url, read)
+    serve_the_scene(migrated_database, build_directory, issuer, mcp_url, read)

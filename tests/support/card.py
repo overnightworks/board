@@ -18,6 +18,10 @@ ASKED_BY = "head"
 ASKED_ON = "2026-12-01"
 CARD_REPOSITORY = "owner/a"
 CARD_ITEM = 7
+STEP_LINE = "Leg den Schlüssel des Testdienstes an."
+STEP_PURPOSE = "Ohne ihn kann der Testdienst nichts senden."
+STEP_PASTE = "make schluessel \\\n\t--einmal"
+STEP_EXPECTED = "Die Zeile nennt den neuen Schlüssel."
 
 
 def card() -> JsonObject:
@@ -94,6 +98,22 @@ def card_line(*, asked_by: str | None = ASKED_BY, text: str = CARD_TEXT) -> Json
 def card_line_of_a_newer_aco() -> JsonObject:
     """`card_line()` as an aco prints it that knows attachments: a key `ask` does not declare, and a hash over it."""
     return {**card_line(), "attachments": ["skizze.png"], "card_hash": "0" * 64}
+
+
+def waiting_step(**changes: JsonValue) -> JsonObject:
+    """A step that waits on `CARD_REPOSITORY`'s item `CARD_ITEM`, as a report sends it, with `changes` replacing
+    members."""
+    step: JsonObject = {
+        "repository": CARD_REPOSITORY,
+        "item": CARD_ITEM,
+        "step": STEP_LINE,
+        "since": ASKED_ON,
+        "asked_by": ASKED_BY,
+        "purpose": STEP_PURPOSE,
+        "paste": STEP_PASTE,
+        "expected": STEP_EXPECTED,
+    }
+    return {**step, **changes}
 
 
 def report_arguments(

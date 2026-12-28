@@ -28,7 +28,14 @@ from webauth.postgres import database_errors_as_store_errors
 
 from board.store.accounts import PostgresSubjectUserStore
 from board.store.attachments import attachments_of
-from board.store.cards import NamingCount, cards_naming, count_naming, delete_naming, reports_naming
+from board.store.cards import (
+    NamingCount,
+    cards_naming,
+    count_naming,
+    delete_naming,
+    empty_steps_not_current,
+    reports_naming,
+)
 from board.store.centre import PostgresCentreBook
 from board.store.schema import card_reports, cards
 
@@ -117,10 +124,12 @@ def _card_export(subject: str, card: HeldCard) -> dict[str, ExportValue]:
 
 
 def _report_export(subject: str, report: HeldReport) -> dict[str, ExportValue]:
-    """The subject's part of a report: when it came, what it could not cover and the roles the subject has in it."""
+    """The subject's part of a report: when it came, what it could not cover, its current steps where it has them and
+    the roles the subject has in it."""
     return {
         "reported_at": report.reported_at,
         "incomplete": cast("ExportValue", report.incomplete),
+        **({} if report.steps is None else {"steps": cast("ExportValue", report.steps)}),
         **_roles(subject, report),
     }
 
@@ -211,11 +220,12 @@ class PostgresPersonHoldings(PersonHoldings):
     @override
     def erase(self, subject: str) -> PersonCounts | ErasureIncomplete:
         """The person goes off the centre's book first, as one act of the book's frame that locks the entries it needs,
-        then the cards that name her, then the reports, then the account, in the account's one sign-in entry, so every
-        sign-in, logout and token admission of every pod waits for the commit, and the cascade ends any session that
-        arose meanwhile and deletes her admissions and an agent account's own row and seat. The entry takes the sign-in
-        lock before the frame takes its row locks, and no transaction that holds a row lock ever waits for the sign-in
-        lock. An account that does not exist names nothing in the book, so it only counts.
+        then the cards that name her, then the reports that name her, and empties the steps of every report they did not
+        come with, then the account, in the account's one sign-in entry, so every sign-in, logout and token admission of
+        every pod waits for the commit, and the cascade ends any session that arose meanwhile and deletes her admissions
+        and an agent account's own row and seat. The entry takes the sign-in lock before the frame takes its row locks,
+        and no transaction that holds a row lock ever waits for the sign-in lock. An account that does not exist names
+        nothing in the book, so it only counts.
 
         The bucket's objects go after the commit, which removed their rows with the account: a transaction that failed
         would otherwise leave rows whose bytes are gone, while the prefix keeps the files findable for a repeat."""
@@ -227,6 +237,7 @@ class PostgresPersonHoldings(PersonHoldings):
                 CARD_KIND: delete_naming(connection, cards, subject),
                 CARD_REPORT_KIND: delete_naming(connection, card_reports, subject),
             }
+            empty_steps_not_current(connection)
             removed_accounts = int(accounts.delete(subject))
         deletion = self._object_store.delete_all(subject)
         counts = _counts(removed_accounts, removed, deletion.deleted, centre)

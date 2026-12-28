@@ -63,8 +63,9 @@ class Uncovered(BaseModel):
 
 
 class LastReport(BaseModel):
-    """What the reports that name the person as listener say: the oldest of their times, whether that time is still
-    fresh, and each repository or item one of them could not cover, once."""
+    """What the reports that name the person as listener say of a list: the oldest time of those that speak for it,
+    whether that is all of them and the time is still fresh, and each repository or item one of them could not cover,
+    once."""
 
     reported_at: datetime
     fresh: bool
@@ -79,7 +80,8 @@ class CardsAnswer(BaseModel):
 
 
 class ListedReport(Protocol):
-    """A kept report as a listener reads it: when it came and what it holds as not covered."""
+    """A kept report as a listener reads it: when it came, what it holds as not covered and its current steps, none
+    where it says nothing of steps."""
 
     @property
     def reported_at(self) -> datetime: ...
@@ -87,23 +89,32 @@ class ListedReport(Protocol):
     @property
     def incomplete(self) -> Sequence[Mapping[str, str | int]]: ...
 
+    @property
+    def steps(self) -> Sequence[Mapping[str, str | int]] | None: ...
+
 
 @dataclass(frozen=True)
 class CardReaders:
-    """What the route reads at each call: the cards and the reports whose listeners name a person, by the person's id,
-    and the time."""
+    """What the read routes read at each call: the cards and the reports whose listeners name a person, by the person's
+    id, and the time."""
 
     cards_listed_to: Callable[[str], Sequence[AskedCard]]
     reports_listed_to: Callable[[str], Sequence[ListedReport]]
     now: Callable[[], datetime]
 
 
-def _summed(reports: Sequence[ListedReport], now: datetime) -> LastReport | Literal["never"]:
-    if not reports:
+def summed(
+    reports: Sequence[ListedReport], vouching: Sequence[ListedReport], now: datetime
+) -> LastReport | Literal["never"]:
+    """What `reports`, those that name a person as listener, say of a list that `vouching` of them speak for: `never`
+    when none of them does, else the oldest time of those, `fresh` only when all of `reports` speak for it, and every
+    gap of all of them once."""
+    if not vouching:
         return "never"
-    reported_at = min(report.reported_at for report in reports)
+    reported_at = min(report.reported_at for report in vouching)
     entries = dict.fromkeys(Uncovered.model_validate(entry) for report in reports for entry in report.incomplete)
-    return LastReport(reported_at=reported_at, fresh=now - reported_at < REPORT_FRESH_FOR, incomplete=list(entries))
+    fresh = len(vouching) == len(reports) and now - reported_at < REPORT_FRESH_FOR
+    return LastReport(reported_at=reported_at, fresh=fresh, incomplete=list(entries))
 
 
 router = APIRouter()
@@ -121,12 +132,13 @@ def cards(
     """The cards whose kept listeners name the signed-in person, oldest kept first, and what the reports whose listeners
     name her say."""
     # The reports are read first: a card asked before a report was kept is then among the cards that report speaks for.
-    report = _summed(readers.reports_listed_to(user.id), readers.now())
+    reports = readers.reports_listed_to(user.id)
+    report = summed(reports, reports, readers.now())
     return CardsAnswer(cards=list(readers.cards_listed_to(user.id)), report=report)
 
 
 def install_cards(app: FastAPI, readers: CardReaders) -> None:
-    """Puts `readers` on `app` for the route to read at each call."""
+    """Puts `readers` on `app` for the read routes to read at each call."""
     setattr(app.state, READERS_STATE, readers)
 
 

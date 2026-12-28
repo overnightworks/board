@@ -363,7 +363,7 @@
         "type": "object"
       },
       "LastReport": {
-        "description": "What the reports that name the person as listener say: the oldest of their times, whether that time is still\nfresh, and each repository or item one of them could not cover, once.",
+        "description": "What the reports that name the person as listener say of a list: the oldest time of those that speak for it,\nwhether that is all of them and the time is still fresh, and each repository or item one of them could not cover,\nonce.",
         "properties": {
           "fresh": {
             "title": "Fresh",
@@ -470,6 +470,36 @@
         "title": "SeatedAgent",
         "type": "object"
       },
+      "StepsAnswer": {
+        "description": "The steps that wait on the person, the longest waiting first, and what her reports say of them, or `never`\nwithout one that speaks of steps.",
+        "properties": {
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastReport"
+              },
+              {
+                "const": "never",
+                "type": "string"
+              }
+            ],
+            "title": "Report"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps",
+          "report"
+        ],
+        "title": "StepsAnswer",
+        "type": "object"
+      },
       "Uncovered": {
         "description": "A repository a report could not cover, or the one item of it that `item` numbers.",
         "properties": {
@@ -533,6 +563,64 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WaitingStep": {
+        "additionalProperties": false,
+        "description": "A step that waits on a person: the item it belongs to, what it asks, the day it began to wait, the desk that asks\nit, what it is for, the command or link to use and what using it should show.",
+        "properties": {
+          "asked_by": {
+            "maxLength": 100,
+            "title": "Asked By",
+            "type": "string"
+          },
+          "expected": {
+            "maxLength": 1000,
+            "title": "Expected",
+            "type": "string"
+          },
+          "item": {
+            "exclusiveMinimum": 0.0,
+            "title": "Item",
+            "type": "integer"
+          },
+          "paste": {
+            "maxLength": 2000,
+            "title": "Paste",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 1000,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "repository": {
+            "maxLength": 200,
+            "title": "Repository",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "step": {
+            "maxLength": 500,
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "item",
+          "step",
+          "since",
+          "asked_by",
+          "purpose",
+          "paste",
+          "expected"
+        ],
+        "title": "WaitingStep",
         "type": "object"
       }
     }
@@ -731,6 +819,25 @@
           }
         },
         "summary": "Send Centre Agent Away"
+      }
+    },
+    "/api/steps": {
+      "get": {
+        "description": "The current steps of the reports whose kept listeners name the signed-in person, equal ones once, by the day they\nbegan to wait and then by repository and item, and what those reports say.",
+        "operationId": "steps_api_steps_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepsAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Steps"
       }
     }
   }
