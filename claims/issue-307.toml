@@ -1,8 +1,0 @@
-claim_id = "e8a822a8b523480eb7f200c01b922758"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
-role = "builder"
-base = "1668ce5c4f16fc5f08600aa40d6ec92c6b381687"
-branch = "claude/issue-307-an-owner-s-no-ends-the-agent-s-stay-whil"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "src/board/web/centre.py", "tests/host/test_app_cards_migrated_database.py", "tests/host/test_app_centre_presence_migrated_database.py", "tests/host/test_mcp_migrated_database.py", "tests/host/test_mcp_redis.py", "tests/host/test_mcp_report_migrated_database.py", "tests/messenger/test_sweep_migrated_database.py"]
-opened_commit = "2c88a2f257004a3ac4a1adb968f32b6e2c05d029"
-whole_reason = "One condition, its proofs, the lists of the tests it turns red and the two documents that state it are true only together."
