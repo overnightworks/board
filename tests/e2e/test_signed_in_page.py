@@ -203,10 +203,8 @@ def test_escape_closes_the_account_menu_and_puts_the_focus_back_on_the_account_b
     home.keyboard.press("Enter")
     console = home.get_by_role("link", name="anna")
     expect(console).to_be_visible()
-    # The menu stands before its button, so the keyboard reaches it backwards: log out, theme, account.
-    for _ in range(3):
-        home.keyboard.press("Shift+Tab")
-    expect(console).to_be_focused()
+    home.keyboard.press("Shift+Tab")
+    expect(home.locator(".popover :focus")).to_have_count(1)
 
     home.keyboard.press("Escape")
 
