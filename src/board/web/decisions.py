@@ -95,8 +95,8 @@ class ListedReport(Protocol):
 
 @dataclass(frozen=True)
 class CardReaders:
-    """What the route reads at each call: the cards and the reports whose listeners name a person, by the person's id,
-    and the time."""
+    """What the read routes read at each call: the cards and the reports whose listeners name a person, by the person's
+    id, and the time."""
 
     cards_listed_to: Callable[[str], Sequence[AskedCard]]
     reports_listed_to: Callable[[str], Sequence[ListedReport]]
@@ -138,7 +138,7 @@ def cards(
 
 
 def install_cards(app: FastAPI, readers: CardReaders) -> None:
-    """Puts `readers` on `app` for the route to read at each call."""
+    """Puts `readers` on `app` for the read routes to read at each call."""
     setattr(app.state, READERS_STATE, readers)
 
 
