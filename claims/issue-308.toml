@@ -3,5 +3,6 @@ agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
 role = "builder"
 base = "bc356fcea713703ba8ee77fc0db61766bf8fa297"
 branch = "claude/issue-308-the-messenger-s-seat-loop-and-its-sweep"
-scope = ["src/board/messenger/outage.py", "src/board/messenger/seat.py", "src/board/messenger/sweep.py"]
+scope = ["src/board/messenger/outage.py", "src/board/messenger/round.py", "src/board/messenger/seat.py", "src/board/messenger/sweep.py"]
 opened_commit = "e1d73e8ae75731e983902794ee045c7e85178dfd"
+whole_reason = "The two callers and their one owner change together."
