@@ -149,6 +149,27 @@ def test_a_step_the_record_refuses_is_not_sent_and_the_others_are(printed: Mappi
     assert steps.unsent == (UnsentStep("owner/a", 7, "refused"),)
 
 
+def test_a_second_step_of_one_item_is_not_sent_and_the_same_number_elsewhere_is() -> None:
+    later = {**step_row(7), "step": "A made up later wait for the operator"}
+    inbox = inbox_of(
+        inbox_answer(
+            repository_read("owner/a", steps=(step_row(7), later)),
+            repository_read("owner/b", steps=(step_row(7),)),
+        )
+    )
+    assert isinstance(inbox, Inbox)
+
+    steps = steps_of(inbox.steps, declared=declared_step([the_served_report()]))
+
+    assert steps is not None
+    sent = [cast("JsonObject", step) for step in steps.sent]
+    assert [(step["repository"], step["item"], step["step"]) for step in sent] == [
+        ("owner/a", 7, step_row(7)["step"]),
+        ("owner/b", 7, step_row(7)["step"]),
+    ]
+    assert steps.unsent == (UnsentStep("owner/a", 7, "refused"),)
+
+
 def the_largest_step(number: int) -> dict[str, object]:
     return {
         **step_row(number),

@@ -58,6 +58,14 @@ def _record_of(step: Step) -> JsonObject:
     return cast("JsonObject", {**printed, **named})
 
 
+def _is_kept(record: JsonObject) -> bool:
+    try:
+        member_arguments(WaitingStep, record)
+    except ValidationError:
+        return False
+    return True
+
+
 def _bytes_as_sent(step: object) -> int:
     """The bytes of `step` in a body as the MCP client's HTTP library writes JSON."""
     return len(json.dumps(step, ensure_ascii=False, separators=(",", ":")).encode())
@@ -65,21 +73,23 @@ def _bytes_as_sent(step: object) -> int:
 
 def steps_of(steps: Sequence[Step], *, declared: object) -> Steps | None:
     """What a report sends of `steps`, in their order, cut to the schema `declared`; `None` when the served Board
-    declares no step, so that the report says nothing of steps. A step the record refuses has the code `refused`, one
-    from where the sent list would pass its size on has `too_large`."""
+    declares no step, so that the report says nothing of steps. A step the record refuses, or a later one of an item
+    that already had one, has the code `refused`; one from where the sent list would pass its size on has
+    `too_large`."""
     if declared is None:
         return None
     sent: list[JsonValue] = []
     unsent: list[UnsentStep] = []
+    # Board refuses a whole report that holds two steps of one item, and aco's paged listing can name an item twice.
+    items: set[tuple[str, int]] = set()
     # A list is its brackets and each entry with a comma, one comma fewer than entries.
     size = 1
     for step in steps:
         record = _record_of(step)
-        try:
-            member_arguments(WaitingStep, record)
-        except ValidationError:
+        if (step.repository, step.item) in items or not _is_kept(record):
             unsent.append(UnsentStep(step.repository, step.item, "refused"))
             continue
+        items.add((step.repository, step.item))
         cut_step = cast("JsonValue", cut(record, declared))
         size += _bytes_as_sent(cut_step) + 1
         if size > _MOST_SENT_BYTES:
