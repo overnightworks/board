@@ -26,7 +26,15 @@ from tests.support.card import (
     report_arguments,
 )
 from tests.support.loopback import ToLoopbackSync
-from tests.support.mcp import AGENT_SUBJECT, CONCERNED, LISTENER, card_asked, seat_the_agent, tool_relayed
+from tests.support.mcp import (
+    AGENT_OWNER,
+    AGENT_SUBJECT,
+    CONCERNED,
+    LISTENER,
+    card_asked,
+    seat_the_agent,
+    tool_relayed,
+)
 from tests.support.people import bearer, people_token, person_path, seed_account, seed_report
 from tests.support.sign_in import LOGIN_GROUP, PUBLIC_ORIGIN
 
@@ -104,7 +112,7 @@ def serve_the_cards(
     def run(port: int, people: dict[str, httpx2.Client]) -> None:
         body(Scene(issuer, mcp_url, port, people))
 
-    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects))
+    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects, AGENT_OWNER))
 
 
 def test_the_listener_lists_the_card_the_agent_asked_with_its_card_and_its_desk_and_day(

@@ -105,6 +105,13 @@ def a_list_of(*yes: str, issuer: str = ISSUER_URL) -> SharingList:
     )
 
 
+@dataclass
+class ListHolder:
+    """The sharing list the app reads, which the test replaces while the app runs."""
+
+    current: SharingList | None
+
+
 def a_person_leaves(database: ScratchDatabase, subject: str) -> None:
     """Ends every session of the person `subject`, so that she is no longer present."""
     with database.connect() as connection:
