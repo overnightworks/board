@@ -1,12 +1,11 @@
-"""While a realm agent sits at the centre, a present person's valid no or a list that is not valid ends its stay as a
-send-away does, at every centre read and act: the seat goes, the epoch rises once and the agent's standing is woken
-once. A person with no live session ends nothing, and an agent's read that has nothing to change takes no lock. A person
-is present only once admitted to the stay, at the accept or at her first read on a list that knows her yes, and an
-admission wakes the seated agents' windows. The centre runs over a migrated database, and the list is a holder the test
-flips."""
+"""While a realm agent sits at the centre, a present person's valid no, its owner's valid no whether or not the owner is
+signed in, or a list that is not valid ends its stay as a send-away does, at every centre read and act: the seat goes,
+the epoch rises once and the agent's standing is woken once. The no of another person with no live session ends nothing,
+and an agent's read that has nothing to change takes no lock. A person is present only once admitted to the stay, at the
+accept or at her first read on a list that knows her yes, and an admission wakes the seated agents' windows. The centre
+runs over a migrated database, and the list is a holder the test flips."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -29,6 +28,7 @@ from board.web.calling import CENTRE_AGENTS_PATH
 from tests.support.calling import (
     OWNER,
     VIEWER,
+    ListHolder,
     ServedCentre,
     WakeRecordingPlaceStore,
     a_list_of,
@@ -40,15 +40,16 @@ from tests.support.calling import (
     serve_the_centre,
     signed_in,
     the_book_holds,
+    the_owner_leaves,
     the_place_store,
     the_seats_hold,
 )
 from tests.support.mcp import AGENT_SUBJECT, resource_token, resources_listed_to, standing_read_by, tool_called_by
-from tests.support.people import a_person_past_the_end_of_the_session, seat_account, seed_account
+from tests.support.people import seat_account, seed_account
 from tests.support.waiting import WAIT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
     from agents.sharing import SharingList
@@ -66,13 +67,6 @@ NOT_KNOWN_YES = {"refusal": "not-known-yes"}
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 
-@dataclass
-class ListHolder:
-    """The sharing list the app reads, which the test replaces while the app runs."""
-
-    current: SharingList | None
-
-
 def a_list_past_its_end(*yes: str) -> SharingList:
     return a_list_of(*yes).model_copy(update={"valid_until": datetime.now(UTC) - timedelta(seconds=1)})
 
@@ -81,10 +75,10 @@ def another_agents_token(issuer: FakeIssuer, mcp_url: str) -> str:
     return resource_token(issuer, mcp_url, ANOTHER_AGENT, {"agent_owner": OWNER})
 
 
-def seated() -> None:
-    """The agent's seat and its book at `EPOCH`."""
+def seated(admitted: Collection[str] = ()) -> None:
+    """The agent's seat, to which the `admitted` people are admitted, and its book at `EPOCH`."""
     put_in_the_book(BookEntry(epoch=EPOCH))
-    seat_account(AGENT_SUBJECT, owner=OWNER)
+    seat_account(AGENT_SUBJECT, owner=OWNER, admitted=admitted)
 
 
 def seated_while(holder: ListHolder, sharing_list: SharingList | None) -> None:
@@ -241,15 +235,15 @@ def test_a_list_that_is_not_valid_ends_the_stay_at_the_next_centre_read(
     )
 
 
-def test_a_signed_out_persons_no_ends_no_stay(
+def test_the_no_of_a_signed_out_person_who_is_admitted_and_not_the_owner_ends_no_stay(
     migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
 ) -> None:
     store = WakeRecordingPlaceStore()
-    holder = ListHolder(a_list_of(VIEWER, OWNER))
 
     def read(centre: ServedCentre) -> None:
-        a_person_past_the_end_of_the_session(migrated_database, SECOND)
-        seated_while(holder, a_list_of(VIEWER, OWNER))
+        seed_account(migrated_database, SECOND, sessions=1)
+        seated(admitted=(VIEWER, OWNER, SECOND))
+        a_person_leaves(migrated_database, SECOND)
 
         answer = centre.agents()
 
@@ -262,6 +256,34 @@ def test_a_signed_out_persons_no_ends_no_stay(
         issuer,
         mcp_url,
         read,
+        place_store=the_place_store(store),
+        sharing_list=lambda: a_list_of(VIEWER, OWNER),
+    )
+
+
+def test_a_signed_out_owners_no_ends_the_stay(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    store = WakeRecordingPlaceStore()
+    holder = ListHolder(a_list_of(VIEWER, OWNER))
+
+    def run(centre: ServedCentre) -> None:
+        seated(admitted=(VIEWER, OWNER))
+        the_owner_leaves(migrated_database)
+        the_standing_is_held(centre, issuer, mcp_url)
+        its_stay_goes_on(store)
+        holder.current = a_list_of(VIEWER)
+
+        the_agents_standing_read(centre, issuer, mcp_url)
+
+        its_stay_has_ended(centre, store, migrated_database)
+
+    serve_the_centre(
+        migrated_database,
+        build_directory,
+        issuer,
+        mcp_url,
+        run,
         place_store=the_place_store(store),
         sharing_list=lambda: holder.current,
     )

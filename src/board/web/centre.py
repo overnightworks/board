@@ -2,14 +2,14 @@
 the MCP front serves to its seated account, and the book of calls that the standing reads. The book holds each agent's
 epoch and its open invitation or the call that last ended without a seat, and the seats of the agents that sit.
 
-Every act on the book runs one frame in one transaction. It locks the entries of the agents it names and of every
-agent that sits, in one ordered call, ends each stay that the end-of-stay check finds, admits the person who acts, and
-settles the entries: a stay ends as a send-away does, its seat removed and its epoch raised, when the list is not valid
-or a person admitted to it with a live session is not known yes. A person is present only once admitted to the stay,
-at the accept or at her first act on a list that knows her yes; a person who is not known yes is refused. Before the
-first valid list of the process the frame judges no stay and admits nobody. The act then decides over the seats that
-remain, and one closing step saves what changed and reads the seats back. A change of what
-an account's standing says, or of the people a seated agent's window lists, wakes the account's listen after the
+Every act on the book runs one frame in one transaction. It locks the entries of the agents it names and of every agent
+that sits, in one ordered call, ends each stay that the end-of-stay check finds, admits the person who acts, and settles
+the entries: a stay ends as a send-away does, its seat removed and its epoch raised, when the list is not valid, or the
+agent's owner, signed in or not, or a person admitted to it with a live session is not known yes. A person is present
+only once admitted to the stay, at the accept or at her first act on a list that knows her yes; a person who is not
+known yes is refused. Before the first valid list of the process the frame judges no stay and admits nobody. The act
+then decides over the seats that remain, and one closing step saves what changed and reads the seats back. A change of
+what an account's standing says, or of the people a seated agent's window lists, wakes the account's listen after the
 transaction that wrote it. The resource list, the window and the standing, which the MCP front serves, run the frame
 only when the check or the settle would change something. The window serves present: the people with a live session
 admitted to the stay and the seated agents. A person's erase runs the same frame, in `web/centre_people.py`."""
@@ -239,14 +239,15 @@ def standing_of(entry: BookEntry, *, seated: bool, now: datetime) -> Standing | 
 
 
 def stays_ending(seats: Mapping[str, Seat], snapshot: Snapshot, issuer: str) -> frozenset[str]:
-    """The seats whose stay ends: each one whose admitted people with a live session are not all known to share places
-    with agents, and a list that is not valid fails that even when nobody is present. An awaited list judges none."""
+    """The seats whose stay ends: each one whose owner, signed in or not, and admitted people with a live session are
+    not all known to share places with agents, which a list that is not valid fails for every seat. An awaited list
+    judges none."""
     if snapshot.sharing_list is FirstList.AWAITED:
         return frozenset()
     return frozenset(
         agent
         for agent, seat in seats.items()
-        if admission_of(snapshot.sharing_list, issuer, present_of(snapshot.live, seat), snapshot.now)
+        if admission_of(snapshot.sharing_list, issuer, present_of(snapshot.live, seat) | {seat.owner}, snapshot.now)
         is not Admission.ADMITTED
     )
 

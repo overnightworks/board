@@ -11,7 +11,7 @@ from board.tool_contract import REPORT_WAITING
 from board.web.decisions import CARDS_PATH
 from tests.support.calling import everyone_agrees, serve_signed_in
 from tests.support.card import ask_arguments, report_arguments
-from tests.support.mcp import CONCERNED, LISTENER, card_asked, seat_the_agent, tool_relayed
+from tests.support.mcp import AGENT_OWNER, CONCERNED, LISTENER, card_asked, seat_the_agent, tool_relayed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -79,4 +79,4 @@ def serve_the_scene(
     def run(port: int, people: dict[str, httpx2.Client]) -> None:
         body(Scene(issuer, mcp_url, port, people))
 
-    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects))
+    serve_signed_in(build_directory, issuer, subjects, run, **everyone_agrees(*subjects, AGENT_OWNER))

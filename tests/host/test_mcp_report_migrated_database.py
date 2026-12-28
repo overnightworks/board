@@ -158,7 +158,7 @@ def a_report_sent(
         assert not answer.answer.is_error, answer.answer.content
         removed.append(json.loads(answer.answer.content)["removed"])
 
-    serve_on_loopback(build_directory, issuer, send, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, send, **everyone_agrees(LISTENER, AGENT_OWNER))
     [count] = removed
     return count
 
@@ -763,7 +763,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT, token_claims)
         answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
 
-    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     assert answers == [refusal]
     assert cards_and_reports_held(migrated_database) == held_before
@@ -835,7 +835,7 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     def report(port: int) -> None:
         answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", arguments))
 
-    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert answer.answer.is_error
@@ -889,7 +889,7 @@ def test_after_the_owners_erase_a_keeping_call_is_refused_not_held_and_nothing_n
             answers.append(tool_called_by(port, mcp_url, token, tool, arguments, meta))
             dry_runs.append(erase(people, AGENT_OWNER, people_token(issuer), dry_run=True).json())
 
-    serve_on_loopback(build_directory, issuer, erase_then_call, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, erase_then_call, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     assert answers == [RelayedCallRefusal.NOT_HELD]
     assert dry_runs == [counted(AGENT_OWNER, dry_run=True, sessions=0, accounts=0)]
@@ -932,7 +932,7 @@ def test_the_owners_erase_waits_for_a_running_keeping_call_and_deletes_what_it_w
             answers.append(call.result(WAIT_SECONDS))
             erasures.append(erasure.result(WAIT_SECONDS))
 
-    serve_on_loopback(build_directory, issuer, call_and_erase, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, call_and_erase, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert isinstance(answer, Relayed)
@@ -965,7 +965,7 @@ def test_a_keeping_call_whose_stay_ends_before_its_write_writes_nothing(
                 wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
             answers.append(call.result(WAIT_SECONDS))
 
-    serve_on_loopback(build_directory, issuer, call_while_the_stay_ends, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, call_while_the_stay_ends, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert isinstance(answer, Relayed)
