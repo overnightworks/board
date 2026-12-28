@@ -1,7 +1,0 @@
-claim_id = "3182d69f4e964b1886d8a9e6f23db9ae"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
-role = "builder"
-base = "ae35b88239dcdffe48fb328da29b3402ecde200e"
-branch = "fix/account-menu-keyboard"
-scope = ["frontend/src/routes/(signed-in)/+layout.svelte", "tests/e2e/test_signed_in_page.py"]
-opened_commit = "f11412dc23a4e7a79cdae143901631a4731db5a3"
