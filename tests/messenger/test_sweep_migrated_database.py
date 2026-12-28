@@ -19,8 +19,9 @@ from board.messenger.inbox import Inbox, Stopped, inbox_of, read_inbox
 from board.messenger.sweep import keep_reporting
 from board.tool_contract import ASK, MOST_ENTRIES, REPORT_WAITING
 from board.web.centre import FirstList
+from board.web.commands import STEPS_PATH
 from board.web.decisions import CARDS_PATH
-from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read
+from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read, step_row
 from tests.support.calling import (
     OWNER,
     ListHolder,
@@ -74,9 +75,10 @@ def waiting_line(item: int) -> JsonObject:
     return card_line(text=f"Ein erfundener Satz zu Punkt {item}.")
 
 
-def repository(name: str, *items: int, unread: Sequence[int] = ()) -> dict[str, object]:
-    """A repository read in full, each of `items` with one waiting line."""
-    return repository_read(name, *[item_row(item, waiting_line(item)) for item in items], unread=unread)
+def repository(name: str, *items: int, unread: Sequence[int] = (), steps: Sequence[int] = ()) -> dict[str, object]:
+    """A repository read in full, each of `items` with one waiting line and each of `steps` with a step."""
+    rows = [item_row(item, waiting_line(item)) for item in items]
+    return repository_read(name, *rows, unread=unread, steps=[step_row(item) for item in steps])
 
 
 THE_FIRST_INBOX = inbox_answer(repository("owner/a", 7, 8), repository("owner/b", 3))
@@ -184,6 +186,12 @@ class Board:
     def cards_shown(self) -> list[tuple[str, int]]:
         cards = cast("list[dict[str, object]]", self.read_by(OWNER)["cards"])
         return sorted((cast("str", each["repository"]), cast("int", each["item"])) for each in cards)
+
+    def steps_shown(self) -> list[tuple[str, int]]:
+        answer = self.people[OWNER].get(STEPS_PATH)
+        assert answer.status_code == HTTPStatus.OK
+        steps = cast("list[dict[str, object]]", answer.json()["steps"])
+        return sorted((cast("str", each["repository"]), cast("int", each["item"])) for each in steps)
 
     def named_incomplete(self) -> list[tuple[str, int | None]]:
         report = cast("dict[str, object]", self.read_by(OWNER)["report"])
@@ -348,6 +356,41 @@ def test_the_next_sweep_removes_only_what_it_read_and_names_the_rest(
         board.sweep(second)
 
         assert board.cards_shown() == cards
+        assert board.named_incomplete() == incomplete
+
+    serving(body)
+
+
+@pytest.mark.parametrize(
+    ("second", "steps", "incomplete"),
+    [
+        pytest.param(
+            inbox_answer(repository("owner/a", steps=(7,)), repository("owner/b")),
+            [("owner/a", 7)],
+            [],
+            id="a-settled-step-is-gone",
+        ),
+        pytest.param(
+            inbox_answer(repository("owner/a", steps=(7,))),
+            [("owner/a", 7), ("owner/b", 3)],
+            [("owner/b", None)],
+            id="a-repository-gone-from-the-answer-keeps-its-step-and-is-named",
+        ),
+    ],
+)
+def test_the_next_sweep_keeps_the_steps_that_wait_and_those_of_a_repository_it_did_not_read(
+    serving: Callable[[Callable[[Board], None]], None],
+    second: dict[str, object],
+    steps: list[tuple[str, int]],
+    incomplete: list[tuple[str, int | None]],
+) -> None:
+    def body(board: Board) -> None:
+        board.sweep(inbox_answer(repository("owner/a", steps=(7,)), repository("owner/b", steps=(3,))))
+        assert board.steps_shown() == [("owner/a", 7), ("owner/b", 3)]
+
+        board.sweep(second)
+
+        assert board.steps_shown() == steps
         assert board.named_incomplete() == incomplete
 
     serving(body)

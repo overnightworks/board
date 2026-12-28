@@ -28,13 +28,14 @@ from agents.turn import Principal
 from logline.testing import captured
 from pydantic import SecretStr
 
-from board.messenger.inbox import Inbox, Line, Stopped
+from board.messenger.inbox import Inbox, Line, Step, Stopped
 from board.messenger.outage import MessengerEndedError
 from board.messenger.sweep import keep_reporting
-from board.tool_contract import ASK, CARD_HASH_DIFFERS, REPORT_FRESH_FOR, REPORT_WAITING
+from board.tool_contract import ASK, CARD_HASH_DIFFERS, REPORT_FRESH_FOR, REPORT_WAITING, STEPS_ARGUMENT
 from board.web.ask import ask_tool
 from board.web.centre import CENTRE
 from board.web.report import report_tool
+from tests.support.aco_stand_in import step_row
 from tests.support.card import card_line
 from tests.support.mcp import AGENT_SUBJECT, resource_token
 from tests.support.messenger import THE_INTERVAL_SECONDS, SweepWait, SweptEnoughError, sweep_stops
@@ -56,8 +57,10 @@ LEAST_PAUSE_SECONDS = 60
 SEATED = MemberStanding(standings=(Standing(place=CENTRE, state=StandingState.ACTIVE),))
 SOMEONE = Party(principal=Principal(iss=ISSUER_URL, sub="a-person"), kind=PartyKind.PERSON)
 WINDOW = PlaceWindow(generation="a-stay", starts_at=1, entries=(), present=(SOMEONE,))
-TWO_LINES = Inbox(lines=(Line("owner/a", 7, card_line()), Line("owner/a", 8, card_line())), read=("owner/a",), gaps=())
-NO_LINE = Inbox(lines=(), read=("owner/a",), gaps=())
+TWO_LINES = Inbox(
+    lines=(Line("owner/a", 7, card_line()), Line("owner/a", 8, card_line())), read=("owner/a",), gaps=(), steps=()
+)
+NO_LINE = Inbox(lines=(), read=("owner/a",), gaps=(), steps=())
 
 
 async def _never_reached(**_given: object) -> NoReturn:
@@ -397,3 +400,81 @@ def test_an_inbox_that_stops_the_sweep_logs_its_code_and_count_and_sends_nothing
 
     assert sweeps.session.calls == ["standing", "tools", "read"]
     assert [(line["code"], line["count"]) for line in lines.events("messenger.sweep_stopped")] == [("too_many", 1001)]
+
+
+def a_step(item: int, **changes: str) -> Step:
+    return Step("owner/a", item, {**step_row(item), **changes})
+
+
+def sent_step(item: int) -> dict[str, object]:
+    """`a_step(item)` as the report sends it."""
+    printed = step_row(item)
+    return {
+        "repository": "owner/a",
+        "item": item,
+        "step": printed["step"],
+        "since": printed["since"],
+        "asked_by": "a",
+        "purpose": printed["purpose"],
+        "paste": printed["paste"],
+        "expected": printed["expected"],
+    }
+
+
+def with_steps(*steps: Step) -> Inbox:
+    return Inbox(lines=(), read=("owner/a",), gaps=(), steps=steps)
+
+
+def reports_of(sweeps: Sweeps) -> list[JsonObject]:
+    """The list that takes each report `sweeps` sends to a Board that keeps it."""
+    reports: list[JsonObject] = []
+
+    def answer(name: str, arguments: JsonObject) -> Relayed[ToolOutcome] | RelayedCallRefusal:
+        if name == REPORT_WAITING:
+            reports.append(arguments)
+        return keeps_and_reports(name, arguments)
+
+    sweeps.session.answer = answer
+    return reports
+
+
+def test_the_report_carries_the_steps_and_their_count_is_logged(sweeps: Sweeps) -> None:
+    sweeps.inbox = with_steps(a_step(9), a_step(10))
+    reports = reports_of(sweeps)
+
+    _wait, lines = sweeps.run()
+
+    [report] = reports
+    assert report[STEPS_ARGUMENT] == [sent_step(9), sent_step(10)]
+    assert report["incomplete"] == []
+    assert [line["steps"] for line in lines.events("messenger.reported")] == [2]
+
+
+def test_a_board_that_declares_no_steps_is_sent_none_and_still_reported_to(sweeps: Sweeps) -> None:
+    sweeps.session.tools = without_the_argument(REPORT_WAITING, STEPS_ARGUMENT)
+    sweeps.inbox = with_steps(a_step(9))
+    reports = reports_of(sweeps)
+
+    _wait, lines = sweeps.run()
+
+    [report] = reports
+    assert STEPS_ARGUMENT not in report
+    assert report["incomplete"] == []
+    assert lines.events("messenger.step_not_kept") == []
+    assert [line["steps"] for line in lines.events("messenger.reported")] == [0]
+
+
+def test_a_step_that_is_not_sent_names_its_item_and_no_text_of_it_is_logged(sweeps: Sweeps) -> None:
+    refused = a_step(9, paste="a hidden \u202e command")
+    sweeps.inbox = with_steps(refused, a_step(10))
+    reports = reports_of(sweeps)
+
+    _wait, lines = sweeps.run()
+
+    [report] = reports
+    assert report[STEPS_ARGUMENT] == [sent_step(10)]
+    assert report["incomplete"] == [{"repository": "owner/a", "item": 9}]
+    [not_kept] = lines.events("messenger.step_not_kept")
+    assert (not_kept["repository"], not_kept["item"], not_kept["code"]) == ("owner/a", 9, "refused")
+    texts = [value for value in refused.printed.values() if isinstance(value, str) and " " in value]
+    assert [text for text in texts if text in lines.text()] == []
