@@ -17,7 +17,7 @@ PLACE_ARGUMENT = "place"
 CARD_HASH_ARGUMENT = "card_hash"
 CARD_HASH_DIFFERS = "The centre's hash of this card differs from card_hash, so the card was not kept."
 MOST_ENTRIES = 1_000
-# After this long without a report, what the centre knows of a person's cards counts as old.
+# After this long without a report, what the centre knows of a person's cards and steps counts as old.
 REPORT_FRESH_FOR = timedelta(minutes=6)
 STEPS_ARGUMENT = "steps"
 

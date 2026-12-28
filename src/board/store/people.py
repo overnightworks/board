@@ -220,12 +220,12 @@ class PostgresPersonHoldings(PersonHoldings):
     @override
     def erase(self, subject: str) -> PersonCounts | ErasureIncomplete:
         """The person goes off the centre's book first, as one act of the book's frame that locks the entries it needs,
-        then the cards that name her, then the reports and the steps no report is current for, then the account, in the
-        account's one sign-in entry, so every
-        sign-in, logout and token admission of every pod waits for the commit, and the cascade ends any session that
-        arose meanwhile and deletes her admissions and an agent account's own row and seat. The entry takes the sign-in
-        lock before the frame takes its row locks, and no transaction that holds a row lock ever waits for the sign-in
-        lock. An account that does not exist names nothing in the book, so it only counts.
+        then the cards that name her, then the reports that name her, and empties the steps of every report they did not
+        come with, then the account, in the account's one sign-in entry, so every sign-in, logout and token admission of
+        every pod waits for the commit, and the cascade ends any session that arose meanwhile and deletes her admissions
+        and an agent account's own row and seat. The entry takes the sign-in lock before the frame takes its row locks,
+        and no transaction that holds a row lock ever waits for the sign-in lock. An account that does not exist names
+        nothing in the book, so it only counts.
 
         The bucket's objects go after the commit, which removed their rows with the account: a transaction that failed
         would otherwise leave rows whose bytes are gone, while the prefix keeps the files findable for a repeat."""

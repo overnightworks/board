@@ -169,7 +169,8 @@ def _kept_steps(
         .with_for_update()
     )
     steps: Sequence[Mapping[str, str | int]] | None = connection.execute(statement).scalar_one_or_none()
-    return [step for step in steps or () if step["repository"] not in read]
+    read_repositories = frozenset(read)
+    return [step for step in steps or () if step["repository"] not in read_repositories]
 
 
 def keep_report(

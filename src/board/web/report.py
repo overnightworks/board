@@ -93,7 +93,7 @@ class ReportArguments(StrictModel):
     def _are_one_to_an_item_of_the_repositories_read(
         cls, steps: tuple[_ReportedStep, ...], info: ValidationInfo
     ) -> tuple[_ReportedStep, ...]:
-        read = info.data.get("read", ())
+        read = frozenset(info.data.get("read", ()))
         if any(step.repository not in read for step in steps):
             raise ValueError("a step is of a repository the report read")
         if len({(step.repository, step.item) for step in steps}) != len(steps):
