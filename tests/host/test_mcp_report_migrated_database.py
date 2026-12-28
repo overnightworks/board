@@ -680,7 +680,7 @@ def test_a_report_with_a_refused_step_changes_nothing_and_echoes_no_text_of_it(
 ) -> None:
     answers: list[Relayed[ToolOutcome]] = []
     seed_a_held_step(migrated_database)
-    held_before = cards_and_reports_held(migrated_database), steps_held(migrated_database)
+    held_before, steps_before = cards_and_reports_held(migrated_database), steps_held(migrated_database)
     capsys.readouterr()
 
     arguments = report_arguments(read=[CARD_REPOSITORY], steps=steps)
@@ -695,7 +695,8 @@ def test_a_report_with_a_refused_step_changes_nothing_and_echoes_no_text_of_it(
     assert f"{named} (" in answer.answer.content
     told = answer.answer.content + capsys.readouterr().out
     assert not any(text in told for text in (STEP_LINE, STEP_PURPOSE, STEP_EXPECTED, STEP_PASTE, "schluessel"))
-    assert (cards_and_reports_held(migrated_database), steps_held(migrated_database)) == held_before
+    assert cards_and_reports_held(migrated_database) == held_before
+    assert steps_held(migrated_database) == steps_before
 
 
 def test_a_later_report_replaces_the_one_board_kept(
