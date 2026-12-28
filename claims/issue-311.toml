@@ -1,0 +1,8 @@
+claim_id = "9295f0dc59244dc3be229b2708dbacdb"
+agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+role = "builder"
+base = "70068e6f7e728d43f20be68182354ee52dfa7a39"
+branch = "claude/issue-311-board-keeps-the-steps-a-report-carries-a"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "frontend/src/lib/api", "scripts/wire_document.py", "src/board/store/cards.py", "src/board/store/migrations/versions/0012_report_steps.py", "src/board/store/people.py", "src/board/store/schema.py", "src/board/tool_contract.py", "src/board/web/api.py", "src/board/web/commands.py", "src/board/web/decisions.py", "src/board/web/report.py", "tests/host/test_app.py", "tests/host/test_app_steps_migrated_database.py", "tests/host/test_mcp_report_migrated_database.py", "tests/host/test_people_migrated_database.py", "tests/host/test_sign_in_gate.py", "tests/store/test_postgres_people.py", "tests/support/people.py", "tests/support/sign_in.py"]
+opened_commit = "8829c1d72724069ba40b6afde73d5bd3f7351207"
+whole_reason = "The stored columns, the tool argument, the read, the export and the erase of one record are true only together; an export or erase that lags would lose sight of personal data."
