@@ -4,11 +4,11 @@ the standing, answers it and follows the wakes. It takes every seat it is offere
 import logging
 from typing import TYPE_CHECKING, Never, Protocol
 
-from agents.mcp_client import LATE_ANSWER_ERRORS, open_member_session
+from agents.mcp_client import open_member_session
 from agents.member import AcceptInvitationArguments, StandingState
-from agents.member_outcomes import CallFailure, leaves_of
 
-from board.messenger.outage import Outage, is_refused_token
+from board.messenger.outage import Outage
+from board.messenger.round import run_round
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from agents.mcp_client import KeptToken
     from agents.member import AcceptInvitationRefusal, MemberStanding
     from agents.member_outcomes import UnrecognisedRefusal
-    from pydantic import SecretStr
+
+    from board.messenger.round import OpenSession
 
 logger = logging.getLogger(__package__)
 
@@ -33,7 +34,6 @@ class SeatSession(Protocol):
 
 
 type Wait = Callable[[float], Awaitable[None]]
-type OpenSession = Callable[[str, Callable[[], SecretStr]], AbstractAsyncContextManager[SeatSession]]
 
 
 class Seat:
@@ -68,25 +68,20 @@ async def _answer_the_standing(session: SeatSession, seat: Seat) -> None:
 
 
 async def keep_the_seat(
-    url: str, token: KeptToken, *, wait: Wait, open_session: OpenSession = open_member_session
+    url: str, token: KeptToken, *, wait: Wait, open_session: OpenSession[SeatSession] = open_member_session
 ) -> Never:
     """Rounds without end at Board's endpoint `url`; raises `MessengerEndedError` on a failure no wait mends."""
     seat, outage = Seat(), Outage()
-    while True:
-        failures: tuple[Exception, ...] = ()
-        try:
-            await token.renewed()
-            async with open_session(url, token.bearer) as session, session.listen() as wakes:
-                # Read after the listen began, so that no change between two rounds is missed.
+
+    async def follow_the_wakes(session: SeatSession) -> None:
+        async with session.listen() as wakes:
+            # Read after the listen began, so that no change between two rounds is missed.
+            await _answer_the_standing(session, seat)
+            outage.over()
+            async for _ in wakes:
                 await _answer_the_standing(session, seat)
-                outage.over()
-                async for _ in wakes:
-                    await _answer_the_standing(session, seat)
-        # A connection lost under a call reaches it as a bare cancellation, which this lets pass; the failure
-        # follows when the session ends.
-        except* (CallFailure, *LATE_ANSWER_ERRORS) as group:
-            failures = tuple(leaves_of(group))
+
+    while True:
+        failures = await run_round(url, token, open_session=open_session, run=follow_the_wakes)
         if failures:
-            if any(is_refused_token(failure) for failure in failures):
-                token.drop()
             await wait(outage.next_wait(failures))
