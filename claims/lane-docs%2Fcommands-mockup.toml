@@ -1,7 +1,0 @@
-claim_id = "66127a511e494443addd0be30e4de4e0"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
-role = "builder"
-base = "70068e6f7e728d43f20be68182354ee52dfa7a39"
-branch = "docs/commands-mockup"
-scope = ["docs/centre/commands-mockup.html"]
-opened_commit = "518763df69e03302cac95bcfb3aa3038ca3940fb"
