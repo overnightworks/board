@@ -1,7 +1,7 @@
 """A printed step of aco as the report sends it: under the record's keys, cut to what the served `report_waiting`
 declares for a step, what is not sent and under which code, and the size the sent steps stay within."""
 
-from typing import TYPE_CHECKING, NoReturn, cast
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 import pytest
@@ -9,9 +9,15 @@ from agents.turn import MAX_EVENT_BYTES
 
 from board.messenger.inbox import Inbox, inbox_of
 from board.messenger.steps import Steps, UnsentStep, declared_step, steps_of
-from board.tool_contract import MOST_ENTRIES, STEPS_ARGUMENT
-from board.web.report import report_tool
+from board.tool_contract import MOST_ENTRIES, REPORT_WAITING, STEPS_ARGUMENT
 from tests.support.aco_stand_in import inbox_answer, repository_read, step_row, without
+from tests.support.messenger import (
+    board_declares,
+    declared_parameters,
+    sent_step,
+    with_the_parameters,
+    without_the_argument,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -26,50 +32,27 @@ _MOST_SENT_BYTES = MAX_EVENT_BYTES // 2
 _FOUR_BYTES = "\U0001f600"
 
 
-async def _never_reached(**_given: object) -> NoReturn:
-    raise AssertionError("no report reaches Board here")
-
-
-def _never_asked_the_time() -> NoReturn:
-    raise AssertionError("no report reaches Board here")
-
-
-def the_served_report() -> ToolDeclaration:
-    """`report_waiting` as Board's server declares it."""
-    return report_tool(_never_reached, _never_asked_the_time).declaration
-
-
-def with_the_parameters(tool: ToolDeclaration, parameters: Mapping[str, object]) -> ToolDeclaration:
-    return tool.model_copy(update={"parameters": parameters, "facts": None})
-
-
-def a_report_whose_step_declares(*dropped: str) -> ToolDeclaration:
-    """The served `report_waiting` whose step declares none of `dropped`."""
-    tool = the_served_report()
-    parameters = cast("dict[str, dict[str, dict[str, dict[str, JsonObject]]]]", tool.model_dump()["parameters"])
+def a_board_whose_step_declares_no(*dropped: str) -> tuple[ToolDeclaration, ...]:
+    """Board's tools, a step of whose served `report_waiting` declares none of `dropped`."""
+    parameters = cast("dict[str, dict[str, dict[str, dict[str, JsonObject]]]]", declared_parameters(REPORT_WAITING))
     properties = parameters["properties"][STEPS_ARGUMENT]["items"]["properties"]
     for name in dropped:
         del properties[name]
-    return with_the_parameters(tool, parameters)
+    return with_the_parameters(REPORT_WAITING, parameters)
 
 
-def a_report_without(argument: str) -> ToolDeclaration:
-    tool = the_served_report()
-    properties = {key: value for key, value in tool.parameters["properties"].items() if key != argument}
-    return with_the_parameters(tool, {**tool.parameters, "properties": properties})
+def a_board_whose_steps_name_no_key() -> tuple[ToolDeclaration, ...]:
+    parameters = declared_parameters(REPORT_WAITING)
+    properties = cast("JsonObject", parameters["properties"])
+    properties[STEPS_ARGUMENT] = {"type": "array", "items": {"type": "object"}}
+    return with_the_parameters(REPORT_WAITING, parameters)
 
 
-def a_report_whose_steps_name_no_key() -> ToolDeclaration:
-    tool = the_served_report()
-    properties = {**tool.parameters["properties"], STEPS_ARGUMENT: {"type": "array", "items": {"type": "object"}}}
-    return with_the_parameters(tool, {**tool.parameters, "properties": properties})
-
-
-def sent_of(*rows: Mapping[str, object], tool: ToolDeclaration | None = None) -> Steps:
+def sent_of(*rows: Mapping[str, object], tools: Sequence[ToolDeclaration] | None = None) -> Steps:
     """What is sent of the steps `rows` as aco prints them for `owner/a`."""
     inbox = inbox_of(inbox_answer(repository_read("owner/a", steps=rows)))
     assert isinstance(inbox, Inbox)
-    steps = steps_of(inbox.steps, declared=declared_step([tool or the_served_report()]))
+    steps = steps_of(inbox.steps, declared=declared_step(board_declares() if tools is None else tools))
     assert steps is not None
     return steps
 
@@ -80,22 +63,9 @@ def body_bytes(steps: Sequence[object]) -> int:
 
 
 def test_a_printed_step_is_sent_under_the_records_keys_and_without_title_link_or_paste_kind() -> None:
-    printed = step_row(7)
+    steps = sent_of(step_row(7))
 
-    steps = sent_of(printed)
-
-    assert steps.sent == [
-        {
-            "repository": "owner/a",
-            "item": 7,
-            "step": printed["step"],
-            "since": printed["since"],
-            "asked_by": "a",
-            "purpose": printed["purpose"],
-            "paste": printed["paste"],
-            "expected": printed["expected"],
-        }
-    ]
+    assert steps.sent == [sent_step(7)]
     assert steps.unsent == ()
 
 
@@ -106,7 +76,7 @@ def test_a_stored_asking_role_goes_with_its_step() -> None:
 
 
 def test_a_step_is_cut_to_the_keys_the_served_board_declares() -> None:
-    [step] = sent_of(step_row(7), tool=a_report_whose_step_declares("expected", "purpose")).sent
+    [step] = sent_of(step_row(7), tools=a_board_whose_step_declares_no("expected", "purpose")).sent
 
     assert set(cast("JsonObject", step)) == {"repository", "item", "step", "since", "asked_by", "paste"}
 
@@ -115,8 +85,8 @@ def test_a_step_is_cut_to_the_keys_the_served_board_declares() -> None:
     "tools",
     [
         pytest.param((), id="no-report-tool"),
-        pytest.param((a_report_without(STEPS_ARGUMENT),), id="a-report-that-takes-no-steps"),
-        pytest.param((a_report_whose_steps_name_no_key(),), id="steps-that-name-no-key"),
+        pytest.param(without_the_argument(REPORT_WAITING, STEPS_ARGUMENT), id="a-report-that-takes-no-steps"),
+        pytest.param(a_board_whose_steps_name_no_key(), id="steps-that-name-no-key"),
     ],
 )
 def test_to_a_board_that_declares_no_step_nothing_is_said_of_steps(tools: tuple[ToolDeclaration, ...]) -> None:
@@ -159,7 +129,7 @@ def test_a_second_step_of_one_item_is_not_sent_and_the_same_number_elsewhere_is(
     )
     assert isinstance(inbox, Inbox)
 
-    steps = steps_of(inbox.steps, declared=declared_step([the_served_report()]))
+    steps = steps_of(inbox.steps, declared=declared_step(board_declares()))
 
     assert steps is not None
     sent = [cast("JsonObject", step) for step in steps.sent]
