@@ -152,9 +152,10 @@ def the_largest_step(number: int) -> dict[str, object]:
 
 
 def test_the_steps_past_half_of_the_largest_body_are_not_sent() -> None:
-    numbers = list(range(1, 41))
+    numbers = list(range(1, 42))
 
-    steps = sent_of(*[the_largest_step(number) for number in numbers])
+    # The last step is a small one, which would still fit beside those sent.
+    steps = sent_of(*[the_largest_step(number) for number in numbers[:-1]], step_row(numbers[-1]))
 
     sent = [cast("int", cast("JsonObject", step)["item"]) for step in steps.sent]
     assert [*sent, *[unsent.item for unsent in steps.unsent]] == numbers
