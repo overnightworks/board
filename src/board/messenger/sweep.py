@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from traceback import walk_tb
 from typing import TYPE_CHECKING, Final, Never, Protocol
 
-from agents.mcp_client import LATE_ANSWER_ERRORS, open_member_session
+from agents.mcp_client import open_member_session
 from agents.member import CallMeta, RelayedCallRefusal, StandingState
 from agents.member_outcomes import CallFailure, leaves_of
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -17,7 +17,8 @@ from board.config.secret_files import StartRefusedError
 from board.messenger.account import owner_of
 from board.messenger.cards import ask_of, declared_card
 from board.messenger.inbox import Gap, Stopped
-from board.messenger.outage import MessengerEndedError, is_about_one_call, is_refused_token, outage_code
+from board.messenger.outage import MessengerEndedError, is_about_one_call, outage_code
+from board.messenger.round import run_round
 from board.tool_contract import (
     ASK,
     CARD_HASH_ARGUMENT,
@@ -30,16 +31,16 @@ from board.tool_contract import (
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import KeptToken
     from agents.mcp_client.results import Relayed
     from agents.member import MemberStanding, PlaceRef, PlaceWindow
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import JsonObject, Principal
-    from pydantic import JsonValue, SecretStr
+    from pydantic import JsonValue
 
     from board.messenger.inbox import Inbox, Line
+    from board.messenger.round import OpenSession
 
 # A third of the time a report counts as fresh, so that two sweeps may fail before Board calls it stale.
 SWEEP_SECONDS: Final = REPORT_FRESH_FOR.total_seconds() / 3
@@ -60,7 +61,6 @@ class SweepSession(Protocol):
     ) -> Relayed[ToolOutcome] | RelayedCallRefusal: ...
 
 
-type OpenSweepSession = Callable[[str, Callable[[], SecretStr]], AbstractAsyncContextManager[SweepSession]]
 type ReadInbox = Callable[[], Awaitable[Inbox | Stopped]]
 
 
@@ -203,26 +203,19 @@ async def _sweep(
     *,
     read: ReadInbox,
     clock: Callable[[], float],
-    open_session: OpenSweepSession,
+    open_session: OpenSession[SweepSession],
 ) -> Stopped | None:
     """One sweep over a session of its own; an outage of Board, the realm or the way there is its code, and a failure no
     wait mends raises `MessengerEndedError`."""
     stopped: Stopped | None = None
-    failures: tuple[Exception, ...] = ()
-    try:
-        await token.renewed()
-        async with open_session(url, token.bearer) as session:
-            owner = owner_of(token.bearer(), client_id)
-            stopped = await _report_of(session, owner=owner, read=read, clock=clock)
-    # As in the seat's loop: a connection lost under a call reaches it as a bare cancellation, and the failure follows
-    # when the session ends.
-    except* (CallFailure, *LATE_ANSWER_ERRORS) as group:
-        failures = tuple(leaves_of(group))
-    if not failures:
-        return stopped
-    if any(is_refused_token(failure) for failure in failures):
-        token.drop()
-    return Stopped(outage_code(failures))
+
+    async def report(session: SweepSession) -> None:
+        nonlocal stopped
+        owner = owner_of(token.bearer(), client_id)
+        stopped = await _report_of(session, owner=owner, read=read, clock=clock)
+
+    failures = await run_round(url, token, open_session=open_session, run=report)
+    return Stopped(outage_code(failures)) if failures else stopped
 
 
 def _unforeseen(error: Exception) -> MessengerEndedError:
@@ -242,7 +235,7 @@ async def keep_reporting(
     read: ReadInbox,
     wait: Callable[[float], Awaitable[None]],
     clock: Callable[[], float],
-    open_session: OpenSweepSession = open_member_session,
+    open_session: OpenSession[SweepSession] = open_member_session,
 ) -> Never:
     """Sweeps without end at Board's endpoint `url` as the account `client_id`, `read` answering the inbox; raises
     `MessengerEndedError` on a failure no wait mends."""
