@@ -25,8 +25,9 @@ DESCRIPTION = (
     "Report to the centre every card of your account that still waits, by repository, item and hash, the repositories "
     "you read in full, each as owner/name, and what you could not cover: a repository, or one item of it. The centre "
     "removes your other cards of the repositories you read, keeps this report in place of your last one, adds to it "
-    "each repository you did not read of which it still holds a card of yours that names this report's people, and "
-    "answers how many cards it removed. The steps you send, each of a repository you read and one to an item, replace "
+    "each repository you did not read of which it still holds a card or a kept step of yours that names this "
+    "report's people, and answers how many cards it removed. The steps you send, each of a repository you read and one "
+    "to an item, replace "
     "those it kept of the repositories you read, it keeps a step of another repository only where this report's people "
     "all had it, and a report without steps drops every step."
 )

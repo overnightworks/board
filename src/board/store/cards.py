@@ -161,8 +161,8 @@ def _kept_steps(
     concerned: Sequence[str],
 ) -> list[Mapping[str, str | int]]:
     """The steps of the account's earlier report that a report which read `read` keeps: the current ones of another
-    repository, when that report may bring them to `listeners` and `concerned`. The report's row is locked until the
-    transaction ends, so two reports of one account do not interleave."""
+    repository, when that report may bring them to `listeners` and `concerned`. Once the account has a report, its row
+    is locked here until the transaction ends, so a report waits for another one of the account."""
     statement = (
         select(case((_names_all(card_reports, listeners, concerned), _CURRENT_STEPS)))
         .where(card_reports.c.account_id == account_id)
