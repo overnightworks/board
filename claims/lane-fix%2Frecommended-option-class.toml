@@ -1,0 +1,7 @@
+claim_id = "2441f1b2c8cc4f178beaa5d3c2b4fb46"
+agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+role = "builder"
+base = "70068e6f7e728d43f20be68182354ee52dfa7a39"
+branch = "fix/recommended-option-class"
+scope = ["frontend/src/lib/AskedCard.svelte"]
+opened_commit = "dffaa956635b8c95d2bfa7a1bb4fe95395cd17a8"
