@@ -661,7 +661,7 @@ def test_a_report_with_a_refused_step_changes_nothing_and_echoes_no_text_of_it(
     def report(port: int) -> None:
         answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", arguments))
 
-    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert answer.answer.is_error
