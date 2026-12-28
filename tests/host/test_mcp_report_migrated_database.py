@@ -13,6 +13,7 @@ from aco.card_contract import MAXIMUM_ITEM, MINIMUM_ITEM
 from agents.mcp_client.results import Relayed
 from agents.member import RelayedCallRefusal
 from agents.tools import ToolOutcome
+from psycopg.types.json import Jsonb
 from webauth.ports import AccountKind
 
 from board.tool_contract import MOST_ENTRIES, STEPS_ARGUMENT, WaitingStep
@@ -604,6 +605,32 @@ def test_a_report_without_steps_empties_the_steps_and_their_time(
     a_report_sent(build_directory, issuer, mcp_url, report_arguments(read=[CARD_REPOSITORY]), (LISTENER,))
 
     assert steps_held(migrated_database) == [(AGENT_SUBJECT, None, None)]
+
+
+def test_a_report_that_meets_another_of_its_account_keeps_the_step_that_one_brings(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database)
+    brought = waiting_step(repository=ANOTHER_REPOSITORY, item=2)
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=[])
+    answers: list[Relayed[ToolOutcome]] = []
+
+    def report_while_another_is_kept(port: int) -> None:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with migrated_database.connect() as other, other.transaction():
+                other.execute(
+                    "UPDATE card_reports SET steps = %s, reported_at = now(), steps_reported_at = now()",
+                    [Jsonb([brought])],
+                )
+                call = pool.submit(tool_relayed, issuer, mcp_url, port, "report_waiting", arguments)
+                wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            answers.append(call.result(WAIT_SECONDS))
+
+    serve_on_loopback(build_directory, issuer, report_while_another_is_kept, **everyone_agrees(LISTENER, AGENT_OWNER))
+
+    [answer] = answers
+    assert not answer.answer.is_error, answer.answer.content
+    assert kept_steps_and_gaps(migrated_database) == ([brought], [{"repository": ANOTHER_REPOSITORY}])
 
 
 def longer_than_it_may_be(field: str) -> str:
