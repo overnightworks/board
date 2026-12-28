@@ -13,6 +13,7 @@
     const { data, children }: LayoutProps & { children: Snippet } = $props();
 
     let menuOpen = $state(false);
+    let accountButton: HTMLButtonElement;
     let themeChoice: ThemeChoice = $state("follow-system");
 
     onMount(() => {
@@ -29,7 +30,9 @@
     }
 
     function closeOnEscape(event: KeyboardEvent): void {
-        if (event.key === "Escape") menuOpen = false;
+        if (event.key !== "Escape" || !menuOpen) return;
+        menuOpen = false;
+        accountButton.focus();
     }
 
     // A view is read when it opens and again whenever the page becomes visible: no poll, no stream. Only the view's
@@ -98,9 +101,9 @@
             </div>
         {/if}
         <button
+            bind:this={accountButton}
             type="button"
             class="me"
-            aria-haspopup="menu"
             aria-expanded={menuOpen}
             onclick={() => (menuOpen = !menuOpen)}
         >
