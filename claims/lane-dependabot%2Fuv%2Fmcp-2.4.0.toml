@@ -1,0 +1,7 @@
+claim_id = "30d7a5b4a86948eb8b8e0fe85faa3729"
+agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+role = "builder"
+base = "1e3cd9363220410fffb610f7269ae20adf0725a3"
+branch = "dependabot/uv/mcp-2.4.0"
+scope = ["uv.lock"]
+opened_commit = "fd612cf0a282b4f1373dbf677d56503eab8e3869"
