@@ -1,0 +1,8 @@
+claim_id = "c8941308a9df473dbfad249e7c8ef5fc"
+agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+role = "builder"
+base = "33deec5310509b0cf4ac36762d37d8dbd321a2c1"
+branch = "claude/issue-317-the-messenger-reports-the-steps-that-wai"
+scope = ["README.md", "docs/ARCHITECTURE.md", "docs/person-data.md", "src/board/messenger/cards.py", "src/board/messenger/inbox.py", "src/board/messenger/steps.py", "src/board/messenger/sweep.py", "tests/messenger/test_inbox.py", "tests/messenger/test_main_migrated_database.py", "tests/messenger/test_steps.py", "tests/messenger/test_sweep.py", "tests/messenger/test_sweep_migrated_database.py", "tests/support/aco_stand_in.py"]
+opened_commit = "40bd40d04ac0527e5fc2aa037dc3f0ed9dbc936d"
+whole_reason = "Reading, checking and sending a step are one path of the sweep; a part of it would either send unchecked text or read what nobody sends."
