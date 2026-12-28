@@ -1,0 +1,7 @@
+claim_id = "3b022615047b4cf6ae4a148054d324ae"
+agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+role = "builder"
+base = "bc356fcea713703ba8ee77fc0db61766bf8fa297"
+branch = "claude/issue-308-the-messenger-s-seat-loop-and-its-sweep"
+scope = ["src/board/messenger/outage.py", "src/board/messenger/seat.py", "src/board/messenger/sweep.py"]
+opened_commit = "e1d73e8ae75731e983902794ee045c7e85178dfd"
