@@ -21,7 +21,15 @@ from board.tool_contract import ASK, MOST_ENTRIES, REPORT_WAITING
 from board.web.centre import FirstList
 from board.web.decisions import CARDS_PATH
 from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read
-from tests.support.calling import OWNER, a_list_of, everyone_agrees, serve_signed_in, signed_in
+from tests.support.calling import (
+    OWNER,
+    ListHolder,
+    a_list_of,
+    everyone_agrees,
+    serve_signed_in,
+    signed_in,
+    the_owner_leaves,
+)
 from tests.support.card import ASKED_BY, card, card_line, card_line_of_a_newer_aco
 from tests.support.loopback import ToLoopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token, seat_the_agent
@@ -119,6 +127,7 @@ class Board:
     calls: list[tuple[str, JsonObject, CallMeta]] = field(default_factory=lambda: [])
     windows: list[PlaceWindow | None] = field(default_factory=lambda: [])
     claims: list[dict[str, object]] = field(default_factory=lambda: [])
+    sharing_list: ListHolder = field(default_factory=lambda: ListHolder(None))
     first_list_awaited: list[bool] = field(default_factory=lambda: [])
 
     def token(self) -> KeptToken:
@@ -202,17 +211,19 @@ def serving(
     signs in only where a test lets her. While the test holds `first_list_awaited`, Board's front has no sharing list
     yet and answers 503."""
     seed_account(migrated_database, NEWCOMER)
-    seat_the_agent(migrated_database, admitted=(NEWCOMER,))
+    seat_the_agent(migrated_database, admitted=(OWNER, NEWCOMER))
 
     def serve(body: Callable[[Board], None]) -> None:
         awaited: list[bool] = []
-        agreed = a_list_of(OWNER, SECOND, NEWCOMER)
+        agreed = ListHolder(a_list_of(OWNER, SECOND, NEWCOMER))
 
         def run(port: int, people: dict[str, httpx2.Client]) -> None:
-            body(Board(migrated_database, issuer, mcp_url, port, people, first_list_awaited=awaited))
+            body(
+                Board(migrated_database, issuer, mcp_url, port, people, sharing_list=agreed, first_list_awaited=awaited)
+            )
 
         def list_now() -> ListNow:
-            return FirstList.AWAITED if awaited else agreed
+            return FirstList.AWAITED if awaited else agreed.current
 
         serve_signed_in(build_directory, issuer, (OWNER, SECOND), run, sharing_list=list_now)
 
@@ -520,3 +531,43 @@ def test_an_account_that_is_not_seated_starts_no_aco(
 
     serve_on_loopback(build_directory, issuer, run, **everyone_agrees(OWNER))
     assert stand_in.starts() == []
+
+
+def the_owner_says_no(board: Board) -> None:
+    """The list the app reads keeps everyone's yes but the owner's."""
+    board.sharing_list.current = a_list_of(SECOND, NEWCOMER)
+
+
+def test_after_a_signed_out_owners_no_the_next_sweep_starts_no_aco(
+    serving: Callable[[Callable[[Board], None]], None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stand_in = aco_stand_in(tmp_path / "bin")
+    monkeypatch.setenv("PATH", str(stand_in.directory))
+
+    def body(board: Board) -> None:
+        the_owner_leaves(board.database)
+        the_owner_says_no(board)
+
+        lines = board.sweep(None, read=partial(read_inbox, seconds=WAIT_SECONDS))
+
+        assert sweep_stops(lines) == ["not_seated"]
+
+    serving(body)
+    assert stand_in.starts() == []
+
+
+def test_a_signed_out_owners_no_during_a_sweep_stops_it_as_not_held(
+    serving: Callable[[Callable[[Board], None]], None],
+) -> None:
+    def body(board: Board) -> None:
+        the_owner_leaves(board.database)
+        board.before = lambda _name, _arguments: the_owner_says_no(board)
+
+        lines = board.sweep(THE_FIRST_INBOX)
+
+        assert sweep_stops(lines) == ["not_held"]
+        assert board.asked() == [7]
+        assert board.database.rows(CARDS_HELD) == []
+        assert reports_held(board.database) == []
+
+    serving(body)

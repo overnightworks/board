@@ -32,6 +32,7 @@ from board.web.centre import CENTRE
 from tests.support.calling import everyone_agrees
 from tests.support.card import ASKED_BY, CARD_TEXT, ask_arguments, card
 from tests.support.mcp import (
+    AGENT_OWNER,
     AGENT_SUBJECT,
     CONCERNED,
     LISTENER,
@@ -136,7 +137,7 @@ def test_the_window_lists_the_admitted_people_with_a_live_session_and_the_seated
         )
         assert resources_listed_to(port, token) == [STANDING_URI, place_window_uri(CENTRE)]
 
-    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER, AGENT_OWNER))
 
 
 @pytest.mark.parametrize(
@@ -163,7 +164,7 @@ def test_an_address_the_account_has_no_seat_for_reads_unknown_and_lists_only_its
         assert window_read_by(port, mcp_url, token, place) is None
         assert resources_listed_to(port, token) == [STANDING_URI, *([place_window_uri(CENTRE)] if seated else [])]
 
-    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, read, **everyone_agrees(LISTENER, AGENT_OWNER))
 
 
 @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ def test_a_seated_members_ask_is_kept_with_its_card_its_desk_and_day_its_account
         answers.append(card_asked(issuer, mcp_url, port))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert written_of(answer)
@@ -255,7 +256,7 @@ def test_an_ask_is_judged_against_the_windows_present(
 
     a_live_person(migrated_database, LISTENER)
     seat_the_agent(migrated_database, admitted=(LISTENER,))
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert (isinstance(answer, Relayed), len(migrated_database.rows(CARDS))) == (kept, int(kept))
@@ -282,7 +283,7 @@ def test_the_same_card_again_answers_written_false_and_adds_no_row(
 
     seat_the_agent(migrated_database)
     for _ in range(servers):
-        serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+        serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     assert written == [True, False]
     assert len(migrated_database.rows(CARDS)) == 1
@@ -320,7 +321,7 @@ def test_an_ask_aco_s_contract_refuses_is_answered_with_its_defects_and_keeps_no
         answers.append(card_asked(issuer, mcp_url, port, arguments))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert answer.answer.is_error
@@ -338,7 +339,7 @@ def test_an_ask_with_its_cards_own_hash_is_kept_and_answers_it(
         answers.append(card_asked(issuer, mcp_url, port, ask_arguments(card_hash=own_hash)))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert written_of(answer)
@@ -377,7 +378,7 @@ def test_an_ask_whose_card_hash_is_not_its_cards_is_refused_and_leaves_the_cards
         answers.append(card_asked(issuer, mcp_url, port, ask_arguments(card_hash=sent_hash)))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert answer.answer == ToolOutcome(CARD_HASH_DIFFERS, is_error=True)
@@ -495,7 +496,7 @@ def test_no_log_line_carries_a_cards_text_at_the_default_level(
         assert written_of(card_asked(issuer, mcp_url, port))
 
     seat_the_agent(migrated_database)
-    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, ask, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     lines = capsys.readouterr()
     assert lines.out
