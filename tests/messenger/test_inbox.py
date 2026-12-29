@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from board.messenger.inbox import Gap, Inbox, Line, Stopped, inbox_of
+from board.messenger.inbox import Gap, Inbox, Line, Step, Stopped, inbox_of
 from board.tool_contract import MOST_ENTRIES
-from tests.support.aco_stand_in import inbox_answer, item_row, repository_read
+from tests.support.aco_stand_in import inbox_answer, item_row, repository_read, step_row, without
 from tests.support.card import card_line
 
 if TYPE_CHECKING:
@@ -31,6 +31,24 @@ def test_the_lines_of_every_repository_read_in_full_wait_under_their_repository_
         lines=(Line("owner/a", 7, card_line()), Line("owner/b", 3, first), Line("owner/b", 3, second)),
         read=("owner/a", "owner/b", "o/c"),
         gaps=(),
+        steps=(),
+    )
+
+
+def test_the_steps_of_every_repository_read_in_full_wait_under_their_repository_and_item() -> None:
+    inbox = inbox_of(
+        inbox_answer(
+            repository_read("owner/a", steps=(step_row(7),)),
+            repository_read("owner/b", steps=(step_row(3), step_row(4))),
+            UNAVAILABLE,
+        )
+    )
+
+    assert isinstance(inbox, Inbox)
+    assert inbox.steps == (
+        Step("owner/a", 7, step_row(7)),
+        Step("owner/b", 3, step_row(3)),
+        Step("owner/b", 4, step_row(4)),
     )
 
 
@@ -69,10 +87,6 @@ def test_what_was_not_read_stays_and_is_named(
     assert (inbox.read, inbox.gaps) == (read, gaps)
 
 
-def without(entry: Mapping[str, object], key: str) -> dict[str, object]:
-    return {name: value for name, value in entry.items() if name != key}
-
-
 @pytest.mark.parametrize(
     ("answer", "code"),
     [
@@ -85,6 +99,17 @@ def without(entry: Mapping[str, object], key: str) -> dict[str, object]:
         ),
         pytest.param(inbox_answer(READ, unreadable=[unreadable(None)]), "unnamed_checkout", id="an-unnamed-checkout"),
         pytest.param(inbox_answer(without(READ, "unread_items")), "aco_too_old", id="an-aco-without-unread-items"),
+        pytest.param(inbox_answer(without(READ, "steps")), "aco_too_old", id="an-aco-without-steps"),
+        pytest.param(
+            inbox_answer(repository_read("owner/a", steps=(without(step_row(7), "number"),))),
+            "malformed",
+            id="a-step-without-a-number",
+        ),
+        pytest.param(
+            inbox_answer(repository_read("owner/a", steps=({**step_row(7), "number": "7"},))),
+            "malformed",
+            id="a-step-whose-number-is-no-integer",
+        ),
         pytest.param(inbox_answer(UNAVAILABLE), "no_repository", id="every-repository-unavailable"),
         pytest.param(inbox_answer(), "no_repository", id="no-repository"),
     ],
@@ -109,10 +134,24 @@ def one_over_what_can_become_incomplete() -> dict[str, object]:
     return inbox_answer(repository_read("owner/a", *rows, unread=unread), UNAVAILABLE)
 
 
+def one_over_the_steps() -> dict[str, object]:
+    return inbox_answer(repository_read("owner/a", steps=[step_row(7)] * (MOST_ENTRIES + 1)))
+
+
+def one_over_with_the_items_of_the_steps() -> dict[str, object]:
+    # Half the list as items with a line and the rest, and one more, as items with a step alone.
+    half = MOST_ENTRIES // 2
+    rows = [item_row(number, card_line()) for number in range(1, half + 1)]
+    steps = [step_row(number) for number in range(half + 1, MOST_ENTRIES + 2)]
+    return inbox_answer(repository_read("owner/a", *rows, steps=steps))
+
+
 @pytest.mark.parametrize(
     "answer",
     [
         pytest.param(one_over_the_lines(), id="lines"),
+        pytest.param(one_over_the_steps(), id="steps"),
+        pytest.param(one_over_with_the_items_of_the_steps(), id="items-of-steps-that-can-become-incomplete"),
         pytest.param(one_over_the_repositories_read(), id="repositories-read"),
         pytest.param(one_over_what_can_become_incomplete(), id="entries-that-are-or-can-become-incomplete"),
     ],
@@ -121,10 +160,10 @@ def test_one_more_than_the_largest_list_stops_the_sweep_with_the_count(answer: M
     assert inbox_of(answer) == Stopped("too_many", MOST_ENTRIES + 1)
 
 
-def test_an_item_that_is_both_unread_and_has_a_line_counts_once() -> None:
+def test_an_item_that_is_unread_or_has_a_step_beside_its_line_counts_once() -> None:
     rows = [item_row(number, card_line()) for number in range(1, MOST_ENTRIES + 1)]
 
-    inbox = inbox_of(inbox_answer(repository_read("owner/a", *rows, unread=[1])))
+    inbox = inbox_of(inbox_answer(repository_read("owner/a", *rows, unread=[1], steps=(step_row(2),))))
 
     assert isinstance(inbox, Inbox)
     assert len(inbox.lines) == MOST_ENTRIES

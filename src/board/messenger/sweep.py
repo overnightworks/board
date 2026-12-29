@@ -1,7 +1,8 @@
-"""The sweep: what waits on the operator's PC becomes cards Board keeps for him alone, and a report says which still
-wait, what was not covered and which repositories were read. One sweep reads the standing and the tools Board serves,
-then the inbox, then who is present, asks each waiting line and reports. It keeps nothing for the next one, and one that
-cannot say honestly what it covered sends no report, so the report Board holds stands."""
+"""The sweep: what waits on the operator's PC becomes cards and steps Board keeps for him alone, and a report says which
+cards still wait, what was not covered, which repositories were read and which steps wait in them. One sweep reads the
+standing and the tools Board serves, then the inbox, then who is present, asks each waiting line and reports. It keeps
+nothing for the next one, and one that cannot say honestly what it covered sends no report, so the report Board holds
+stands."""
 
 import logging
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from board.messenger.cards import ask_of, declared_card
 from board.messenger.inbox import Gap, Stopped
 from board.messenger.outage import MessengerEndedError, is_about_one_call, outage_code
 from board.messenger.round import run_round
+from board.messenger.steps import declared_step, steps_of
 from board.tool_contract import (
     ASK,
     CARD_HASH_ARGUMENT,
@@ -26,6 +28,7 @@ from board.tool_contract import (
     PLACE_ARGUMENT,
     REPORT_FRESH_FOR,
     REPORT_WAITING,
+    STEPS_ARGUMENT,
     ReportAnswer,
 )
 
@@ -102,19 +105,22 @@ async def _ask(
 
 @dataclass(frozen=True)
 class _Ready:
-    """What a sweep that may read the inbox holds of Board: the place it keeps cards at and what the served `ask`
-    declares for a card."""
+    """What a sweep that may read the inbox holds of Board: the place it keeps cards at, what the served `ask` declares
+    for a card and what the served `report_waiting` declares for a step, `None` when it takes none."""
 
     place: PlaceRef
     card: object
+    step: object
 
 
 @dataclass(frozen=True)
 class _Covered:
-    """The waiting cards Board keeps, as the report names them, and what no kept card covers."""
+    """What a report holds: the waiting cards Board keeps, what no kept card or sent step covers, and the steps that are
+    sent, `None` for a Board that takes none."""
 
     waiting: list[JsonValue]
     gaps: tuple[Gap, ...]
+    steps: list[JsonValue] | None
 
 
 async def _ready(session: SweepSession) -> _Ready | Stopped:
@@ -127,11 +133,12 @@ async def _ready(session: SweepSession) -> _Ready | Stopped:
     card = declared_card(tools)
     if card is None or all(tool.name != REPORT_WAITING for tool in tools):
         return Stopped("board_too_old")
-    return _Ready(place, card)
+    return _Ready(place, card, declared_step(tools))
 
 
 async def _cover(session: SweepSession, inbox: Inbox, *, ready: _Ready, meta: CallMeta) -> _Covered | Stopped:
-    """Asks each waiting line of `inbox`; `Stopped` when Board refused a relayed call itself."""
+    """Asks each waiting line of `inbox` and picks the steps to send; `Stopped` when Board refused a relayed call
+    itself."""
     waiting: list[JsonValue] = []
     gaps = dict.fromkeys(inbox.gaps)
     for line in inbox.lines:
@@ -144,7 +151,12 @@ async def _cover(session: SweepSession, inbox: Inbox, *, ready: _Ready, meta: Ca
             gaps[Gap(line.repository, line.item)] = None
         else:
             waiting.append(asked)
-    return _Covered(waiting, tuple(gaps))
+    steps = steps_of(inbox.steps, declared=ready.step)
+    for unsent in () if steps is None else steps.unsent:
+        named = {"repository": unsent.repository, "item": unsent.item, "code": unsent.code}
+        logger.warning("messenger.step_not_kept", extra=named)
+        gaps[Gap(unsent.repository, unsent.item)] = None
+    return _Covered(waiting, tuple(gaps), None if steps is None else steps.sent)
 
 
 async def _report(
@@ -161,13 +173,21 @@ async def _report(
         "incomplete": incomplete,
         "read": list(read),
     }
+    if covered.steps is not None:
+        report[STEPS_ARGUMENT] = covered.steps
     answer = await session.invoke(REPORT_WAITING, report, meta=meta)
     if isinstance(answer, RelayedCallRefusal):
         return Stopped(answer.value)
     if answer.answer.is_error:
         return Stopped("report_refused")
     removed = ReportAnswer.model_validate_json(answer.answer.content).removed
-    counts = {"waiting": len(covered.waiting), "incomplete": len(incomplete), "read": len(read), "removed": removed}
+    counts = {
+        "waiting": len(covered.waiting),
+        "steps": len(covered.steps or ()),
+        "incomplete": len(incomplete),
+        "read": len(read),
+        "removed": removed,
+    }
     logger.info("messenger.reported", extra=counts)
     return None
 

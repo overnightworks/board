@@ -14,6 +14,7 @@ from webauth.ports import AccountKind
 from board.config.settings import PUBLIC_ORIGIN_SETTING
 from board.tool_contract import CARD_HASH_DIFFERS
 from board.web.calling import CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH, CENTRE_AGENTS_PATH
+from board.web.commands import STEPS_PATH
 from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read, step_row
 from tests.support.calling import (
     OWNER,
@@ -58,7 +59,9 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("logging_restored", "sign_in_settings")]
 
 # The lines of the sweep, which runs beside the seat loop, so that their place among its lines is chance.
-SWEEP_EVENTS = frozenset({"messenger.sweep_stopped", "messenger.card_not_kept", "messenger.reported"})
+SWEEP_EVENTS = frozenset(
+    {"messenger.sweep_stopped", "messenger.card_not_kept", "messenger.step_not_kept", "messenger.reported"}
+)
 
 
 @dataclass(frozen=True)
@@ -211,7 +214,7 @@ def test_a_secret_the_realm_refuses_ends_it_with_one_stderr_line(board: Board) -
     board.serve(start)
 
 
-def test_its_first_sweep_keeps_the_waiting_card_for_the_owner_and_writes_no_word_of_it(board: Board) -> None:
+def test_its_first_sweep_keeps_card_and_step_for_the_owner_and_writes_no_word_of_them(board: Board) -> None:
     seat_account(AGENT_SUBJECT, owner=OWNER)
     rows = (item_row(7, card_line()), item_row(8, card_line_of_a_newer_aco()))
     inbox = inbox_answer(repository_read("owner/a", *rows, unread=(9,), steps=(step_row(10),)))
@@ -224,6 +227,13 @@ def test_its_first_sweep_keeps_the_waiting_card_for_the_owner_and_writes_no_word
         kept = board.database.rows("SELECT repository, item, listeners, concerned FROM cards")
         assert kept == [("owner/a", 7, [OWNER], [])]
         assert len(reports_held(board.database)) == 1
+        with (
+            signed_in(surroundings.port, board.issuer, OWNER, (LOGIN_GROUP,)) as owner,
+            signed_in(surroundings.port, board.issuer, VIEWER, (LOGIN_GROUP,)) as viewer,
+        ):
+            [step] = owner.get(STEPS_PATH).json()["steps"]
+            assert (step["repository"], step["item"]) == ("owner/a", 10)
+            assert viewer.get(STEPS_PATH).json() == {"steps": [], "report": "never"}
         [not_kept] = messenger.lines.events("messenger.card_not_kept")
         assert (not_kept["item"], not_kept["code"]) == (8, "hash_differs")
         secrets = (surroundings.endpoint.client_secret, CARD_HASH_DIFFERS, *words_of(cast("JsonValue", inbox)))

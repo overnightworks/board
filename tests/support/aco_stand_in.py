@@ -58,10 +58,18 @@ def step_row(number: int) -> dict[str, object]:
         "number": number,
         "title": "A made up step item",
         "step": "A made up wait for the operator",
+        "since": "2026-12-01",
+        "url": f"https://forge.test/made/up/issues/{number}",
         "purpose": "A made up purpose of the step",
         "paste": "a made up command",
+        "paste_kind": "command",
         "expected": "A made up outcome of the step",
     }
+
+
+def without(entry: Mapping[str, object], key: str) -> dict[str, object]:
+    """`entry` as an aco prints it that has no `key`."""
+    return {name: value for name, value in entry.items() if name != key}
 
 
 @dataclass(frozen=True)

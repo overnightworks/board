@@ -1,5 +1,5 @@
-"""What waits on the operator, as the `aco` of this PC answers `read_inbox`: what waits, what was not covered and what
-was read, or the code under which a sweep sends nothing.
+"""What waits on the operator, as the `aco` of this PC answers `read_inbox`: the lines and the steps that wait, what was
+not covered and what was read, or the code under which a sweep sends nothing.
 
 Each read starts a fresh `aco mcp` in `/`, which is no checkout, so aco lists every repository in full, and ends it.
 Nothing aco writes reaches a log: its stderr is discarded, and while it is read no record of a logger outside this
@@ -56,12 +56,23 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Step:
+    """A step an item waits on the operator for, as aco prints it."""
+
+    repository: str
+    item: int
+    printed: Mapping[str, object]
+
+
+@dataclass(frozen=True)
 class Inbox:
-    """The waiting lines, the repositories read in full and what was not covered, each repository and gap once."""
+    """The waiting lines, the repositories read in full, what was not covered, each repository and gap once, and the
+    steps that wait."""
 
     lines: tuple[Line, ...]
     read: tuple[str, ...]
     gaps: tuple[Gap, ...]
+    steps: tuple[Step, ...]
 
 
 class _Answered(BaseModel):
@@ -79,13 +90,23 @@ class _Unread(_Answered):
     number: int
 
 
+class _Step(_Answered):
+    """A step, whose other members are kept as printed for the check of the step itself."""
+
+    model_config = ConfigDict(extra="allow")
+
+    number: int
+
+
 class _Repository(_Answered):
-    """A repository read in full holds `items` and `unread_items`; one that could not be read holds `unavailable`."""
+    """A repository read in full holds `items`, `unread_items` and `steps`; one that could not be read holds
+    `unavailable`."""
 
     repository: str
     unavailable: str | None = None
     items: list[_Row] | None = None
     unread_items: list[_Unread] | None = None
+    steps: list[_Step] | None = None
 
 
 class _Checkout(_Answered):
@@ -153,6 +174,13 @@ async def read_inbox(*, seconds: float) -> Inbox | Stopped:
     return answers[0] if answers else Stopped("timeout")
 
 
+def _over_the_largest_list(inbox: Inbox) -> int | None:
+    """The first count of `inbox` that is over the largest list of a report, `None` when each fits."""
+    can_be_incomplete = set(inbox.gaps) | {Gap(each.repository, each.item) for each in (*inbox.lines, *inbox.steps)}
+    counts = (len(inbox.lines), len(inbox.steps), len(inbox.read), len(can_be_incomplete))
+    return next((count for count in counts if count > MOST_ENTRIES), None)
+
+
 def inbox_of(answer: object) -> Inbox | Stopped:
     """What a report can say of `answer`, the structured result of `read_inbox`, or why it can say nothing."""
     try:
@@ -160,6 +188,7 @@ def inbox_of(answer: object) -> Inbox | Stopped:
     except ValidationError:
         return Stopped("malformed")
     lines: list[Line] = []
+    steps: list[Step] = []
     read: dict[str, None] = {}
     gaps: dict[Gap, None] = {}
     for checkout in listing.unreadable:
@@ -171,16 +200,15 @@ def inbox_of(answer: object) -> Inbox | Stopped:
             gaps[Gap(entry.repository)] = None
         elif entry.items is None:
             return Stopped("malformed")
-        elif entry.unread_items is None:
+        elif entry.unread_items is None or entry.steps is None:
             return Stopped("aco_too_old")
         else:
             read[entry.repository] = None
             gaps.update(dict.fromkeys(Gap(entry.repository, unread.number) for unread in entry.unread_items))
             lines.extend(Line(entry.repository, row.number, line) for row in entry.items for line in row.lines)
+            steps.extend(Step(entry.repository, step.number, step.model_dump()) for step in entry.steps)
     if not read:
         return Stopped("no_repository")
-    can_be_incomplete = gaps.keys() | {Gap(line.repository, line.item) for line in lines}
-    for count in (len(lines), len(read), len(can_be_incomplete)):
-        if count > MOST_ENTRIES:
-            return Stopped("too_many", count)
-    return Inbox(tuple(lines), tuple(read), tuple(gaps))
+    inbox = Inbox(tuple(lines), tuple(read), tuple(gaps), tuple(steps))
+    over = _over_the_largest_list(inbox)
+    return inbox if over is None else Stopped("too_many", over)
