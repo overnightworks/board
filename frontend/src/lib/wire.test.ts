@@ -17,6 +17,7 @@ vi.mock("$app/state", () => ({ navigating }));
 afterEach(() => {
     navigating.to = null;
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
 describe("readAnswer", () => {
@@ -58,12 +59,65 @@ describe("a route that may refuse", () => {
         expect(isHttpError(refused) && refused.status).toBe(500);
     });
 
+    it("throws a 401 without leaving the page, so that the view decides", async () => {
+        const assign = vi.fn();
+        vi.stubGlobal("location", { pathname: "/agents", search: "", assign });
+        const fetch = () => Promise.resolve(Response.json({}, { status: 401 }));
+
+        const refused: unknown = await readRefusable(fetch, CENTRE_AGENTS_PATH).catch((thrown: unknown) => thrown);
+
+        expect(isHttpError(refused) && refused.status).toBe(401);
+        expect(assign).not.toHaveBeenCalled();
+    });
+
     it("presses what the key names with a POST", async () => {
         const fetch = vi.fn(() => Promise.resolve(Response.json(control)));
 
         await pressRefusable(fetch, CENTRE_AGENT_CALL_PATH, "a/key");
 
         expect(fetch).toHaveBeenCalledWith("/api/centre/agents/a%2Fkey/call", { method: "POST" });
+    });
+});
+
+describe("a read without an answer", () => {
+    const aborted = (init: RequestInit | undefined, fail: (reason: unknown) => void) => {
+        init?.signal?.addEventListener("abort", () => {
+            fail(init.signal?.reason);
+        });
+    };
+
+    it.each([
+        {
+            name: "that never comes",
+            fetch: (_path: unknown, init?: RequestInit) =>
+                new Promise<Response>((_resolve, reject) => {
+                    aborted(init, reject);
+                }),
+        },
+        {
+            name: "whose body never ends",
+            fetch: (_path: unknown, init?: RequestInit) =>
+                Promise.resolve(
+                    new Response(
+                        new ReadableStream({
+                            start: (body) => {
+                                aborted(init, (reason) => {
+                                    body.error(reason);
+                                });
+                            },
+                        }),
+                    ),
+                ),
+        },
+        { name: "that the network refuses", fetch: () => Promise.reject(new TypeError("Failed to fetch")) },
+    ])("fails as a 503 for an answer $name", async ({ fetch }) => {
+        vi.useFakeTimers();
+
+        const failed = readRefusable(fetch, CENTRE_AGENTS_PATH).catch((thrown: unknown) => thrown);
+        await vi.runAllTimersAsync();
+
+        const failure: unknown = await failed;
+        expect(isHttpError(failure) && failure.status).toBe(503);
     });
 });
 
@@ -77,23 +131,28 @@ describe("a refusal", () => {
     });
 });
 
-describe("readAnswer without a session", () => {
+describe("an answer without a session", () => {
+    const read = (fetch: typeof globalThis.fetch) => readAnswer(fetch, ACCOUNT_PATH);
+    const press = (fetch: typeof globalThis.fetch) => pressRefusable(fetch, CENTRE_AGENT_CALL_PATH, "a-key");
+
     it.each([
-        { name: "returns to the page shown", target: null, returnTo: "%2Fcards%3Fview%3Dold" },
+        { name: "and returns to the page shown", ask: read, target: null, returnTo: "%2Fcards%3Fview%3Dold" },
         {
-            name: "returns to the page being navigated to",
+            name: "and returns to the page being navigated to",
+            ask: read,
             target: "https://board.test/agents?view=new",
             returnTo: "%2Fagents%3Fview%3Dnew",
         },
-    ])("leaves the page for sign-in, $name, and never settles", async ({ target, returnTo }) => {
+        { name: "also for a press", ask: press, target: null, returnTo: "%2Fcards%3Fview%3Dold" },
+    ])("leaves the page for sign-in, $name, and never settles", async ({ ask, target, returnTo }) => {
         const assign = vi.fn();
         vi.stubGlobal("location", { pathname: "/cards", search: "?view=old", assign });
         navigating.to = target === null ? null : { url: new URL(target) };
         const fetch = () => Promise.resolve(Response.json(account, { status: 401 }));
 
-        const read = readAnswer(fetch, ACCOUNT_PATH);
+        const asked: Promise<unknown> = ask(fetch);
         const settled = await Promise.race([
-            read.then(() => "settled"),
+            asked.then(() => "settled"),
             new Promise((resolve) => setTimeout(resolve, 0, "pending")),
         ]);
 

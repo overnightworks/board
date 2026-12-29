@@ -30,7 +30,7 @@ SIGNED_OUT_SURFACES = ("/login", "/no-access")
     ("address", "heading_key", "sentence_keys"),
     [
         pytest.param("/", "decisions.title", ("decisions.gap", "decisions.unreported"), id="decisions"),
-        pytest.param("/agents", "agents.title", ("agents.gap",), id="agents"),
+        pytest.param("/agents", "agents.title", ("agents.none",), id="agents"),
     ],
 )
 def test_a_signed_in_view_renders_the_catalogs_words_in_the_browsers_language(

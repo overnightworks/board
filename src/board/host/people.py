@@ -16,6 +16,8 @@ from board.web.centre import wake_changed
 from board.web.centre_people import centre_census, centre_export, take_off_the_book
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webauth.ports import AccountKind, HeldExport, PersonCounts, PersonHoldings
 
     from board.config.settings import RealmSettings
@@ -42,11 +44,13 @@ class PeopleMount:
 class PersonOnTheCentre(CentreHoldings):
     """What the centre holds about a person, decided by the web layer's acts. The export and the dry run read on the
     transaction the store hands in, with no call to the event loop. An erasure reads the snapshot of the centre once,
-    before the store's transaction takes any lock, runs the act of the erase on that transaction and wakes what it
-    changed after the commit, on the app's event loop, which the erasing thread reaches from its worker."""
+    before the store's transaction takes any lock, runs the act of the erase on that transaction, drops every held set
+    of groups and wakes what it changed after the commit, the last two on the app's event loop, which the erasing thread
+    reaches from its worker. `forget_all` drops those sets."""
 
-    def __init__(self, acts: CentreActs) -> None:
+    def __init__(self, acts: CentreActs, forget_all: Callable[[], None]) -> None:
         self._acts = acts
+        self._forget_all = forget_all
 
     @override
     def export(self, book: PostgresCentreBook, subject: str) -> HeldExport:
@@ -58,16 +62,18 @@ class PersonOnTheCentre(CentreHoldings):
 
     @override
     def erasing(self, subject: str) -> AbstractContextManager[TakeOff]:
-        return _Erasing(self._acts, subject)
+        return _Erasing(self._acts, subject, self._forget_all)
 
 
 class _Erasing(AbstractContextManager["TakeOff"]):
     """One erasure's step and its wake: the snapshot is read at the start and what the step changed wakes on a block
-    that ends without a failure, so a failed erasure wakes nothing."""
+    that ends without a failure, so a failed erasure wakes nothing. Every held set of groups is dropped as the block
+    ends, failed or not, since a set may name the person as an owner and dropping a copy harms nothing."""
 
-    def __init__(self, acts: CentreActs, subject: str) -> None:
+    def __init__(self, acts: CentreActs, subject: str, forget_all: Callable[[], None]) -> None:
         self._acts = acts
         self._subject = subject
+        self._forget_all = forget_all
         self._snapshot = from_thread.run(acts.snapshot)
         self._changes: list[Change] = []
 
@@ -77,6 +83,8 @@ class _Erasing(AbstractContextManager["TakeOff"]):
 
     @override
     def __exit__(self, exc_type: type[BaseException] | None, *_: object) -> None:
+        # Ahead of the wakes, so that a wake that fails leaves no set behind.
+        from_thread.run_sync(self._forget_all)
         if exc_type is None:
             for change in self._changes:
                 from_thread.run(wake_changed, self._acts.wake, self._acts.issuer, change, self._snapshot)

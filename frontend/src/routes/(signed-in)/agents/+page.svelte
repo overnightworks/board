@@ -1,52 +1,62 @@
 <script lang="ts">
     import { AgentControl, AiMark, Marked, type AgentControlProps } from "overnightworks-design";
     import { SvelteSet } from "svelte/reactivity";
-    import { invalidate } from "$app/navigation";
     import type { PageProps } from "./$types";
     import { CENTRE_AGENT_CALL_PATH, CENTRE_AGENT_SEND_AWAY_PATH } from "#lib/api/paths.ts";
     import ViewHead from "#lib/ViewHead.svelte";
-    import { isSeatRefusal, pressRefusable, VIEW_DEPENDENCY } from "#lib/wire.ts";
+    import { getReadNow, isSeatRefusal, pressRefusable } from "#lib/wire.ts";
     import { VIEW_TITLES } from "../views.ts";
 
     const { data }: PageProps = $props();
 
+    const readNow = getReadNow();
+
     // A press's own answer takes the place of what was read, until a read that started after it.
-    let pressed: { control: PageProps["data"]["control"]; answeredAt: number } | undefined = $state.raw();
+    let pressed: { control: PageProps["data"]["control"]; asked: number; answeredAt: number } | undefined =
+        $state.raw();
     const control = $derived(pressed && pressed.answeredAt >= data.startedAt ? pressed.control : data.control);
     const seated = $derived("refusal" in control ? [] : control.seated);
-    let refusal: AgentControlProps["refusal"] = $state();
+    // The reason of a refused press stands through the read the press causes: a read that started later drops it.
+    let refused: { reason: NonNullable<AgentControlProps["refusal"]>; until: number } | undefined = $state.raw();
+    const refusal = $derived(refused && data.startedAt <= refused.until ? refused.reason : undefined);
+    // It names no reason: the page cannot tell a person without the right from an owner whose agent is away.
+    const nothingToCall = $derived(!("refusal" in control) && !control.shown && !refusal && seated.length === 0);
     // A row takes no second press until its first is answered: a second send-away would be refused, though the first worked.
     const unanswered = new SvelteSet<string>();
 
     async function press(path: typeof CENTRE_AGENT_CALL_PATH | typeof CENTRE_AGENT_SEND_AWAY_PATH, key: string) {
         if (unanswered.has(key)) return;
         unanswered.add(key);
-        refusal = undefined;
+        refused = undefined;
+        const asked = performance.now();
         const answer = await pressRefusable(fetch, path, key).catch(() => undefined);
+        if (answer?.status === 200) await take(answer.body, asked);
+        else if (isSeatRefusal(answer?.body.refusal)) await take({ refusal: answer.body.refusal }, asked);
+        // A press that got no answer did not work either. Its row takes a press again while the view is read.
+        else void refuse(answer?.body.refusal ?? "try-again");
         unanswered.delete(key);
-        if (answer?.status === 200) {
-            pressed = { control: answer.body, answeredAt: performance.now() };
-        } else if (isSeatRefusal(answer?.body.refusal)) {
-            pressed = { control: { refusal: answer.body.refusal }, answeredAt: performance.now() };
-        } else {
-            // A press that got no answer did not work either.
-            refusal = answer?.body.refusal ?? "try-again";
-            await invalidate(VIEW_DEPENDENCY);
-        }
     }
 
-    function forgetRefusalWhenVisible(): void {
-        if (document.visibilityState === "visible") refusal = undefined;
+    async function refuse(reason: NonNullable<AgentControlProps["refusal"]>): Promise<void> {
+        const line = { reason, until: Infinity };
+        refused = line;
+        await readNow();
+        if (refused === line) refused = { reason, until: performance.now() };
+    }
+
+    // An answer that a read started after its press, or the answer to a later press, has passed says nothing newer. The
+    // view is then read once more, since that read may have been served before the press acted.
+    async function take(answered: PageProps["data"]["control"], asked: number): Promise<void> {
+        if (data.startedAt > asked || (pressed && pressed.asked > asked)) await readNow();
+        else pressed = { control: answered, asked, answeredAt: performance.now() };
     }
 </script>
-
-<svelte:document onvisibilitychange={forgetRefusalWhenVisible} />
 
 {#snippet accountLink({ text }: { text: string })}
     <a href={data.account.account_console_url} rel="external">{text}</a>
 {/snippet}
 
-<ViewHead title={data.words[VIEW_TITLES["/(signed-in)/agents"]]} gap={data.words["agents.gap"]} />
+<ViewHead title={data.words[VIEW_TITLES["/(signed-in)/agents"]]} />
 {#if "refusal" in control}
     <p class="seat"><Marked parts={data.kitWords["seatRefusal.notKnownYes"]} marked={{ switch: accountLink }} /></p>
 {:else if control.shown || refusal}
@@ -78,6 +88,8 @@
                 </li>
             {/each}
         </ul>
+    {:else if nothingToCall}
+        <p class="none">{data.words["agents.none"]}</p>
     {/if}
 </section>
 
@@ -98,6 +110,10 @@
     }
     section {
         max-width: 420px;
+    }
+    .none {
+        max-width: 46ch;
+        line-height: 1.5;
     }
     h2 {
         margin: 20px 0 4px;

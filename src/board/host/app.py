@@ -20,11 +20,13 @@ from board.web.api import serve_api
 from board.web.calling import CallingReaders, install_calling
 from board.web.decisions import AskedCard, Card, CardReaders, install_cards
 from board.web.health import serve_health
+from board.web.held_groups import HeldGroups
 from board.web.pages import load_pages, serve_pages
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from contextlib import AbstractContextManager
+    from datetime import timedelta
     from pathlib import Path
 
     from agents.mcp_server import AgentPlaceStore
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     from board.store.people import CentreHoldings
     from board.web.ask import KeepsCard
     from board.web.centre import CentreBook, OnTheCentreBook, PresentAt
+    from board.web.held_groups import ScheduledEnd
     from board.web.pages import Pages
     from board.web.report import KeepsReport
 
@@ -112,9 +115,13 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
         stores.sharing_list(now),
         on_the_book,
     )
-    people = build_people(sign_in.realm, stores.person_holdings(PersonOnTheCentre(mcp.acts)))
+    groups = HeldGroups(
+        SessionGroups(auth.relying_party, stores.web_auth.sessions, auth.config).of_connection, _ends_later
+    )
+    on_the_centre = PersonOnTheCentre(mcp.acts, groups.forget_all)
+    people = build_people(sign_in.realm, stores.person_holdings(on_the_centre))
     sweep = sweeping_while_serving(stores.sweep_sessions, now, SESSION_SWEEP_INTERVAL_SECONDS)
-    readers = _calling_readers(auth, mcp, stores)
+    readers = _calling_readers(auth, mcp, groups)
     cards = CardReaders(
         cards_listed_to=_asked_cards(stores.cards_listed_to), reports_listed_to=stores.reports_listed_to, now=now
     )
@@ -123,6 +130,11 @@ def create_app(sign_in: SignInConfiguration, build_directory: Path, stores: AppS
 
 def _wall_clock(seconds_since_epoch: Callable[[], float]) -> datetime:
     return datetime.fromtimestamp(seconds_since_epoch(), UTC)
+
+
+def _ends_later(delay: timedelta, end: Callable[[], None]) -> ScheduledEnd:
+    """Runs `end` after `delay` on the loop that serves, which is asked now because none runs as the app is composed."""
+    return asyncio.get_running_loop().call_later(delay.total_seconds(), end)
 
 
 def _present(stores: AppStores, lifetime: SessionLifetime) -> PresentAt:
@@ -153,11 +165,11 @@ def _asked_cards(listed_to: Callable[[str], Sequence[ListedCard]]) -> Callable[[
     return asked_cards
 
 
-def _calling_readers(auth: WebAuth, mcp: McpMount, stores: AppStores) -> CallingReaders:
-    """What the centre's agents route reads: the groups of a session fresh from the issuer, the members that listen on
-    their standing and their leases, and what an act on the centre's book reads and runs."""
+def _calling_readers(auth: WebAuth, mcp: McpMount, groups: HeldGroups) -> CallingReaders:
+    """What the centre's agents route reads: a person's callers groups, the members that listen on their standing and
+    their leases, and what an act on the centre's book reads and runs."""
     return CallingReaders(
-        groups_of=SessionGroups(auth.relying_party, stores.web_auth.sessions, auth.config).of_connection,
+        groups=groups,
         listeners=partial(mcp.changes.listeners, STANDING_URI),
         member_facts=mcp.leases.facts,
         centre=mcp.acts,

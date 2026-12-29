@@ -1,6 +1,7 @@
 """Two owners' agents under `board serve` over a migrated database, pressed by crafted requests: an agent is called and
 sent away by its owner and by a member of exactly that owner's callers group, anyone else is refused with nothing
-written, the groups the issuer holds at the press decide it, and an agent's token opens no person route."""
+written, the groups the issuer holds at the press decide it, also while a read still shows the ones held before, and an
+agent's token opens no person route."""
 
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -234,9 +235,15 @@ def test_the_owner_of_an_agent_decides_who_may_press_it(
             seats, entry = the_seats_hold(), the_book_holds(attempt.agent)
             if attempt.groups_at_the_press is not None:
                 issuer.subject_claims[attempt.person] = dict(member_claims(groups=attempt.groups_at_the_press))
+                # A read shows the groups held from the one before it.
+                assert client.get(CENTRE_AGENTS_PATH).json() == control
             press = centre.press if attempt.press is Press.CALL else centre.send_away
 
             answer = press(attempt.agent, client)
+            if attempt.groups_at_the_press is not None:
+                # The press's fresh groups replace the held ones.
+                rows_after = client.get(CENTRE_AGENTS_PATH).json()["rows"]
+                assert [row["name"] for row in rows_after] == ([AGENT_NAME] if attempt.allowed else [])
 
         assert ([row["name"] for row in control["rows"]], control["shown"]) == (list(attempt.lists), attempt.shown)
         if not attempt.allowed:
