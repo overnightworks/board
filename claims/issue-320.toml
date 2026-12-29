@@ -1,7 +1,0 @@
-claim_id = "eaba203739664faeab179b2595b4823a"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
-role = "builder"
-base = "438e054df2b441cb7b85c26f11dca852c6cafc1e"
-branch = "claude/issue-320-board-holds-no-comment-that-silences-a-t"
-scope = ["pyproject.toml", "src/board/web/pages.py"]
-opened_commit = "8d6fb5ff97536e0f0433e7f47ee26172a2ea5ccc"
