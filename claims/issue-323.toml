@@ -1,7 +1,0 @@
-claim_id = "16d555a231cd4fe5af0a61609dde41f8"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
-role = "builder"
-base = "438e054df2b441cb7b85c26f11dca852c6cafc1e"
-branch = "claude/issue-323-pyright-runs-in-a-step-of-its-own-outsid"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "Makefile"]
-opened_commit = "6e8b97679fec3914094ed232da4e0583cf91eed6"
