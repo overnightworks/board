@@ -1,5 +1,5 @@
 claim_id = "6177ea2f3e03495796a1f5498147c2c2"
-agent = "Claude c68b9b09-7b0d-4a1d-a8c7-9b9fd740587f"
+agent = "Claude 4973eab7-fa23-469c-b160-0a80fbba79b9"
 role = "builder"
 base = "2d33818b917787ab377768b312f1a9f79b659a70"
 branch = "claude/issue-295-4b-2-the-agents-view-follows-the-centre"
