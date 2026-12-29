@@ -1,6 +1,6 @@
 """What `board-messenger` meets in a test: a stand-in for the realm's token endpoint, which grants the tokens the
 issuer that runs in the test signs, the environment that points the messenger at it, the waits of its loop and its
-process."""
+process, and what Board's server declares to it and is sent."""
 
 import asyncio
 import queue
@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, NoReturn, cast
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI
@@ -20,7 +20,10 @@ from logline.testing import LogStream
 
 from board.config.settings import MESSENGER_PREFIX, setting_name
 from board.tool_contract import REPORT_FRESH_FOR
+from board.web.ask import ask_tool
+from board.web.report import report_tool
 from tests.support.access_token import TOKEN_LIFETIME_SECONDS
+from tests.support.aco_stand_in import step_row
 from tests.support.loopback import LOOPBACK_HOST, bound_loopback_socket, serving_on_loopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token
 from tests.support.sign_in import MCP_SCOPE
@@ -29,6 +32,8 @@ from tests.support.waiting import WAIT_SECONDS
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
+    from agents.tools import ToolDeclaration
+    from agents.turn import JsonObject
     from fastapi import Request
     from webauth.testing import FakeIssuer
 
@@ -225,3 +230,52 @@ def messenger_environment(origin: str, endpoint: TokenEndpoint, directory: Path)
         "client_secret_file": str(secret_file),
     }
     return {setting_name(name, MESSENGER_PREFIX): value for name, value in values.items()}
+
+
+async def _never_reached(**_given: object) -> NoReturn:
+    raise AssertionError("no call reaches Board through a declaration")
+
+
+def _never_asked_the_time() -> NoReturn:
+    raise AssertionError("no call reaches Board through a declaration")
+
+
+def board_declares() -> tuple[ToolDeclaration, ...]:
+    """`ask` and `report_waiting` as Board's server declares them."""
+    return (ask_tool(_never_reached).declaration, report_tool(_never_reached, _never_asked_the_time).declaration)
+
+
+def declared_parameters(name: str) -> JsonObject:
+    """A copy of the parameters the tool `name` declares, free to change."""
+    [tool] = [tool for tool in board_declares() if tool.name == name]
+    return tool.model_dump()["parameters"]
+
+
+def with_the_parameters(name: str, parameters: Mapping[str, object]) -> tuple[ToolDeclaration, ...]:
+    """`board_declares()` whose tool `name` declares `parameters`."""
+    return tuple(
+        tool if tool.name != name else tool.model_copy(update={"parameters": parameters, "facts": None})
+        for tool in board_declares()
+    )
+
+
+def without_the_argument(name: str, argument: str) -> tuple[ToolDeclaration, ...]:
+    """`board_declares()` whose tool `name` does not take `argument`."""
+    parameters = declared_parameters(name)
+    del cast("JsonObject", parameters["properties"])[argument]
+    return with_the_parameters(name, parameters)
+
+
+def sent_step(item: int) -> dict[str, object]:
+    """`step_row(item)` of `owner/a` as the report sends it."""
+    printed = step_row(item)
+    return {
+        "repository": "owner/a",
+        "item": item,
+        "step": printed["step"],
+        "since": printed["since"],
+        "asked_by": "a",
+        "purpose": printed["purpose"],
+        "paste": printed["paste"],
+        "expected": printed["expected"],
+    }
