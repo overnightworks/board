@@ -5,7 +5,7 @@
 `make -n <target>` prints a target; the targets are the `.PHONY` line of the `Makefile`.
 
 - `make install`: the Python dependencies; run it once.
-- `make lint`: ruff, pyright, the import contract and the catalog check; the static check to run locally.
+- `make lint`: ruff, the import contract and the catalog check. `make types`: pyright. Both are the static checks to run locally.
 - `uv run pytest -n 4 <test paths or -k selection>`: the named tests that need no store, with `PYTHONPATH=src`; the full suite runs in CI.
 - `scripts/test_stores.sh uv run pytest -n 4 <test paths>`: the integration tests (marked `integration`) against a throwaway Postgres, Redis and Garage the script starts and removes; `make test-stores` runs them all. CI runs the same tests against a Postgres and a Redis service and platform's Garage.
 - `make frontend`: installs the frontend and builds the page into `src/board/web/build/`; the server refuses to start without it.

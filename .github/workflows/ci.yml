@@ -74,6 +74,9 @@ jobs:
           UV_NO_SYNC: "1"
         run: make lint
 
+      - name: Types
+        run: uv run --no-sync pyright
+
       # The document and the page paths come from the server's code; the Frontend
       # job generates the types from the document.
       - name: Check that the OpenAPI document and the page paths are generated
