@@ -19,9 +19,18 @@ from board.messenger.inbox import Inbox, Stopped, inbox_of, read_inbox
 from board.messenger.sweep import keep_reporting
 from board.tool_contract import ASK, MOST_ENTRIES, REPORT_WAITING
 from board.web.centre import FirstList
+from board.web.commands import STEPS_PATH
 from board.web.decisions import CARDS_PATH
-from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read
-from tests.support.calling import OWNER, a_list_of, everyone_agrees, serve_signed_in, signed_in
+from tests.support.aco_stand_in import aco_stand_in, inbox_answer, item_row, repository_read, step_row
+from tests.support.calling import (
+    OWNER,
+    ListHolder,
+    a_list_of,
+    everyone_agrees,
+    serve_signed_in,
+    signed_in,
+    the_owner_leaves,
+)
 from tests.support.card import ASKED_BY, card, card_line, card_line_of_a_newer_aco
 from tests.support.loopback import ToLoopback
 from tests.support.mcp import AGENT_SUBJECT, resource_token, seat_the_agent
@@ -66,9 +75,10 @@ def waiting_line(item: int) -> JsonObject:
     return card_line(text=f"Ein erfundener Satz zu Punkt {item}.")
 
 
-def repository(name: str, *items: int, unread: Sequence[int] = ()) -> dict[str, object]:
-    """A repository read in full, each of `items` with one waiting line."""
-    return repository_read(name, *[item_row(item, waiting_line(item)) for item in items], unread=unread)
+def repository(name: str, *items: int, unread: Sequence[int] = (), steps: Sequence[int] = ()) -> dict[str, object]:
+    """A repository read in full, each of `items` with one waiting line and each of `steps` with a step."""
+    rows = [item_row(item, waiting_line(item)) for item in items]
+    return repository_read(name, *rows, unread=unread, steps=[step_row(item) for item in steps])
 
 
 THE_FIRST_INBOX = inbox_answer(repository("owner/a", 7, 8), repository("owner/b", 3))
@@ -119,6 +129,7 @@ class Board:
     calls: list[tuple[str, JsonObject, CallMeta]] = field(default_factory=lambda: [])
     windows: list[PlaceWindow | None] = field(default_factory=lambda: [])
     claims: list[dict[str, object]] = field(default_factory=lambda: [])
+    sharing_list: ListHolder = field(default_factory=lambda: ListHolder(None))
     first_list_awaited: list[bool] = field(default_factory=lambda: [])
 
     def token(self) -> KeptToken:
@@ -176,6 +187,12 @@ class Board:
         cards = cast("list[dict[str, object]]", self.read_by(OWNER)["cards"])
         return sorted((cast("str", each["repository"]), cast("int", each["item"])) for each in cards)
 
+    def steps_shown(self) -> list[tuple[str, int]]:
+        answer = self.people[OWNER].get(STEPS_PATH)
+        assert answer.status_code == HTTPStatus.OK
+        steps = cast("list[dict[str, object]]", answer.json()["steps"])
+        return sorted((cast("str", each["repository"]), cast("int", each["item"])) for each in steps)
+
     def named_incomplete(self) -> list[tuple[str, int | None]]:
         report = cast("dict[str, object]", self.read_by(OWNER)["report"])
         entries = cast("list[dict[str, object]]", report["incomplete"])
@@ -202,17 +219,19 @@ def serving(
     signs in only where a test lets her. While the test holds `first_list_awaited`, Board's front has no sharing list
     yet and answers 503."""
     seed_account(migrated_database, NEWCOMER)
-    seat_the_agent(migrated_database, admitted=(NEWCOMER,))
+    seat_the_agent(migrated_database, admitted=(OWNER, NEWCOMER))
 
     def serve(body: Callable[[Board], None]) -> None:
         awaited: list[bool] = []
-        agreed = a_list_of(OWNER, SECOND, NEWCOMER)
+        agreed = ListHolder(a_list_of(OWNER, SECOND, NEWCOMER))
 
         def run(port: int, people: dict[str, httpx2.Client]) -> None:
-            body(Board(migrated_database, issuer, mcp_url, port, people, first_list_awaited=awaited))
+            body(
+                Board(migrated_database, issuer, mcp_url, port, people, sharing_list=agreed, first_list_awaited=awaited)
+            )
 
         def list_now() -> ListNow:
-            return FirstList.AWAITED if awaited else agreed
+            return FirstList.AWAITED if awaited else agreed.current
 
         serve_signed_in(build_directory, issuer, (OWNER, SECOND), run, sharing_list=list_now)
 
@@ -337,6 +356,41 @@ def test_the_next_sweep_removes_only_what_it_read_and_names_the_rest(
         board.sweep(second)
 
         assert board.cards_shown() == cards
+        assert board.named_incomplete() == incomplete
+
+    serving(body)
+
+
+@pytest.mark.parametrize(
+    ("second", "steps", "incomplete"),
+    [
+        pytest.param(
+            inbox_answer(repository("owner/a", steps=(7,)), repository("owner/b")),
+            [("owner/a", 7)],
+            [],
+            id="a-settled-step-is-gone",
+        ),
+        pytest.param(
+            inbox_answer(repository("owner/a", steps=(7,))),
+            [("owner/a", 7), ("owner/b", 3)],
+            [("owner/b", None)],
+            id="a-repository-gone-from-the-answer-keeps-its-step-and-is-named",
+        ),
+    ],
+)
+def test_the_next_sweep_keeps_the_steps_that_wait_and_those_of_a_repository_it_did_not_read(
+    serving: Callable[[Callable[[Board], None]], None],
+    second: dict[str, object],
+    steps: list[tuple[str, int]],
+    incomplete: list[tuple[str, int | None]],
+) -> None:
+    def body(board: Board) -> None:
+        board.sweep(inbox_answer(repository("owner/a", steps=(7,)), repository("owner/b", steps=(3,))))
+        assert board.steps_shown() == [("owner/a", 7), ("owner/b", 3)]
+
+        board.sweep(second)
+
+        assert board.steps_shown() == steps
         assert board.named_incomplete() == incomplete
 
     serving(body)
@@ -520,3 +574,43 @@ def test_an_account_that_is_not_seated_starts_no_aco(
 
     serve_on_loopback(build_directory, issuer, run, **everyone_agrees(OWNER))
     assert stand_in.starts() == []
+
+
+def the_owner_says_no(board: Board) -> None:
+    """The list the app reads keeps everyone's yes but the owner's."""
+    board.sharing_list.current = a_list_of(SECOND, NEWCOMER)
+
+
+def test_after_a_signed_out_owners_no_the_next_sweep_starts_no_aco(
+    serving: Callable[[Callable[[Board], None]], None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stand_in = aco_stand_in(tmp_path / "bin")
+    monkeypatch.setenv("PATH", str(stand_in.directory))
+
+    def body(board: Board) -> None:
+        the_owner_leaves(board.database)
+        the_owner_says_no(board)
+
+        lines = board.sweep(None, read=partial(read_inbox, seconds=WAIT_SECONDS))
+
+        assert sweep_stops(lines) == ["not_seated"]
+
+    serving(body)
+    assert stand_in.starts() == []
+
+
+def test_a_signed_out_owners_no_during_a_sweep_stops_it_as_not_held(
+    serving: Callable[[Callable[[Board], None]], None],
+) -> None:
+    def body(board: Board) -> None:
+        the_owner_leaves(board.database)
+        board.before = lambda _name, _arguments: the_owner_says_no(board)
+
+        lines = board.sweep(THE_FIRST_INBOX)
+
+        assert sweep_stops(lines) == ["not_held"]
+        assert board.asked() == [7]
+        assert board.database.rows(CARDS_HELD) == []
+        assert reports_held(board.database) == []
+
+    serving(body)

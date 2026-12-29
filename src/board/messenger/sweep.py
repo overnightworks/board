@@ -1,14 +1,15 @@
-"""The sweep: what waits on the operator's PC becomes cards Board keeps for him alone, and a report says which still
-wait, what was not covered and which repositories were read. One sweep reads the standing and the tools Board serves,
-then the inbox, then who is present, asks each waiting line and reports. It keeps nothing for the next one, and one that
-cannot say honestly what it covered sends no report, so the report Board holds stands."""
+"""The sweep: what waits on the operator's PC becomes cards and steps Board keeps for him alone, and a report says which
+cards still wait, what was not covered, which repositories were read and which steps wait in them. One sweep reads the
+standing and the tools Board serves, then the inbox, then who is present, asks each waiting line and reports. It keeps
+nothing for the next one, and one that cannot say honestly what it covered sends no report, so the report Board holds
+stands."""
 
 import logging
 from dataclasses import dataclass
 from traceback import walk_tb
 from typing import TYPE_CHECKING, Final, Never, Protocol
 
-from agents.mcp_client import LATE_ANSWER_ERRORS, open_member_session
+from agents.mcp_client import open_member_session
 from agents.member import CallMeta, RelayedCallRefusal, StandingState
 from agents.member_outcomes import CallFailure, leaves_of
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -17,7 +18,9 @@ from board.config.secret_files import StartRefusedError
 from board.messenger.account import owner_of
 from board.messenger.cards import ask_of, declared_card
 from board.messenger.inbox import Gap, Stopped
-from board.messenger.outage import MessengerEndedError, is_about_one_call, is_refused_token, outage_code
+from board.messenger.outage import MessengerEndedError, is_about_one_call, outage_code
+from board.messenger.round import run_round
+from board.messenger.steps import declared_step, steps_of
 from board.tool_contract import (
     ASK,
     CARD_HASH_ARGUMENT,
@@ -25,21 +28,22 @@ from board.tool_contract import (
     PLACE_ARGUMENT,
     REPORT_FRESH_FOR,
     REPORT_WAITING,
+    STEPS_ARGUMENT,
     ReportAnswer,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from contextlib import AbstractAsyncContextManager
 
     from agents.mcp_client import KeptToken
     from agents.mcp_client.results import Relayed
     from agents.member import MemberStanding, PlaceRef, PlaceWindow
     from agents.tools import ToolDeclaration, ToolOutcome
     from agents.turn import JsonObject, Principal
-    from pydantic import JsonValue, SecretStr
+    from pydantic import JsonValue
 
     from board.messenger.inbox import Inbox, Line
+    from board.messenger.round import OpenSession
 
 # A third of the time a report counts as fresh, so that two sweeps may fail before Board calls it stale.
 SWEEP_SECONDS: Final = REPORT_FRESH_FOR.total_seconds() / 3
@@ -60,7 +64,6 @@ class SweepSession(Protocol):
     ) -> Relayed[ToolOutcome] | RelayedCallRefusal: ...
 
 
-type OpenSweepSession = Callable[[str, Callable[[], SecretStr]], AbstractAsyncContextManager[SweepSession]]
 type ReadInbox = Callable[[], Awaitable[Inbox | Stopped]]
 
 
@@ -102,19 +105,22 @@ async def _ask(
 
 @dataclass(frozen=True)
 class _Ready:
-    """What a sweep that may read the inbox holds of Board: the place it keeps cards at and what the served `ask`
-    declares for a card."""
+    """What a sweep that may read the inbox holds of Board: the place it keeps cards at, what the served `ask` declares
+    for a card and what the served `report_waiting` declares for a step, `None` when it takes none."""
 
     place: PlaceRef
     card: object
+    step: object
 
 
 @dataclass(frozen=True)
 class _Covered:
-    """The waiting cards Board keeps, as the report names them, and what no kept card covers."""
+    """What a report holds: the waiting cards Board keeps, what no kept card or sent step covers, and the steps that are
+    sent, `None` for a Board that takes none."""
 
     waiting: list[JsonValue]
     gaps: tuple[Gap, ...]
+    steps: list[JsonValue] | None
 
 
 async def _ready(session: SweepSession) -> _Ready | Stopped:
@@ -127,11 +133,12 @@ async def _ready(session: SweepSession) -> _Ready | Stopped:
     card = declared_card(tools)
     if card is None or all(tool.name != REPORT_WAITING for tool in tools):
         return Stopped("board_too_old")
-    return _Ready(place, card)
+    return _Ready(place, card, declared_step(tools))
 
 
 async def _cover(session: SweepSession, inbox: Inbox, *, ready: _Ready, meta: CallMeta) -> _Covered | Stopped:
-    """Asks each waiting line of `inbox`; `Stopped` when Board refused a relayed call itself."""
+    """Asks each waiting line of `inbox` and picks the steps to send; `Stopped` when Board refused a relayed call
+    itself."""
     waiting: list[JsonValue] = []
     gaps = dict.fromkeys(inbox.gaps)
     for line in inbox.lines:
@@ -144,7 +151,12 @@ async def _cover(session: SweepSession, inbox: Inbox, *, ready: _Ready, meta: Ca
             gaps[Gap(line.repository, line.item)] = None
         else:
             waiting.append(asked)
-    return _Covered(waiting, tuple(gaps))
+    steps = steps_of(inbox.steps, declared=ready.step)
+    for unsent in () if steps is None else steps.unsent:
+        named = {"repository": unsent.repository, "item": unsent.item, "code": unsent.code}
+        logger.warning("messenger.step_not_kept", extra=named)
+        gaps[Gap(unsent.repository, unsent.item)] = None
+    return _Covered(waiting, tuple(gaps), None if steps is None else steps.sent)
 
 
 async def _report(
@@ -161,13 +173,21 @@ async def _report(
         "incomplete": incomplete,
         "read": list(read),
     }
+    if covered.steps is not None:
+        report[STEPS_ARGUMENT] = covered.steps
     answer = await session.invoke(REPORT_WAITING, report, meta=meta)
     if isinstance(answer, RelayedCallRefusal):
         return Stopped(answer.value)
     if answer.answer.is_error:
         return Stopped("report_refused")
     removed = ReportAnswer.model_validate_json(answer.answer.content).removed
-    counts = {"waiting": len(covered.waiting), "incomplete": len(incomplete), "read": len(read), "removed": removed}
+    counts = {
+        "waiting": len(covered.waiting),
+        "steps": len(covered.steps or ()),
+        "incomplete": len(incomplete),
+        "read": len(read),
+        "removed": removed,
+    }
     logger.info("messenger.reported", extra=counts)
     return None
 
@@ -203,26 +223,19 @@ async def _sweep(
     *,
     read: ReadInbox,
     clock: Callable[[], float],
-    open_session: OpenSweepSession,
+    open_session: OpenSession[SweepSession],
 ) -> Stopped | None:
     """One sweep over a session of its own; an outage of Board, the realm or the way there is its code, and a failure no
     wait mends raises `MessengerEndedError`."""
     stopped: Stopped | None = None
-    failures: tuple[Exception, ...] = ()
-    try:
-        await token.renewed()
-        async with open_session(url, token.bearer) as session:
-            owner = owner_of(token.bearer(), client_id)
-            stopped = await _report_of(session, owner=owner, read=read, clock=clock)
-    # As in the seat's loop: a connection lost under a call reaches it as a bare cancellation, and the failure follows
-    # when the session ends.
-    except* (CallFailure, *LATE_ANSWER_ERRORS) as group:
-        failures = tuple(leaves_of(group))
-    if not failures:
-        return stopped
-    if any(is_refused_token(failure) for failure in failures):
-        token.drop()
-    return Stopped(outage_code(failures))
+
+    async def report(session: SweepSession) -> None:
+        nonlocal stopped
+        owner = owner_of(token.bearer(), client_id)
+        stopped = await _report_of(session, owner=owner, read=read, clock=clock)
+
+    failures = await run_round(url, token, open_session=open_session, run=report)
+    return Stopped(outage_code(failures)) if failures else stopped
 
 
 def _unforeseen(error: Exception) -> MessengerEndedError:
@@ -242,7 +255,7 @@ async def keep_reporting(
     read: ReadInbox,
     wait: Callable[[float], Awaitable[None]],
     clock: Callable[[], float],
-    open_session: OpenSweepSession = open_member_session,
+    open_session: OpenSession[SweepSession] = open_member_session,
 ) -> Never:
     """Sweeps without end at Board's endpoint `url` as the account `client_id`, `read` answering the inbox; raises
     `MessengerEndedError` on a failure no wait mends."""

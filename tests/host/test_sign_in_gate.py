@@ -7,6 +7,7 @@ import pytest
 
 from board.host.sign_in import SIGN_IN_PATHS
 from board.web.account import ACCOUNT_PATH
+from board.web.commands import STEPS_PATH
 from board.web.decisions import CARDS_PATH
 from board.web.health import HEALTH_PATHS
 from board.web.pages import load_pages
@@ -28,7 +29,7 @@ def signed_out(build_directory: Path, issuer: FakeIssuer, sign_in_settings: dict
     return composed_app(build_directory, issuer).client()
 
 
-@pytest.mark.parametrize("address", ["/agents", ACCOUNT_PATH, CARDS_PATH, "/no-such-page"])
+@pytest.mark.parametrize("address", ["/agents", ACCOUNT_PATH, CARDS_PATH, STEPS_PATH, "/no-such-page"])
 def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
     signed_out: TestClient, address: str
 ) -> None:
@@ -39,7 +40,7 @@ def test_a_navigation_without_a_session_goes_to_the_start_route_naming_the_page(
     assert (location.path, parse_qs(location.query)) == (SIGN_IN_PATHS.start, {"next": [address]})
 
 
-@pytest.mark.parametrize("address", ["/", "/agents", CARDS_PATH])
+@pytest.mark.parametrize("address", ["/", "/agents", CARDS_PATH, STEPS_PATH])
 def test_an_api_call_without_a_session_gets_401(signed_out: TestClient, address: str) -> None:
     assert signed_out.get(address).status_code == 401
 

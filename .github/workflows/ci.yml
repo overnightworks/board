@@ -74,6 +74,9 @@ jobs:
           UV_NO_SYNC: "1"
         run: make lint
 
+      - name: Types
+        run: uv run --no-sync pyright
+
       # The document and the page paths come from the server's code; the Frontend
       # job generates the types from the document.
       - name: Check that the OpenAPI document and the page paths are generated
@@ -359,7 +362,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@829d5a29d1d9fe8f18e86a23fd86f166cc5661fb # v0.40.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@aac96657629dd872a24833051ca5e3f0548222dc # v0.41.0
     with:
       coverage-artifact: coverage
     secrets:

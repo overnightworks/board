@@ -16,7 +16,7 @@ from board.config.settings import (
     LOGIN_GROUP_SETTING,
     PUBLIC_ORIGIN_SETTING,
 )
-from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card
+from tests.support.card import ASKED_BY, ASKED_ON, CARD_REPOSITORY, card, waiting_step
 from tests.support.loopback import LOOPBACK_HOST
 from tests.support.people import (
     ADMIN_SUBJECT,
@@ -215,6 +215,23 @@ def test_an_export_lists_the_cards_and_reports_naming_the_person_and_withholds_t
     assert {"kind": "card_report_people", "count": 2, "reason": "others"} in withheld
     assert BYSTANDER not in text
     assert AGENT not in text
+
+
+def test_an_export_lists_the_steps_of_a_report_with_it(
+    stored: ScratchDatabase, build_directory: Path, issuer: FakeIssuer
+) -> None:
+    answers: list[Response] = []
+    seed_account(stored, AGENT, kind=AccountKind.AGENT)
+    seed_report(stored, AGENT, listeners=[PERSON], steps=[waiting_step()])
+
+    asked(build_directory, issuer, lambda client: answers.append(ask(client, PERSON, people_token(issuer))))
+
+    [answer] = answers
+    _, _, document = read_export(answer.content)
+    data = cast("dict[str, list[dict[str, object]]]", document["data"])
+    assert reports_listed(data) == [
+        {"incomplete": [], "steps": [waiting_step()], "as_asker": False, "as_listener": True, "as_concerned": False}
+    ]
 
 
 def test_an_export_of_an_account_lists_its_report_and_every_card_it_asked_and_withholds_the_people_they_name(

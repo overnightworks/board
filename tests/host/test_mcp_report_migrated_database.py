@@ -13,9 +13,10 @@ from aco.card_contract import MAXIMUM_ITEM, MINIMUM_ITEM
 from agents.mcp_client.results import Relayed
 from agents.member import RelayedCallRefusal
 from agents.tools import ToolOutcome
+from psycopg.types.json import Jsonb
 from webauth.ports import AccountKind
 
-from board.tool_contract import MOST_ENTRIES
+from board.tool_contract import MOST_ENTRIES, STEPS_ARGUMENT, WaitingStep
 from board.web.ask import no_call_meta_text
 from tests.support.calling import (
     AGENT_NAME,
@@ -26,7 +27,17 @@ from tests.support.calling import (
     serve_the_centre,
     the_seats_hold,
 )
-from tests.support.card import CARD_REPOSITORY, ask_arguments, report_arguments
+from tests.support.card import (
+    CARD_ITEM,
+    CARD_REPOSITORY,
+    STEP_EXPECTED,
+    STEP_LINE,
+    STEP_PASTE,
+    STEP_PURPOSE,
+    ask_arguments,
+    report_arguments,
+    waiting_step,
+)
 from tests.support.loopback import ToLoopbackSync
 from tests.support.mcp import (
     AGENT_OWNER,
@@ -51,6 +62,7 @@ from tests.support.people import (
     seed_account,
     seed_card,
     seed_report,
+    steps_held,
 )
 from tests.support.serve import serve_on_loopback
 from tests.support.sign_in import LOGIN_GROUP, MCP_CLIENT_ID, MCP_GROUP, PUBLIC_ORIGIN
@@ -64,6 +76,7 @@ if TYPE_CHECKING:
     from agents.member import CallMeta
     from agents.turn import JsonObject
     from httpx2 import Response
+    from pydantic import JsonValue
     from webauth.testing import FakeIssuer
 
     from tests.support.scratch_database import ScratchDatabase
@@ -146,7 +159,7 @@ def a_report_sent(
         assert not answer.answer.is_error, answer.answer.content
         removed.append(json.loads(answer.answer.content)["removed"])
 
-    serve_on_loopback(build_directory, issuer, send, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, send, **everyone_agrees(LISTENER, AGENT_OWNER))
     [count] = removed
     return count
 
@@ -305,24 +318,22 @@ def test_a_report_neither_removes_nor_names_a_repository_that_only_another_accou
     assert incomplete == []
 
 
-@pytest.mark.parametrize(
-    ("card_listeners", "card_concerned", "added"),
-    [
-        pytest.param((LISTENER,), (CONCERNED,), [], id="a-listener-of-the-report-the-card-does-not-name"),
-        pytest.param(
-            (LISTENER,), (ANOTHER_LISTENER, CONCERNED), [], id="a-listener-of-the-report-the-card-only-concerns"
-        ),
-        pytest.param(
-            (LISTENER, ANOTHER_LISTENER), (), [], id="a-concerned-person-of-the-report-the-card-does-not-name"
-        ),
-        pytest.param(
-            (LISTENER, ANOTHER_LISTENER, CONCERNED),
-            (),
-            [{"repository": ANOTHER_REPOSITORY}],
-            id="a-concerned-person-of-the-report-the-card-lists-as-a-listener",
-        ),
-    ],
-)
+# What a held card or step names, against a report whose listeners are the listener and another one and whose
+# concerned is the concerned person, and what that report then adds for its repository.
+HELD_PEOPLE_AGAINST_THE_REPORTS = [
+    pytest.param((LISTENER,), (CONCERNED,), [], id="a-listener-of-the-report-it-does-not-name"),
+    pytest.param((LISTENER,), (ANOTHER_LISTENER, CONCERNED), [], id="a-listener-of-the-report-it-only-concerns"),
+    pytest.param((LISTENER, ANOTHER_LISTENER), (), [], id="a-concerned-person-of-the-report-it-does-not-name"),
+    pytest.param(
+        (LISTENER, ANOTHER_LISTENER, CONCERNED),
+        (),
+        [{"repository": ANOTHER_REPOSITORY}],
+        id="a-concerned-person-of-the-report-it-lists-as-a-listener",
+    ),
+]
+
+
+@pytest.mark.parametrize(("card_listeners", "card_concerned", "added"), HELD_PEOPLE_AGAINST_THE_REPORTS)
 def test_a_report_names_a_repository_it_did_not_read_only_where_the_held_card_names_all_its_people(
     migrated_database: ScratchDatabase,
     build_directory: Path,
@@ -368,9 +379,8 @@ def test_a_report_of_the_most_entries_in_every_list_is_kept_and_removes_the_card
     assert kept == incomplete
 
 
-def test_the_endpoint_declares_the_place_and_three_bounded_lists_as_required_and_offers_no_null(
-    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
-) -> None:
+def declared_report_parameters(build_directory: Path, issuer: FakeIssuer, mcp_url: str) -> JsonObject:
+    """The input schema of `report_waiting` as the endpoint declares it to the agent."""
     declared: list[JsonObject] = []
 
     def discover(port: int) -> None:
@@ -381,6 +391,14 @@ def test_the_endpoint_declares_the_place_and_three_bounded_lists_as_required_and
     serve_on_loopback(build_directory, issuer, discover)
 
     [parameters] = declared
+    return parameters
+
+
+def test_the_endpoint_declares_the_place_and_three_bounded_lists_as_required_and_offers_no_null(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    parameters = declared_report_parameters(build_directory, issuer, mcp_url)
+
     lists = ("waiting", "incomplete", "read")
     properties = cast("dict[str, JsonObject]", parameters["properties"])
     assert set(cast("list[str]", parameters["required"])) == {"place", *lists}
@@ -391,6 +409,294 @@ def test_the_endpoint_declares_the_place_and_three_bounded_lists_as_required_and
         assert (item["type"], item["minimum"], item["maximum"]) == ("integer", MINIMUM_ITEM, MAXIMUM_ITEM)
         assert ("item" in cast("list[str]", entry["required"])) is item_is_required
     assert "null" not in json.dumps(parameters)
+
+
+def test_the_endpoint_declares_steps_as_an_optional_bounded_list_of_the_records_keys(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    parameters = declared_report_parameters(build_directory, issuer, mcp_url)
+
+    steps = cast("dict[str, JsonObject]", parameters["properties"])[STEPS_ARGUMENT]
+    entry = cast("JsonObject", steps["items"])
+    properties = cast("dict[str, JsonObject]", entry["properties"])
+    assert STEPS_ARGUMENT not in cast("list[str]", parameters["required"])
+    assert (steps["type"], steps["maxItems"]) == ("array", MOST_ENTRIES)
+    assert set(properties) == set(WaitingStep.model_fields)
+    assert set(cast("list[str]", entry["required"])) == set(WaitingStep.model_fields)
+    assert entry["additionalProperties"] is False
+    assert (properties["item"]["minimum"], properties["item"]["maximum"]) == (MINIMUM_ITEM, MAXIMUM_ITEM)
+
+
+# The report before the one under test, long enough ago that its time differs.
+EARLIER = timedelta(minutes=2)
+HELD_STEP = waiting_step(repository=ANOTHER_REPOSITORY, item=1)
+
+
+def seed_a_held_step(
+    database: ScratchDatabase,
+    step: JsonObject = HELD_STEP,
+    *,
+    listeners: tuple[str, ...] = (LISTENER,),
+    concerned: tuple[str, ...] = (CONCERNED,),
+    steps_came_with_the_report: bool = True,
+) -> None:
+    """The seated agent's earlier report, which holds `step` and names `listeners` and `concerned`."""
+    seat_the_agent(database)
+    reported_at = datetime.now(UTC) - EARLIER
+    seed_report(
+        database,
+        AGENT_SUBJECT,
+        listeners=listeners,
+        concerned=concerned,
+        reported_at=reported_at,
+        steps=[step],
+        steps_reported_at=None if steps_came_with_the_report else reported_at - EARLIER,
+    )
+
+
+def kept_steps_and_gaps(database: ScratchDatabase) -> tuple[object, object]:
+    """The steps and the gaps of the one report held, whose steps came with it."""
+    [(_, reported_at, incomplete, *_)] = reports_held(database)
+    [(_, steps, steps_reported_at)] = steps_held(database)
+    assert steps_reported_at == reported_at
+    return steps, incomplete
+
+
+def test_a_report_with_steps_keeps_them_under_its_time_and_logs_no_text_of_theirs(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seat_the_agent(migrated_database)
+    steps: list[JsonValue] = [waiting_step(), waiting_step(item=CARD_ITEM + 1, since="2026-11-30")]
+    before = datetime.now(UTC)
+    capsys.readouterr()
+
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=steps)
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert kept_steps_and_gaps(migrated_database) == (steps, [])
+    [(_, reported_at, *_)] = reports_held(migrated_database)
+    assert before <= reported_at
+    output = capsys.readouterr().out
+    assert not any(text in output for text in (STEP_LINE, STEP_PURPOSE, STEP_EXPECTED, "schluessel"))
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        pytest.param([waiting_step(repository=ANOTHER_REPOSITORY, item=2)], id="replaces-them"),
+        pytest.param([], id="an-empty-list-empties-them"),
+    ],
+)
+def test_a_later_report_that_read_the_repository_replaces_its_steps(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    steps: list[JsonValue],
+) -> None:
+    seed_a_held_step(migrated_database)
+
+    arguments = report_arguments(read=[ANOTHER_REPOSITORY], steps=steps)
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert kept_steps_and_gaps(migrated_database) == (steps, [])
+
+
+def test_a_report_that_neither_read_nor_named_a_held_steps_repository_keeps_the_step_and_names_it_each_time(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database)
+    sent = waiting_step()
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=[sent])
+
+    for _ in ("first", "second"):
+        a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+        assert kept_steps_and_gaps(migrated_database) == ([sent, HELD_STEP], [{"repository": ANOTHER_REPOSITORY}])
+
+
+@pytest.mark.parametrize(
+    ("incomplete", "with_a_card", "named"),
+    [
+        pytest.param(
+            [{"repository": ANOTHER_REPOSITORY}],
+            False,
+            [{"repository": ANOTHER_REPOSITORY}],
+            id="named-whole-by-the-report",
+        ),
+        pytest.param([], True, [{"repository": ANOTHER_REPOSITORY}], id="of-which-board-holds-a-card-too"),
+        pytest.param(
+            [{"repository": ANOTHER_REPOSITORY, "item": 9}],
+            False,
+            [{"repository": ANOTHER_REPOSITORY, "item": 9}, {"repository": ANOTHER_REPOSITORY}],
+            id="of-which-the-report-names-only-an-item",
+        ),
+    ],
+)
+def test_a_report_keeps_the_step_of_an_unread_repository_and_names_it_whole_once(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    incomplete: list[JsonObject],
+    with_a_card: bool,
+    named: list[JsonObject],
+) -> None:
+    seed_a_held_step(migrated_database)
+    if with_a_card:
+        seed_numbered_card(migrated_database, 4)
+
+    arguments = report_arguments(incomplete=incomplete, read=[CARD_REPOSITORY], steps=[])
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert kept_steps_and_gaps(migrated_database) == ([HELD_STEP], named)
+
+
+def test_a_report_drops_the_earlier_step_of_an_item_it_read_and_could_not_cover(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database)
+    gap: JsonObject = {"repository": ANOTHER_REPOSITORY, "item": 1}
+
+    arguments = report_arguments(incomplete=[gap], read=[ANOTHER_REPOSITORY], steps=[])
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert kept_steps_and_gaps(migrated_database) == ([], [gap])
+
+
+@pytest.mark.parametrize(("held_listeners", "held_concerned", "added"), HELD_PEOPLE_AGAINST_THE_REPORTS)
+def test_a_report_keeps_an_earlier_step_only_for_people_who_all_had_it(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    held_listeners: tuple[str, ...],
+    held_concerned: tuple[str, ...],
+    added: list[JsonObject],
+) -> None:
+    seed_a_held_step(migrated_database, listeners=held_listeners, concerned=held_concerned)
+
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=[])
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER, ANOTHER_LISTENER))
+
+    assert kept_steps_and_gaps(migrated_database) == ([HELD_STEP] if added else [], added)
+
+
+def test_a_report_keeps_no_step_of_a_report_they_did_not_come_with(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database, steps_came_with_the_report=False)
+
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=[])
+    a_report_sent(build_directory, issuer, mcp_url, arguments, (LISTENER,))
+
+    assert kept_steps_and_gaps(migrated_database) == ([], [])
+
+
+def test_a_report_without_steps_empties_the_steps_and_their_time(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database)
+
+    a_report_sent(build_directory, issuer, mcp_url, report_arguments(read=[CARD_REPOSITORY]), (LISTENER,))
+
+    assert steps_held(migrated_database) == [(AGENT_SUBJECT, None, None)]
+
+
+def test_a_report_that_meets_another_of_its_account_keeps_the_step_that_one_brings(
+    migrated_database: ScratchDatabase, build_directory: Path, issuer: FakeIssuer, mcp_url: str
+) -> None:
+    seed_a_held_step(migrated_database)
+    brought = waiting_step(repository=ANOTHER_REPOSITORY, item=2)
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=[])
+    answers: list[Relayed[ToolOutcome]] = []
+
+    def report_while_another_is_kept(port: int) -> None:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with migrated_database.connect() as other, other.transaction():
+                other.execute(
+                    "UPDATE card_reports SET steps = %s, reported_at = now(), steps_reported_at = now()",
+                    [Jsonb([brought])],
+                )
+                call = pool.submit(tool_relayed, issuer, mcp_url, port, "report_waiting", arguments)
+                wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
+            answers.append(call.result(WAIT_SECONDS))
+
+    serve_on_loopback(build_directory, issuer, report_while_another_is_kept, **everyone_agrees(LISTENER, AGENT_OWNER))
+
+    [answer] = answers
+    assert not answer.answer.is_error, answer.answer.content
+    assert kept_steps_and_gaps(migrated_database) == ([brought], [{"repository": ANOTHER_REPOSITORY}])
+
+
+def longer_than_it_may_be(field: str) -> str:
+    """A text one character over the bound the record declares for `field`."""
+    bound = cast("dict[str, dict[str, int]]", WaitingStep.model_json_schema()["properties"])[field]["maxLength"]
+    return "x" * (bound + 1)
+
+
+@pytest.mark.parametrize(
+    ("steps", "named"),
+    [
+        pytest.param([waiting_step(step=" \n\t")], "steps.0.step", id="a-blank-text"),
+        pytest.param([waiting_step(paste="make \x1b[31m")], "steps.0.paste", id="an-escape"),
+        pytest.param([waiting_step(paste="make \u202eneu")], "steps.0.paste", id="a-bidi-override"),
+        pytest.param([waiting_step(step="ma\u200bke")], "steps.0.step", id="a-zero-width-space"),
+        pytest.param([waiting_step(expected="neu\x00")], "steps.0.expected", id="a-nul"),
+        pytest.param([waiting_step(purpose="eins\r\nzwei")], "steps.0.purpose", id="a-carriage-return"),
+        pytest.param([waiting_step(asked_by="eins\u2028zwei")], "steps.0.asked_by", id="a-line-separator"),
+        *(
+            pytest.param(
+                [waiting_step(**{field: longer_than_it_may_be(field)})], f"steps.0.{field}", id=f"a-{field}-too-long"
+            )
+            for field in ("repository", "step", "asked_by", "purpose", "paste", "expected")
+        ),
+        pytest.param([waiting_step(item=0)], "steps.0.item", id="an-item-below-one"),
+        pytest.param([waiting_step(item=MAXIMUM_ITEM + 1)], "steps.0.item", id="an-item-above-the-most"),
+        pytest.param([waiting_step(since="gestern")], "steps.0.since", id="no-date"),
+        pytest.param([waiting_step(url="https://example.test/1")], "steps.0.[key]", id="a-key-the-record-lacks"),
+        pytest.param(None, "steps", id="null-as-the-steps"),
+        pytest.param([waiting_step(repository=ANOTHER_REPOSITORY)], "steps", id="a-step-of-a-repository-not-read"),
+        pytest.param([waiting_step(), waiting_step(step="Noch einmal")], "steps", id="two-steps-of-one-item"),
+        pytest.param(
+            [waiting_step(item=number) for number in range(1, MOST_ENTRIES + 2)],
+            "steps",
+            id="more-steps-than-the-most",
+        ),
+    ],
+)
+def test_a_report_with_a_refused_step_changes_nothing_and_echoes_no_text_of_it(
+    migrated_database: ScratchDatabase,
+    build_directory: Path,
+    issuer: FakeIssuer,
+    mcp_url: str,
+    capsys: pytest.CaptureFixture[str],
+    steps: list[JsonValue] | None,
+    named: str,
+) -> None:
+    answers: list[Relayed[ToolOutcome]] = []
+    seed_a_held_step(migrated_database)
+    held_before, steps_before = cards_and_reports_held(migrated_database), steps_held(migrated_database)
+    capsys.readouterr()
+
+    arguments = report_arguments(read=[CARD_REPOSITORY], steps=steps)
+
+    def report(port: int) -> None:
+        answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", arguments))
+
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
+
+    [answer] = answers
+    assert answer.answer.is_error
+    assert f"{named} (" in answer.answer.content
+    told = answer.answer.content + capsys.readouterr().out
+    assert not any(text in told for text in (STEP_LINE, STEP_PURPOSE, STEP_EXPECTED, STEP_PASTE, "schluessel"))
+    assert cards_and_reports_held(migrated_database) == held_before
+    assert steps_held(migrated_database) == steps_before
 
 
 def test_a_later_report_replaces_the_one_board_kept(
@@ -485,7 +791,7 @@ def test_a_refused_report_removes_no_card_and_keeps_no_report(
         token = resource_token(issuer, mcp_url, AGENT_SUBJECT, token_claims)
         answers.append(tool_called_by(port, mcp_url, token, "report_waiting", arguments, meta))
 
-    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     assert answers == [refusal]
     assert cards_and_reports_held(migrated_database) == held_before
@@ -557,7 +863,7 @@ def test_a_report_with_malformed_arguments_names_the_field_removes_no_card_and_k
     def report(port: int) -> None:
         answers.append(tool_relayed(issuer, mcp_url, port, "report_waiting", arguments))
 
-    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, report, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert answer.answer.is_error
@@ -611,7 +917,7 @@ def test_after_the_owners_erase_a_keeping_call_is_refused_not_held_and_nothing_n
             answers.append(tool_called_by(port, mcp_url, token, tool, arguments, meta))
             dry_runs.append(erase(people, AGENT_OWNER, people_token(issuer), dry_run=True).json())
 
-    serve_on_loopback(build_directory, issuer, erase_then_call, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, erase_then_call, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     assert answers == [RelayedCallRefusal.NOT_HELD]
     assert dry_runs == [counted(AGENT_OWNER, dry_run=True, sessions=0, accounts=0)]
@@ -654,7 +960,7 @@ def test_the_owners_erase_waits_for_a_running_keeping_call_and_deletes_what_it_w
             answers.append(call.result(WAIT_SECONDS))
             erasures.append(erasure.result(WAIT_SECONDS))
 
-    serve_on_loopback(build_directory, issuer, call_and_erase, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, call_and_erase, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert isinstance(answer, Relayed)
@@ -687,7 +993,7 @@ def test_a_keeping_call_whose_stay_ends_before_its_write_writes_nothing(
                 wait_for(lambda: migrated_database.waiting_for_a_lock() == 1)
             answers.append(call.result(WAIT_SECONDS))
 
-    serve_on_loopback(build_directory, issuer, call_while_the_stay_ends, **everyone_agrees(LISTENER))
+    serve_on_loopback(build_directory, issuer, call_while_the_stay_ends, **everyone_agrees(LISTENER, AGENT_OWNER))
 
     [answer] = answers
     assert isinstance(answer, Relayed)

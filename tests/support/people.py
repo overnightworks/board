@@ -283,14 +283,25 @@ def seed_report(
     concerned: Sequence[str] = (),
     incomplete: Sequence[JsonObject] = (),
     reported_at: datetime | None = None,
+    steps: Sequence[JsonObject] | None = None,
+    steps_reported_at: datetime | None = None,
 ) -> None:
     """The report of the account `account_id`, which could not cover `incomplete`, naming `listeners` and
-    `concerned`."""
+    `concerned`. It holds `steps`, when given, under the time `steps_reported_at`, by default the report's own."""
+    made_at = reported_at or datetime.now(UTC)
     with database.connect() as connection:
         connection.execute(
-            "INSERT INTO card_reports (account_id, reported_at, incomplete, listeners, concerned)"
-            " VALUES (%s, %s, %s, %s, %s)",
-            [account_id, reported_at or datetime.now(UTC), Jsonb(list(incomplete)), list(listeners), list(concerned)],
+            "INSERT INTO card_reports (account_id, reported_at, incomplete, listeners, concerned, steps,"
+            " steps_reported_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            [
+                account_id,
+                made_at,
+                Jsonb(list(incomplete)),
+                list(listeners),
+                list(concerned),
+                None if steps is None else Jsonb(list(steps)),
+                None if steps is None else steps_reported_at or made_at,
+            ],
         )
 
 
@@ -299,6 +310,11 @@ def reports_held(database: ScratchDatabase) -> list[TupleRow]:
     return database.rows(
         "SELECT account_id, reported_at, incomplete, listeners, concerned FROM card_reports ORDER BY account_id"
     )
+
+
+def steps_held(database: ScratchDatabase) -> list[TupleRow]:
+    """The steps each report holds and the time they came with, as rows of their account."""
+    return database.rows("SELECT account_id, steps, steps_reported_at FROM card_reports ORDER BY account_id")
 
 
 def seat_account(

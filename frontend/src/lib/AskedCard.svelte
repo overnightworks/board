@@ -41,7 +41,7 @@
         <CardPictures {pictures} />
         <ol class="options">
             {#each options as { option, letter }, index (index)}
-                <li class="option" class:recommended={letter === asked.card.recommended}>
+                <li class={["option", { recommended: letter === asked.card.recommended }]}>
                     <span class="letter" aria-hidden="true">{letter}</span>
                     <div class="body">
                         <p class="name">
